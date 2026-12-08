@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..aaf3f05 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -244,8 +244,6 @@ class OrganizationService:
+         if not policy.can_manage_members(actor, organization_id):
+             raise ForbiddenRole("only owners change roles")
+         current = await self._member_role(organization_id, user_id)
+-        if current is role:
+-            return
+         await self._keep_an_owner(organization_id, current)
+         now = self._clock.now()
+         async with self._tx.begin() as tx:

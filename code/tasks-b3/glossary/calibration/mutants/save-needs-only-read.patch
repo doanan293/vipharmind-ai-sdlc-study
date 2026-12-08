@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..a3aeade 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -334,7 +334,7 @@ class ContentService:
+     async def replace_glossary(
+         self, actor: Actor, collection_id: uuid.UUID, entries: list[GlossaryEntry]
+     ) -> list[GlossaryEntry]:
+-        collection = await self._writable(actor, collection_id)
++        collection = await self._visible(actor, collection_id)
+         _check_sizes("glossary", entries)
+         seen: set[str] = set()
+         for entry in entries:

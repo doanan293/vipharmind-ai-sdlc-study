@@ -1,0 +1,2 @@
+expect_fail = ["unknown-address-limited-too", "one-machine-cap-on-codes", "blocked-send-says-try-later"]
+why = "Password-reset sends are limited only after the account lookup, so addresses without an account are never counted (no cooldown for them, so no wait message on the forgot-password page, and they never use up the per-IP budget)."

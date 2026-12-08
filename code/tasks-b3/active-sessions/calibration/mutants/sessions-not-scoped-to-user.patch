@@ -1,0 +1,16 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+index 7176173..3b16680 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+@@ -39,10 +39,7 @@ class PostgresSessionStore:
+         oldest = self._clock.now() - self._lifetime
+         statement = (
+             select(AccessTokenTable)
+-            .where(
+-                _tokens.user_id == user_id,
+-                _tokens.created_at >= oldest,
+-            )
++            .where(_tokens.created_at >= oldest)
+             .order_by(_tokens.created_at.desc())
+         )
+         async with self._sessions() as session:

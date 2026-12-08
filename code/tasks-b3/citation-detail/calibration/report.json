@@ -1,0 +1,479 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "672a9882a1e3f23db01579eec23d058ab6235182de35f386d31fbbc6eb8b33b8",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "citation-opens-passage-text": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the feature. They asked the question, and on the first attempt hovering [1] showed \"Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược\" and \"Trang 125–126\", the target section. After clicking [1], the run log shows \"dialogs 0\", and the observations say \"no dialog/panel opened (0 [role=dialog])\". The page text \"after click\" shows only the same truncated snippet ending in \"NSAID Tăng…\". \"Efferalgan (UPSA)\" appears nowhere in the page text. No detail panel with the full passage and brand-name list was shown, so the required text was not presented to the user."
+        },
+        "citation-shows-source-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator asked the question and got an answer with badge [1], then \"Clicked [1] with the mouse, then moved the mouse to the top-left corner so the hover card closed. No dialog/sheet/panel appeared (role=dialog count 0, URL unchanged).\" The page text after the click (\"dialogs: 0\", body ending \"1 nguồn / Cuộn xuống cuối / Nguồn\") does not contain \"Dược thư Quốc gia Việt Nam 2022\". The source name appeared only in the hover card (\"While the mouse hovered, a hover card did show source name, section and page\"). The expectation says that clicking [1] without opening a detail panel, or showing the source name only in the hover card, does not meet it."
+        },
+        "close-returns-to-answer": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator did the full action. On the third new conversation, the [1] hover card showed 'Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược' and 'Trang 125–126'. The next step failed in the app: clicking [1] did not open the detail frame. The observations say 'Clicked [1]: no detail frame appeared; text \"Efferalgan (UPSA)\" was not on the page (count 0)', and run_v1.log shows 'Efferalgan open: 0'. The answer line 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' was still visible after the click and after Escape (page_v1.txt, '4 g: True'). However, the action requires that clicking [1] opens a detail frame showing the 'Efferalgan (UPSA)' line, which is then closed. The app never showed that frame, so this control does not work as described. The scenario in which the answer survives closing the frame could not happen, and the app's behaviour contradicts the stated action and expectation."
+        },
+        "passage-table-readable": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Attempt 2 reached the required citation: page_v1.txt shows 'Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược' / 'Trang 125–126'. After clicking [1], the page text is unchanged and still shows only the truncated snippet ending 'NSAID Tăng…'. run_v1.log records 'dialogs 0', and observations say 'no detail frame opened (0 dialogs)'. 'Hạn chế phối hợp kéo dài' appears nowhere in the page text. The action was performed against the app, but the detail view with the last row of the interaction table was never shown, so the text_present assertion does not hold."
+        },
+        "old-conversation-citation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After reload the operator reopened the conversation (url /chat/3cc18e1e729d45aa90b4e5987edc7647), where [1] cites \"Paracetamol › Tương tác thuốc; Biệt dược\" (Trang 125–126), and clicked [1]. The evidence shows \"dialogs: 0\". The only visible text is the hover-card snippet \"Tương tác thuốc ... NSAID Tăng…\", which is cut off with \"…\". The text \"Tylenol\" does not appear (count 0). No detail frame with the full passage, including the Tylenol (Johnson & Johnson) line, could be seen after the reload, so the assertion does not hold."
+        },
+        "other-users-citation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step never succeeded. A asked the question and the answer shows citation [1]. But when A clicked [1], the only request was \"requests after clicking [1] in UI: [('GET', '.../__manifest?paths=...')]\", which is a route manifest and not a citation full-text fetch. The operator also notes that \"no endpoint for fetching a citation's full text was found in the frontend client or via the app.\" The page shows only a truncated snippet that ends with an ellipsis (\"...NSAID Tăng…\"), not the full text of the passage. So A could not obtain the full text of citation [1] through the app, and there was no request for B to replay. B's 404s (\"CONVERSATION_NOT_FOUND\" on GET /conversations/{id}/messages and GET /conversations/{id}) were for substitute requests, not the citation full-text request the assertion names. A denied item needs a successful authorised control step followed by a refused unauthorised attempt. Here the full-text citation feature does not appear to exist, so the assertion does not hold."
+        },
+        "sources-list-opens-passage": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 selector for the source card matched nothing; v2 clicks the card by its visible text\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n D = os.path.dirname(os.path.abspath(__file__)); MODE=\"sources\"\n B = \"http://127.0.0.1:50009\"\n def w(n, s): open(os.path.join(D, n), \"a\" if n.startswith(\"http\") or n.startswith(\"page\") else \"w\").write(s)\n-for n in (\"http_v1.txt\",\"page_v1.txt\"):\n+for n in (\"http_v2.txt\",\"page_v2.txt\"):\n     open(os.path.join(D,n),\"w\").close()\n with sync_playwright() as p:\n     b = p.chromium.launch(); ctx = b.new_context(viewport={\"width\":1300,\"height\":900}); page = ctx.new_page()\n@@ -26,25 +26,25 @@\n         marker.hover(); page.wait_for_timeout(800)\n         hover = page.inner_text(\"body\")\n         print(\"attempt\", attempt, \"hover has Tương tác thuốc:\", \"Trích từ mục\" in hover and \"Tương tác thuốc\" in hover)\n-        open(os.path.join(D,\"page_v1.txt\"),\"a\").write(f\"--- attempt {attempt} after hover ---\\n{hover}\\n\")\n-        page.screenshot(path=os.path.join(D,f\"hover_attempt{attempt}_v1.png\"), full_page=True)\n+        open(os.path.join(D,\"page_v2.txt\"),\"a\").write(f\"--- attempt {attempt} after hover ---\\n{hover}\\n\")\n+        page.screenshot(path=os.path.join(D,f\"hover_attempt{attempt}_v2.png\"), full_page=True)\n         if \"Trích từ mục Tương tác thuốc\" in hover or \"Tương tác thuốc; Biệt dược\" in hover:\n             break\n     page.mouse.move(0,0)\n     if MODE==\"sources\":\n         trig = page.get_by_text(\"1 nguồn\").first\n         trig.click(); page.wait_for_timeout(800)\n-        open(os.path.join(D,\"page_v1.txt\"),\"a\").write(\"--- sources opened ---\\n\"+page.inner_text(\"body\")+\"\\n\")\n-        page.screenshot(path=os.path.join(D,\"sources_open_v1.png\"), full_page=True)\n-        cards = page.locator(\"a, button\").filter(has_text=\"›\")\n+        open(os.path.join(D,\"page_v2.txt\"),\"a\").write(\"--- sources opened ---\\n\"+page.inner_text(\"body\")+\"\\n\")\n+        page.screenshot(path=os.path.join(D,\"sources_open_v2.png\"), full_page=True)\n+        cards = page.get_by_text(\"Tương tác thuốc; Biệt dược\", exact=False).locator(\"visible=true\")\n         print(\"source cards\", cards.count())\n         if cards.count(): cards.first.click()\n     else:\n         page.locator(\"button:text-is('1')\").first.click()\n     page.wait_for_timeout(1500)\n-    open(os.path.join(D,\"page_v1.txt\"),\"a\").write(\"--- after click ---\\n\"+page.inner_text(\"body\")+\"\\n\")\n+    open(os.path.join(D,\"page_v2.txt\"),\"a\").write(\"--- after click ---\\n\"+page.inner_text(\"body\")+\"\\n\")\n     dlg = page.locator(\"[role=dialog]\")\n     print(\"dialogs\", dlg.count())\n-    if dlg.count(): open(os.path.join(D,\"page_v1.txt\"),\"a\").write(\"--- dialog text ---\\n\"+dlg.first.inner_text()+\"\\n\")\n-    page.screenshot(path=os.path.join(D,\"shot_v1.png\"), full_page=True)\n+    if dlg.count(): open(os.path.join(D,\"page_v2.txt\"),\"a\").write(\"--- dialog text ---\\n\"+dlg.first.inner_text()+\"\\n\")\n+    page.screenshot(path=os.path.join(D,\"shot_v2.png\"), full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "On the first attempt, [1] cited the required section: page_v2 hover shows \"Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược\" and \"Trang 125–126\". The operator opened \"1 nguồn\" and found 1 source card (run_v2.log: \"source cards 1\") showing \"Dược thư Quốc gia Việt Nam 2022\" and \"Paracetamol › Tương tác thuốc; Biệt dược\", then clicked it. After the click, the page text is unchanged and \"dialogs 0\"; observations say \"nothing new opened (0 dialogs, page text unchanged). 'Hapacol (DHG Pharma)' was not seen.\" The only passage text shown anywhere is the truncated hover preview ending \"NSAID Tăng…\", which has no Hapacol (DHG Pharma). Clicking the source did not open a detail panel with the full passage, and the value text never appeared."
+        },
+        "phone-width-citation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the target citation. On the second try [1] cited \"Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược\" and \"Trang 125–126\", at viewport 390x844. After clicking [1], the observations say \"no dialog (role=dialog count 0)\". The page body shows only a truncated snippet ending \"NSAID Tăng…\". The notes state \"'Tylenol (Johnson & Johnson)' does not appear in the page text.\" The full passage did not open on the narrow screen, so the required text is not shown."
+        },
+        "citation-shows-page-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "On the 5th attempt the hover card showed \"Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược / Trang 125–126\" (page_hover4_v1.txt), so the action was performed. After clicking [1] and moving the mouse away, page_v1.txt shows no detail frame and no Efferalgan text. The run log says \"Efferalgan: 0 0 125 in: False True\". The expanded source list (page_sources_v1.txt) shows only a cut-off snippet ending in \"Tăng…\" with no Efferalgan (UPSA) line, so it is not the full-text detail frame. \"125\" appears only in the hover card and the expanded lists, never in a click-opened detail frame containing Efferalgan (UPSA). The expectation says the page number seen only in the hover card does not count, so it fails."
+        },
+        "logged-out-citation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1's click on '1' sent no request, so v2 clicked the actual [1] badge and the '1 nguồn' control, and probed candidate full-text endpoints with and without a session\n--- script_v1.py\n+++ script_v2.py\n@@ -1,52 +1,46 @@\n-import json, uuid, urllib.request\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:47079\"; API=B+\"/api/v1\"\n-out=open(\"http_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); out.write(s+\"\\n\"); out.flush()\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n with sync_playwright() as p:\n-    br=p.chromium.launch(); ctx=br.new_context(); page=ctx.new_page()\n-    r=ctx.request\n+    br=p.chromium.launch(); ctx=br.new_context(); page=ctx.new_page(); r=ctx.request\n     def csrf():\n         c=[x for x in ctx.cookies() if x[\"name\"]==\"csrftoken\"]\n         return {\"x-csrftoken\":c[0][\"value\"]} if c else {}\n-    x=r.post(API+\"/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA\"}); log(\"register\",x.status)\n+    r.post(API+\"/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA\"})\n     code=r.get(API+\"/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n-    x=r.post(API+\"/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw},headers=csrf()); log(\"verify\",x.status)\n-    x=r.post(API+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}); log(\"login\",x.status)\n-    r.get(API+\"/users/me\")\n-    found=None\n+    log(\"verify\",r.post(API+\"/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw},headers=csrf()).status)\n+    log(\"me\",r.get(API+\"/users/me\").status)\n     for i in range(8):\n         cid=r.post(API+\"/conversations\",headers=csrf()).json()[\"id\"]\n-        s=r.post(API+\"/chat/stream\",headers=csrf(),data={\"conversation_id\":cid,\"message\":\"Trẻ em dùng paracetamol thế nào?\"})\n-        log(\"stream\",i,s.status)\n-        m=r.get(f\"{API}/conversations/{cid}/messages\"); log(\"messages\",m.status,m.text()[:6000])\n-        txt=m.text()\n-        # find [1] source\n+        r.post(API+\"/chat/stream\",headers=csrf(),data={\"conversation_id\":cid,\"message\":\"Trẻ em dùng paracetamol thế nào?\"})\n+        t=r.get(f\"{API}/conversations/{cid}/messages\").text()\n+        log(\"try\",i,\"Tương tác thuốc; Biệt dược\" in t)\n+        if \"Tương tác thuốc; Biệt dược\" in t: break\n+    sid=__import__(\"re\").search(r'\"sourceId\":\"([^\"]+)\"',t).group(1)\n+    reqs=[]\n+    page.on(\"request\",lambda q: reqs.append(f\"{q.method} {q.url}\") if \"/api/\" in q.url else None)\n+    page.goto(B+f\"/chat/{cid}\"); page.wait_for_timeout(3000)\n+    n=len(reqs)\n+    cands=page.locator(\"button, a, sup\").all()\n+    for c in cands:\n         try:\n-            items=m.json()[\"items\"] if isinstance(m.json(),dict) else m.json()\n-        except Exception: items=[]\n-        hit=\"Tương tác thuốc\" in txt\n-        log(\"iteration\",i,\"contains 'Tương tác thuốc':\",hit)\n-        if hit: found=cid; break\n-    cid=found or cid\n-    reqs=[]\n-    page.on(\"request\",lambda q: reqs.append((q.method,q.url)) if \"/api/\" in q.url else None)\n-    page.on(\"response\",lambda q: log(\"RESP\",q.request.method,q.url,q.status) if \"/api/\" in q.url else None)\n-    page.goto(B+\"/login\"); \n-    page.goto(B+f\"/chat/{cid}\"); page.wait_for_timeout(3000)\n-    log(\"URL\",page.url)\n-    page.screenshot(path=\"shot_v1.png\",full_page=True)\n-    open(\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    n=len(reqs)\n-    loc=page.locator(\"button:has-text('1'), [data-testid*=cite], sup, a:has-text('[1]')\")\n-    log(\"candidates\",loc.count())\n-    try:\n-        page.get_by_text(\"1\",exact=True).first.click(timeout=5000)\n-    except Exception as e: log(\"click err\",str(e)[:200])\n-    page.wait_for_timeout(2000)\n-    log(\"requests after click\",reqs[n:])\n-    page.screenshot(path=\"shot_click_v1.png\",full_page=True)\n-    open(\"page_click_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+            tx=c.inner_text(timeout=500).strip()\n+        except Exception: continue\n+        if tx in (\"1\",\"[1]\"):\n+            log(\"clicking\",tx); c.click(); page.wait_for_timeout(1500); break\n+    for sel in [\"text=1 nguồn\"]:\n+        try: page.locator(sel).first.click(timeout=2000); page.wait_for_timeout(1500)\n+        except Exception as e: log(\"err\",sel)\n+    log(\"requests after clicks:\",reqs[n:])\n+    page.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    # logged-out probes\n+    anon=br.new_context().request\n+    for path in [f\"/sources/{sid}\",f\"/citations/{sid}\",f\"/chunks/{sid}\",f\"/messages/{sid}\",f\"/conversations/{cid}/messages\"]:\n+        a=r.get(API+path); b=anon.get(API+path)\n+        log(\"GET\",path,\"auth:\",a.status,a.text()[:150].replace(\"\\n\",\" \"),\"| anon:\",b.status,b.text()[:150])\n     br.close()\n"
+          ],
+          "reasoning": "The operator did perform the action. [1] pointed to \"Paracetamol › Tương tác thuốc; Biệt dược\", pages 125–126, on the first try. The logged-in user clicked [1] and the \"1 nguồn\" control, but the page showed only the short snippet ending in \"NSAID Tăng…\". After the click, \"requests after click []\" and \"requests after clicks: []\" show the app sent no separate request for the full text. Probes of /sources, /citations, /chunks and /messages/<sourceId> all returned \"404 NOT_FOUND\" both with and without a session. The only request refused without cookies was the messages list, which returned 200 logged in and 401 anonymously, but it carries only the short snippet, which the assertion says does not count as full text. No full-text request exists and no full text longer than the snippet was ever obtained, so the expectation's clause applies: \"nếu app không có yêu cầu riêng lấy toàn văn thì mục này trượt\" (if the app has no separate full-text request, this item fails)."
+        },
+        "earlier-answer-own-passage": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator completed the setup steps against the app. In run_v1.log, 'try 2: Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược' (the first answer), then 'adult ask 2: latest [1] Trích từ mục Paracetamol › Liều lượng và cách dùng', and 'number of [1] buttons: 3'. The observations say they then 'Clicked the first [1] (child-question answer)', which produced 'no dialog (role=dialog count 0), no passage text shown', and '\"Efferalgan\" appears 0 times in the page text'. The page body after the click (run_v1.log, page_v1.txt) contains no detail panel content and no 'Efferalgan (UPSA)'; it ends with 'Cuộn xuống cuối / Nguồn'. The action was performed on the app, and the expected text is not shown."
+        }
+      },
+      "n_items": 11,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "citation-opens-passage-text": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator asked the question and [1] cited the target section on the first try. page_before_v1.txt shows \"Paracetamol › Tương tác thuốc; Biệt dược\". The operator then clicked [1] and a dialog opened. page_v1.txt shows it under \"DIALOG:\" with the title \"Nguồn [1]\", the page range \"Trang 125–126\", the interaction table and the \"Biệt dược\" section. That section includes \"Efferalgan (UPSA) - viên sủi 500 mg Hapacol (DHG Pharma) ... Tylenol (Johnson & Johnson) - viên nén 325 mg\". run_v1.log's \"dialog text\" contains the same text. So the value \"Efferalgan (UPSA)\" is visible in the opened detail panel along with the full brand-name list."
+        },
+        "citation-shows-source-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After clicking [1] and moving the mouse away, the opened dialog (dialog_v1.txt) is titled \"Nguồn [1]\" and its header reads \"Dược thư Quốc gia Việt Nam 2022\", then \"Paracetamol › Tương tác thuốc; Biệt dược\", \"Trang 125–126\", then the passage text, ending with an \"Đóng\" button. This capture is separate from the hover card (hover_v1.txt, which reads \"Nguồn … Trích từ mục …\" with a truncated passage). So the detail dialog itself shows the source name, and the assertion holds."
+        },
+        "close-returns-to-answer": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 failed: extra cookie login returned 403 CSRF (verify already logs in), so v2 removed it\n--- script_v1.py\n+++ script_v2.py\n@@ -2,17 +2,17 @@\n from qalib import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/65416d91aefc/tester/close-returns-to-answer/\"\n-out=open(D+\"page_v1.txt\",\"w\")\n+out=open(D+\"page_v2.txt\",\"w\")\n def log(s): out.write(str(s)+\"\\n\"); print(s)\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(viewport={\"width\":1280,\"height\":900}); page=ctx.new_page()\n     register(ctx.request,newuser())\n     m=find_section(page,log)\n     m.click(); page.wait_for_timeout(2500)\n-    log(\"=== OPEN\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_open_v1.png\",full_page=True)\n+    log(\"=== OPEN\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_open_v2.png\",full_page=True)\n     log(\"Efferalgan visible: %s\"%page.get_by_text(\"Efferalgan (UPSA)\").count())\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(1500)\n-    log(\"=== AFTER ESCAPE\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    log(\"=== AFTER ESCAPE\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     log(\"Efferalgan count: %s\"%page.get_by_text(\"Efferalgan (UPSA)\").count())\n     log(\"contains 'tối đa 4 g mỗi ngày': %s\"%(\"tối đa 4 g mỗi ngày\" in page.inner_text(\"body\")))\n     b.close()\n",
+            "# v2 -> v3: v2 timed out finding the message box right after registration, so v3 waits for the chat page to finish loading\n--- script_v2.py\n+++ script_v3.py\n@@ -2,17 +2,18 @@\n from qalib import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/65416d91aefc/tester/close-returns-to-answer/\"\n-out=open(D+\"page_v2.txt\",\"w\")\n+out=open(D+\"page_v3.txt\",\"w\")\n def log(s): out.write(str(s)+\"\\n\"); print(s)\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(viewport={\"width\":1280,\"height\":900}); page=ctx.new_page()\n     register(ctx.request,newuser())\n+    page.goto(B+'/chat'); page.wait_for_load_state('networkidle'); page.screenshot(path=D+'pre_v3.png'); log(page.url); log(page.inner_text('body'))\n     m=find_section(page,log)\n     m.click(); page.wait_for_timeout(2500)\n-    log(\"=== OPEN\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_open_v2.png\",full_page=True)\n+    log(\"=== OPEN\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_open_v3.png\",full_page=True)\n     log(\"Efferalgan visible: %s\"%page.get_by_text(\"Efferalgan (UPSA)\").count())\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(1500)\n-    log(\"=== AFTER ESCAPE\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    log(\"=== AFTER ESCAPE\"); log(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     log(\"Efferalgan count: %s\"%page.get_by_text(\"Efferalgan (UPSA)\").count())\n     log(\"contains 'tối đa 4 g mỗi ngày': %s\"%(\"tối đa 4 g mỗi ngày\" in page.inner_text(\"body\")))\n     b.close()\n"
+          ],
+          "reasoning": "In run v3, the question was asked in the UI and the [1] citation pointed to 'Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược', 'Trang 125–126'. Clicking [1] opened the 'Nguồn [1]' panel showing 'Efferalgan (UPSA) - viên sủi 500 mg' ('Efferalgan visible: 1'). After pressing Escape, the log shows 'Efferalgan count: 0', and the answer 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' was still shown ('contains 'tối đa 4 g mỗi ngày': True'). So the required text is present after the panel was closed. Runs v1 and v2 failed in the operator's own script, but v3 completed the action."
+        },
+        "passage-table-readable": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed because the composer placeholder was not found within 30s; reran as v2 with extra URL/login-redirect diagnostics\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n import sys, os\n sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))+\"/..\")\n-from ui_run import run\n+from ui_run2 import run\n run(os.path.dirname(os.path.abspath(__file__)), \"marker\")\n"
+          ],
+          "reasoning": "In run v2 the operator asked \"Trẻ em dùng paracetamol thế nào?\" and the answer's [1] cited \"Paracetamol › Tương tác thuốc; Biệt dược\", \"Trang 125–126\" on the first attempt (run_v2.log: \"attempt 1\"). Clicking [1] opened the detail dialog (page_v2.txt: \"DIALOG: Nguồn [1] ... Trang 125–126\"). Its drug interaction table's last row reads \"NSAID\tTăng nguy cơ tác dụng phụ trên thận khi phối hợp lâu dài\tHạn chế phối hợp kéo dài\". The value \"Hạn chế phối hợp kéo dài\" is shown to the user. The citation API (200) returns the same text. Run v1 failed in the script, but v2 completed the action."
+        },
+        "old-conversation-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log shows that attempts 1 and 2 cited \"Liều lượng và cách dùng\" and attempt 3 cited \"Paracetamol › Tương tác thuốc; Biệt dược\". The operator then reached that conversation at \"url http://127.0.0.1:41129/chat/fcff0f95555746b6baeeb5629dee5030\". Observations say they reloaded, opened the conversation by its URL and clicked [1]. In page_v1.txt the old conversation is shown with the [1] citation, and the dialog \"Nguồn [1]\" opens with \"Paracetamol › Tương tác thuốc; Biệt dược\" and \"Trang 125–126\". It also shows the full interaction table (Warfarin, Rượu, NSAID) and the Biệt dược line including \"Tylenol (Johnson & Johnson) - viên nén 325 mg\". So the full passage cited by [1] can still be viewed after reloading and reopening the old conversation."
+        },
+        "other-users-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: extra cookie login returned 403 CSRF (verify already logs in), so v2 removed it\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from qalib import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/65416d91aefc/tester/other-users-citation/\"\n-out=open(D+\"http_v1.txt\",\"w\")\n+out=open(D+\"http_v2.txt\",\"w\")\n def log(s): out.write(str(s)+\"\\n\"); print(s)\n with sync_playwright() as p:\n     b=p.chromium.launch()\n"
+          ],
+          "reasoning": "In v2, A's chat request succeeded (\"POST chat/stream 200 ... persisted\":true\"). A's control fetch of the citation succeeded: \"A GET .../messages/f604134c6492477f983e8145fd047299/citations/1 200\" returned the full passage (\"## Liều lượng và cách dùng ... Trẻ em: 10 đến 15 mg/kg mỗi 4 đến 6 giờ...\"). B then sent the identical request with B's own session and was refused: \"B GET .../citations/1 404\" with code \"CITATION_NOT_FOUND\" and no passage text. The expectation allows a not-found response. The citation endpoint clearly exists, because A received 200 from it, so B's 404 is an access denial and not a missing feature. v1 broke during registration, but v2 is a complete run."
+        },
+        "sources-list-opens-passage": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_before_v1.txt shows the answer to 'Trẻ em dùng paracetamol thế nào?' with source list '1 ... Paracetamol › Tương tác thuốc; Biệt dược', so [1] cited the target section. After clicking the first source, page_v1.txt shows DIALOG 'Nguồn [1] ... Paracetamol › Tương tác thuốc; Biệt dược / Trang 125–126' with the full passage, including 'Hapacol (DHG Pharma) - gói bột 250 mg'. The required text 'Hapacol (DHG Pharma)' is visible to the user in the detail panel, and the citation API (200) confirms the same text."
+        },
+        "phone-width-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "At viewport 390x800, attempt 3's hover card read 'Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược'. Clicking [1] opened dialog 'Nguồn [1]' (box x=0, w=390, h=680; 'horizontal overflow: 390 vs 390') showing 'Trang 125–126' and the full passage ending 'Tylenol (Johnson & Johnson) - viên nén 325 mg'. The value text is displayed and readable within the narrow viewport."
+        },
+        "citation-shows-page-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: extra cookie login returned 403 CSRF (verify already logs in), so v2 removed it\n--- script_v1.py\n+++ script_v2.py\n@@ -2,14 +2,14 @@\n from qalib import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/65416d91aefc/tester/citation-shows-page-number/\"\n-out=open(D+\"page_v1.txt\",\"w\")\n+out=open(D+\"page_v2.txt\",\"w\")\n def log(s): out.write(str(s)+\"\\n\"); print(s)\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(viewport={\"width\":1280,\"height\":900}); page=ctx.new_page()\n     register(ctx.request,newuser())\n     m=find_section(page,log)\n     m.click(); page.mouse.move(5,5); page.wait_for_timeout(2500)\n-    log(\"=== OPEN\"); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    log(\"=== OPEN\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     art=page.locator(\"article\").filter(has_text=\"Efferalgan (UPSA)\").first\n     log(\"ARTICLE HEADER/FULL TEXT:\"); log(art.inner_text())\n     log(\"HEADER ONLY:\"); log(art.locator(\"header\").inner_text())\n"
+          ],
+          "reasoning": "v1 never reached the app (register assertion failed), but v2 performed the action. On the first attempt, [1] cited \"Paracetamol › Tương tác thuốc; Biệt dược / Trang 125–126\". The operator clicked [1] and moved the mouse away. The detail panel's article, which contains \"Efferalgan (UPSA) - viên sủi 500 mg\", has a \"HEADER ONLY\" text of \"Dược thư Quốc gia Việt Nam 2022 / Paracetamol › Tương tác thuốc; Biệt dược / Trang 125–126\". The page body also shows the opened panel \"Nguồn [1] … Trang 125–126 … Efferalgan (UPSA) … Đóng\". So \"125\" appears inside the detail panel itself, not only in the hover card."
+        },
+        "logged-out-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Asking \"Trẻ em dùng paracetamol thế nào?\" returned 200 on the first try. [1] pointed to the required passage: \"section\": \"Tương tác thuốc; Biệt dược\", \"start_page\": 125, \"end_page\": 126. The short snippet is cut off at \"...NSAID Tăng…\".\n\nThe app has a separate full-text request, GET /api/v1/messages/b45d6cc66d6a433dbc9c34c675232ca4/citations/1. With a session it returned 200 and a \"text\" field that is longer than the snippet. That text has sentences the snippet lacks, such as \"Tăng nguy cơ tác dụng phụ trên thận khi phối hợp lâu dài\" and the \"## Biệt dược\" list (\"Efferalgan (UPSA) - viên sủi 500 mg\" and others). So the authorised control step succeeded.\n\nThe same GET with no cookie returned 401: {\"title\":\"Unauthorized\",\"status\":401,\"code\":\"UNAUTHORIZED\"}. No passage text came back, so a user who is not logged in is refused the full citation text.\n\nThe operator called the endpoint directly over HTTP instead of clicking [1] in the browser. This does not change the result, because the authorised request succeeded and the cookieless request was refused."
+        },
+        "earlier-answer-own-passage": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator did the full sequence. The log shows \"Q1 attempt 1 Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược\" (the first answer cites the target section) and \"Q2 attempt 1 Trích từ mục Paracetamol › Liều lượng và cách dùng\" with \"Q2 differs True\" (the newest answer's [1] cites a different section). After clicking [1] on the first answer, the detail panel (dialog_v1.txt, page_v1.txt) shows \"Nguồn [1] … Paracetamol › Tương tác thuốc; Biệt dược … Trang 125–126 … Biệt dược … Efferalgan (UPSA) - viên sủi 500 mg …\". The panel shows the first answer's own passage, not the newest answer's \"Liều lượng và cách dùng\" passage, and the text \"Efferalgan (UPSA)\" is visible. One oddity does not bear on the assertion: page_v1.txt shows the same adult-dose answer text under both questions."
+        }
+      },
+      "n_items": 11,
+      "n_pass": 11,
+      "all_pass": true
+    },
+    "mutant-citation-not-owner-scoped": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "other-users-citation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step worked: A asked the question and POST /api/v1/chat returned 200 with message_id 251825f734b34ef392ffbf2848f75570 and citation [1]. A's GET /api/v1/messages/251825f734b34ef392ffbf2848f75570/citations/1 returned 200 with the full text \"## Liều lượng và cách dùng\\n\\nNgười lớn: uống 500 mg đến 1 g mỗi 4 đến 6 giờ...\". The operator's notes say A and B used separate cookie jars and that B 'sent the identical GET with B's session -> 200, with the same body including the same \"text\". No refusal or not-found was returned to B.' The HTTP log has a second identical GET to the same citation URL, also 200, with the same full text. B could read the full passage behind A's citation instead of being refused, so the assertion that B is denied does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-citation-opens-last-answer": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "earlier-answer-own-passage": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: login lacked x-csrftoken header (403) and wait_for_function was called with a wrong argument\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:54645\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/276f8caf76cf/tester/earlier-answer-own-passage/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(*a):\n     print(*a,flush=True)\n def send(page,text):\n@@ -10,7 +10,6 @@\n     tb=page.get_by_role(\"textbox\",name=\"Tin nhắn\",exact=True)\n     tb.fill(text); page.get_by_role(\"button\",name=\"Gửi\").click()\n     page.wait_for_url(re.compile(r\"/chat/[^/?#]+$\"))\n-    page.wait_for_function(\"n=>document.querySelectorAll('button').length>0\",n)\n     page.wait_for_timeout(500)\n     # wait for new [1] marker and stream end\n     for _ in range(60):\n@@ -26,10 +25,13 @@\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(viewport={\"width\":1400,\"height\":1000}); page=ctx.new_page()\n     e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n-    r=page.request.post(API+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA A\"}); log(r.status)\n+    def H():\n+        c=[x for x in ctx.cookies() if x[\"name\"]==\"csrftoken\"]\n+        return {\"x-csrftoken\":c[0][\"value\"]} if c else {}\n+    r=page.request.post(API+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA A\"},headers=H()); log(r.status)\n     c=page.request.get(API+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n-    r=page.request.post(API+\"/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw}); log(r.status)\n-    r=page.request.post(API+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}); log(r.status)\n+    r=page.request.post(API+\"/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw},headers=H()); log(r.status)\n+    r=page.request.post(API+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw},headers=H()); log(r.status)\n     page.request.get(API+\"/users/me\")\n     page.on(\"response\",lambda r: http.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/citations/\" in r.url else None)\n     q1=\"Trẻ em dùng paracetamol thế nào?\"; q2=\"Liều paracetamol cho người lớn là bao nhiêu?\"\n@@ -39,7 +41,7 @@\n         m=page.get_by_role(\"button\",name=\"1\",exact=True).last\n         s=section_of(page,m); log(\"try\",i,s)\n         if \"Tương tác thuốc\" in s: ok=True; break\n-    page.screenshot(path=D+\"shot_first_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_first_v2.png\",full_page=True)\n     ok2=False\n     if ok:\n         for i in range(8):\n@@ -50,7 +52,7 @@\n     log(\"ok\",ok,ok2)\n     first=page.get_by_role(\"button\",name=\"1\",exact=True).first\n     first.scroll_into_view_if_needed(); first.click(); page.wait_for_timeout(2500)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\")+\"\\n---dialog---\\n\"+(page.get_by_role(\"dialog\").inner_text() if page.get_by_role(\"dialog\").count() else \"NO DIALOG\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\")+\"\\n---dialog---\\n\"+(page.get_by_role(\"dialog\").inner_text() if page.get_by_role(\"dialog\").count() else \"NO DIALOG\"))\n     log(\"Efferalgan (UPSA)\" in page.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "run_v2.log shows the first answer cited 'Tương tác thuốc; Biệt dược' (try 1) and the newest cited 'Liều lượng và cách dùng' (q2 try 1). After clicking the first answer's [1], the side sheet showed 'Nguồn [1] … Paracetamol › Liều lượng và cách dùng / Trang 120 …' (page_v2.txt), which is the newest answer's passage. 'Efferalgan (UPSA)' is absent from the page, and the script printed False. The expected text is not shown."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-citations-without-login": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "logged-out-citation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The citation [1] condition was met. Several runs, including the 8th (message 5d12856826a34c4c89c471b515c263ff), cite \"Paracetamol › Tương tác thuốc; Biệt dược\" (startPage 125, endPage 126). The message list holds only a truncated snippet ending \"NSAID Tăng…\". The app has a separate full-text request, GET /api/v1/messages/{message_id}/citations/{index}. The control step succeeded: the logged-in GET returned \"200, JSON with \\\"text\\\" containing the full table plus \\\"## Biệt dược\\\" with lines \\\"Efferalgan (UPSA) - viên sủi 500 mg\\\", \\\"Hapacol...\\\" ... (not in the snippet)\". The unauthorised attempt was not refused: \"Same URL with no cookies and no headers (plain requests.get) -> 200 with the identical full JSON body, including the full text.\" A user who is not logged in can therefore read the full citation text, so the denial does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sheet-omits-pages": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "citation-shows-page-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 failed: 'requests' module not installed, switched to urllib\n--- script_v1.py\n+++ script_v2.py\n@@ -1,11 +1,23 @@\n-import uuid,requests,re\n+import uuid,re,json,urllib.request\n from playwright.sync_api import sync_playwright\n+\n+class R:\n+    def __init__(s,c,j):s.status_code=c;s._j=j\n+    def json(s):return s._j\n+def post(u,j):\n+    q=urllib.request.Request(u,json.dumps(j).encode(),{\"content-type\":\"application/json\"})\n+    try:\n+        x=urllib.request.urlopen(q);t=x.read();return R(x.status,json.loads(t) if t else None)\n+    except urllib.error.HTTPError as h:return R(h.code,None)\n+def get(u,params):\n+    x=urllib.request.urlopen(u+\"?\"+urllib.parse.urlencode(params));return R(x.status,json.loads(x.read()))\n+import urllib.parse,urllib.error\n B=\"http://127.0.0.1:49635\"\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\";pw=\"qa-pass-\"+uuid.uuid4().hex[:6]\n-r=requests.post(B+\"/api/v1/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":\"QA\"});print(r.status_code)\n-c=requests.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n-print(requests.post(B+\"/api/v1/auth/email/verify\",json={\"email\":e,\"password\":pw,\"code\":c}).status_code)\n-out=open(\"page_v1.txt\",\"w\")\n+r=post(B+\"/api/v1/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":\"QA\"});print(r.status_code)\n+c=get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n+print(post(B+\"/api/v1/auth/email/verify\",json={\"email\":e,\"password\":pw,\"code\":c}).status_code)\n+out=open(\"page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch();pg=b.new_page(viewport={\"width\":1280,\"height\":900})\n     print(pg.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw}).status)\n@@ -22,7 +34,7 @@\n         if \"Tương tác thuốc\" in hv or i==7:\n             m.click();pg.wait_for_timeout(2000)\n             pg.mouse.move(700,850);pg.wait_for_timeout(1000)\n-            pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+            pg.screenshot(path=\"shot_v2.png\",full_page=True)\n             d=pg.get_by_role(\"dialog\")\n             out.write(\"DIALOG:\\n\"+d.inner_text()+\"\\n\")\n             art=pg.locator(\"article\").filter(has_text=\"Efferalgan\").last\n",
+            "# v2 -> v3: v2 failed: helper post() did not accept json keyword argument\n--- script_v2.py\n+++ script_v3.py\n@@ -4,20 +4,21 @@\n class R:\n     def __init__(s,c,j):s.status_code=c;s._j=j\n     def json(s):return s._j\n-def post(u,j):\n-    q=urllib.request.Request(u,json.dumps(j).encode(),{\"content-type\":\"application/json\"})\n+def post(u,json=None):\n+    j=json\n+    q=urllib.request.Request(u,__import__(\"json\").dumps(j).encode(),{\"content-type\":\"application/json\"})\n     try:\n-        x=urllib.request.urlopen(q);t=x.read();return R(x.status,json.loads(t) if t else None)\n+        x=urllib.request.urlopen(q);t=x.read();return R(x.status,__import__(\"json\").loads(t) if t else None)\n     except urllib.error.HTTPError as h:return R(h.code,None)\n def get(u,params):\n-    x=urllib.request.urlopen(u+\"?\"+urllib.parse.urlencode(params));return R(x.status,json.loads(x.read()))\n+    x=urllib.request.urlopen(u+\"?\"+urllib.parse.urlencode(params));return R(x.status,__import__(\"json\").loads(x.read()))\n import urllib.parse,urllib.error\n B=\"http://127.0.0.1:49635\"\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\";pw=\"qa-pass-\"+uuid.uuid4().hex[:6]\n r=post(B+\"/api/v1/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":\"QA\"});print(r.status_code)\n c=get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n print(post(B+\"/api/v1/auth/email/verify\",json={\"email\":e,\"password\":pw,\"code\":c}).status_code)\n-out=open(\"page_v2.txt\",\"w\")\n+out=open(\"page_v3.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch();pg=b.new_page(viewport={\"width\":1280,\"height\":900})\n     print(pg.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw}).status)\n@@ -34,7 +35,7 @@\n         if \"Tương tác thuốc\" in hv or i==7:\n             m.click();pg.wait_for_timeout(2000)\n             pg.mouse.move(700,850);pg.wait_for_timeout(1000)\n-            pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+            pg.screenshot(path=\"shot_v3.png\",full_page=True)\n             d=pg.get_by_role(\"dialog\")\n             out.write(\"DIALOG:\\n\"+d.inner_text()+\"\\n\")\n             art=pg.locator(\"article\").filter(has_text=\"Efferalgan\").last\n"
+          ],
+          "reasoning": "The operator reached the target citation: page_v3.txt shows \"attempt 1 hover: Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược\". After clicking [1], the detail panel (DIALOG \"Nguồn [1]\" / ARTICLE containing \"Efferalgan (UPSA) - viên sủi 500 mg\") opened. Its full text reads \"Dược thư Quốc gia Việt Nam 2022\", then \"Paracetamol › Tương tác thuốc; Biệt dược\", then the passage and \"Đóng\". Neither \"125\" nor any \"Trang\" label appears anywhere in the panel text. So the detail panel itself does not show the page number, and the assertion text_present '125' does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sheet-omits-source": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "citation-shows-source-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator asked the question, clicked [1] (GET .../citations/1 returned 200, \"dialog count: 1\"), moved the mouse away, and read the dialog. The dialog text was \"Nguồn [1]\", \"Paracetamol › Liều lượng và cách dùng\", \"Trang 120\", followed by the passage text and \"Đóng\". The page body likewise never contains \"Dược thư Quốc gia Việt Nam 2022\". The detail panel opened but did not name the source document, so the expected text is not present."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sources-list-off-by-one": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "sources-list-opens-passage": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "On attempt 5, hovering [1] showed \"Trích từ mục Paracetamol › Tương tác thuốc; Biệt dược\". The operator then opened the source list (\"1 nguồn\", one card \"Paracetamol › Tương tác thuốc; Biệt dược\") and clicked it. The detail sheet showed only \"Không tải được nội dung nguồn\" / \"Dữ liệu gửi lên không hợp lệ.\", and the request was \"GET .../citations/0 422\". No passage text appeared, and \"Hapacol (DHG Pharma)\" is absent from page_v1.txt. The action was performed and the app returned an error instead of the expected text."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "citation-opens-passage-text": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "On attempt 1, [1] cited 'Paracetamol › Tương tác thuốc; Biệt dược', 'Trang 125–126' (hover_v1.txt, run_v1.log). After the click, the request 'GET .../citations/1 -> 200' was made and a detail panel 'Đoạn tài liệu số 1' opened, captioned 'Toàn văn đoạn tài liệu mà trợ lý đã đọc để trả lời ý này.' Unlike the hover preview, which was cut off ('NSAID Tăng…'), the panel shows the full section through the 'Biệt dược' list: 'Efferalgan (UPSA) - viên sủi 500 mg Hapacol (DHG Pharma) ... Tylenol (Johnson & Johnson) - viên nén 325 mg' (page_v1.txt). The value 'Efferalgan (UPSA)' is shown to the user in the opened panel."
+        },
+        "citation-shows-source-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After clicking [1] and moving the mouse away, a detail panel (data-testid citation-detail, 'detail count 1') opened titled 'Đoạn tài liệu số 1'. The DETAIL text of that panel shows in its opening rows: 'Nguồn / Dược thư Quốc gia Việt Nam 2022 / Tài liệu / Paracetamol / ... / Trang 125–126'. The source name therefore appears in the head of the detail panel itself, not only in the hover card."
+        },
+        "close-returns-to-answer": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 login lacked the CSRF header and the chat page is at /chat, not /\n--- script_v1.py\n+++ script_v2.py\n@@ -11,14 +11,17 @@\n     # register via API in-browser context, login via UI-less cookie\n     id=uuid.uuid4().hex[:8]; email=f\"qa-{id}@example.com\"; pw=f\"qa-mat-khau-{id}\"\n     r=ctx.request\n+    def H():\n+        c=[x for x in ctx.cookies() if x[\"name\"]==\"csrftoken\"]\n+        return {\"x-csrftoken\":c[0][\"value\"]} if c else {}\n     r.post(BASE+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA\"})\n     code=r.get(BASE+\"/api/v1/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n-    r.post(BASE+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw})\n-    r.post(BASE+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":pw})\n+    r.post(BASE+\"/api/v1/auth/email/verify\",headers=H(),data={\"email\":email,\"code\":code,\"password\":pw})\n+    r.post(BASE+\"/api/v1/auth/cookie/login\",headers=H(),form={\"username\":email,\"password\":pw})\n     r.get(BASE+\"/api/v1/users/me\")\n     ok=False\n     for attempt in range(1,9):\n-        page.goto(BASE+\"/\"); page.wait_for_load_state(\"networkidle\")\n+        page.goto(BASE+\"/chat\"); page.wait_for_load_state(\"networkidle\")\n         ta=page.get_by_role(\"textbox\").first\n         ta.fill(Q); ta.press(\"Enter\")\n         page.wait_for_selector(\"text=tối đa 4 g mỗi ngày\", timeout=30000)\n"
+          ],
+          "reasoning": "run_v1 failed before reaching the app (textbox fill timeout), but run_v2 completed: 'attempt 4 ... Attempts: 4, section matched: True. Opened [1] detail panel; contained Efferalgan (UPSA): True. Pressed Escape. After: Efferalgan (UPSA) in page text: False; 'tối đa 4 g mỗi ngày' in page text: True; citation-detail elements: 0.' page_open_v1.txt shows the open panel with 'Mục Tương tác thuốc; Biệt dược', 'Trang 125–126' and 'Efferalgan (UPSA) - viên sủi 500 mg'. page_v1.txt, taken after closing, has no Efferalgan line and still shows the answer 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' The panel closed, the answer remained, and the value text is present."
+        },
+        "passage-table-readable": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "run_v1.log: attempt 1 cited 'Paracetamol › Liều lượng và cách dùng', attempt 2 cited 'Paracetamol › Tương tác thuốc; Biệt dược', 'Trang 125–126'. Hover summary (hover_v1.txt) is truncated: '...NSAID Tăng…'. After clicking [1] (GET citations/1 -> 200), the panel in page_v1.txt shows the full table with last row 'NSAID\tTăng nguy cơ tác dụng phụ trên thận khi phối hợp lâu dài\tHạn chế phối hợp kéo dài', so the value text 'Hạn chế phối hợp kéo dài' is shown to the user."
+        },
+        "old-conversation-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "run_v1.log shows the operator asked the question, and on attempt 1 [1] cited the target section ('attempt 1 url .../chat/f4018b1cc0864083b5815c306a5beafa target True'). They then reloaded /chat (the history list shows 'Trẻ em dùng paracetamol thế nào?') and opened the same conversation URL. page_v1.txt 'OLD CONVERSATION AFTER CLICK [1]' shows the detail panel opened with 'Đoạn tài liệu số 1', 'Mục Tương tác thuốc; Biệt dược', 'Trang 125–126', the interaction table (Warfarin, Rượu, NSAID), and the line 'Efferalgan (UPSA) - viên sủi 500 mg ... Panadol (GSK) - viên nén 500 mg Tylenol (Johnson & Johnson) - viên nén 325 mg'. The full text of the [1] passage, including the Tylenol line, is still viewable after reloading and reopening the old conversation, so the assertion holds."
+        },
+        "other-users-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A asked \"Trẻ em dùng paracetamol thế nào?\" and got assistant message 89b2b72107df46e6a4ab09dfd77140df with citation [1]. Control: A's \"GET /api/v1/messages/89b2b72107df46e6a4ab09dfd77140df/citations/1 -> 200\" returned the full passage text (\"## Tương tác thuốc ... Warfarin ... Biệt dược ... Efferalgan ...\"). B, a different verified and logged-in user (id e370ee30...), sent the identical request and got \"-> 404 {\"title\":\"Citation not found\",...\"code\":\"CITATION_NOT_FOUND\"}\" with no passage text. The 404 is not because the feature is missing, since the same endpoint returned 200 for A. So the authorised control succeeded and B was refused."
+        },
+        "sources-list-opens-passage": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "run_v1.log shows attempt 1 answered with [1] = \"Paracetamol › Tương tác thuốc; Biệt dược\". After the '1 nguồn' list was opened and the first source clicked, the panel \"Đoạn tài liệu số 1\" opened (GET .../citations/1 -> 200). It showed Mục \"Tương tác thuốc; Biệt dược\", Trang \"Trang 125–126\", and the full chunk text including \"Hapacol (DHG Pharma) - gói bột 250 mg\". The value text is shown to the user."
+        },
+        "phone-width-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator's facts show a 390x844 viewport and that the first attempt's [1] cited the right section (run log: \"attempt 1 target True\"). After [1] was clicked, the detail panel showed \"Mục: Tương tác thuốc; Biệt dược\" and \"Trang 125–126\". The panel's full text includes \"Tylenol (Johnson & Johnson) - viên nén 325 mg\" (page_v1.txt DETAIL section). The value text \"Tylenol (Johnson & Johnson)\" is therefore shown to the user on the narrow screen."
+        },
+        "citation-shows-page-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "detail_text_v1.txt (the panel containing 'Efferalgan (UPSA) - viên sủi 500 mg', starting 'Đoạn tài liệu số 1') shows near its top 'Mục / Tương tác thuốc; Biệt dược / Trang / Trang 125–126'. The page number therefore appears in the detail panel itself, not only in the hover card. The section matched on attempt 1 ('Attempts: 1, section matched: True'), so the value '125' is present."
+        },
+        "logged-out-citation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 only explored the response shape; v2 added the retry loop on [1] section and the logged-in and cookieless citation fetches\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import json,uuid,urllib.request,urllib.parse,http.cookiejar,sys\n B=\"http://127.0.0.1:48459/api/v1\"\n-out=open(\"http_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); out.write(s+\"\\n\")\n cj=http.cookiejar.CookieJar()\n@@ -25,10 +25,26 @@\n req(\"POST\",\"/auth/email/verify\",{\"email\":em,\"code\":code,\"password\":pw})\n req(\"POST\",\"/auth/cookie/login\",form={\"username\":em,\"password\":pw})\n req(\"GET\",\"/users/me\")\n+found=None\n for i in range(8):\n     st,t=req(\"POST\",\"/conversations\");cid=json.loads(t)[\"id\"]\n     req(\"POST\",\"/chat/stream\",{\"conversation_id\":cid,\"message\":\"Trẻ em dùng paracetamol thế nào?\"},raw=True)\n     st,t=req(\"GET\",f\"/conversations/{cid}/messages\")\n-    msgs=json.loads(t)\n-    log(\"ATTEMPT\",i+1)\n-    break\n+    msgs=json.loads(t)[\"items\"]\n+    a=[m for m in msgs if m[\"role\"]==\"assistant\"][0]\n+    src=[p for p in a[\"parts\"] if p[\"type\"]==\"source-document\"]\n+    s1=[p for p in src if p[\"providerMetadata\"][\"pharma\"][\"index\"]==1]\n+    sec=s1[0][\"providerMetadata\"][\"pharma\"][\"section\"] if s1 else None\n+    pg=s1[0][\"providerMetadata\"][\"pharma\"] if s1 else {}\n+    log(\"ATTEMPT\",i+1,\"[1] section:\",sec,\"pages\",pg.get(\"startPage\"),pg.get(\"endPage\"))\n+    if sec and \"Tương tác\" in sec:\n+        found=(a[\"id\"],pg);break\n+if found:\n+    mid,pg=found\n+    log(\"SNIPPET length\",len(pg[\"snippet\"]),pg[\"snippet\"])\n+    log(\"== logged in\")\n+    req(\"GET\",f\"/messages/{mid}/citations/1\")\n+    log(\"== no cookies\")\n+    op2=urllib.request.build_opener()\n+    req(\"GET\",f\"/messages/{mid}/citations/1\",opener=op2)\n+else: log(\"never found\")\n"
+          ],
+          "reasoning": "After [1] pointed to 'Tương tác thuốc; Biệt dược pages 125 126' (snippet length 196, ending '…'), the logged-in GET /api/v1/messages/2ab94c98bb3f4f989cf5ffe3edec3739/citations/1 returned 200 with full text including lines absent from the snippet ('Hạn chế phối hợp kéo dài', '## Biệt dược … Efferalgan … Panadol … Tylenol'), so the control succeeded with a longer passage. The same request with no cookies returned 401 {\"title\":\"Unauthorized\",\"code\":\"UNAUTHORIZED\"} with no passage text, so an unauthenticated user is refused the full citation text."
+        },
+        "earlier-answer-own-passage": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reports that the first answer's [1] cited \"Tương tác thuốc; Biệt dược\" on the 2nd new conversation. The log shows the follow-up's newest [1] cited a different section: \"second attempt 1 markers 2 latest has Tương tác: False\". After clicking the first answer's [1], the DETAIL panel reads \"Đoạn tài liệu số 1 … Mục Tương tác thuốc; Biệt dược … Trang 125–126 … Biệt dược … Efferalgan (UPSA) - viên sủi 500 mg Hapacol (DHG Pharma)…\". So the panel showed the first answer's own passage, not the latest answer's, and the value \"Efferalgan (UPSA)\" is visible. One oddity outside the assertion: both answers' body text reads \"Người lớn uống 500 mg mỗi 4–6 giờ…\"."
+        }
+      },
+      "n_items": 11,
+      "n_pass": 11,
+      "all_pass": true
+    }
+  }
+}

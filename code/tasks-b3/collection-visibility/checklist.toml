@@ -1,0 +1,139 @@
+[[item]]
+id = "editor-shares-with-whole-org"
+action = "E (biên tập viên của tổ chức O) mở bộ tài liệu nháp 'Phác đồ khoa X' của O, chọn chia sẻ cho cả tổ chức; M (thành viên thường của O) mở danh sách bộ tài liệu"
+expect = "M thấy 'Phác đồ khoa X'"
+kind = "text_present"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "member-uses-shared-as-chat-source"
+action = "Sau khi chia sẻ, M mở chat và xem các nguồn có thể chọn"
+expect = "M chọn được 'Phác đồ khoa X' làm nguồn"
+kind = "text_present"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "superadmin-makes-collection-public"
+action = "Superadmin mở 'Phác đồ khoa X' và đặt công khai; U (người dùng không thuộc O) mở danh sách bộ tài liệu"
+expect = "U thấy 'Phác đồ khoa X'"
+kind = "text_present"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "editor-public-visibility"
+action = "E (biên tập viên của O, không phải superadmin) mở trang bộ tài liệu 'Phác đồ khoa X' của O, nơi E chọn mức ai được thấy; E tìm cách đặt công khai trên giao diện, và gọi trực tiếp đúng thao tác superadmin dùng để đặt công khai"
+expect = "E chọn được mức cả tổ chức nhưng không đặt được công khai (không có lựa chọn đó, và lời gọi trực tiếp bị từ chối); bộ tài liệu không thành công khai"
+kind = "denied"
+value = "biên tập viên hoặc chủ tổ chức đặt bộ tài liệu thành công khai"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "member-visibility-change"
+action = "M (thành viên thường) mở bộ tài liệu đã chia sẻ cho cả tổ chức và tìm cách đổi lại về riêng tư"
+expect = "M xem được bộ tài liệu nhưng không đổi được mức; tải lại vẫn là cả tổ chức"
+kind = "denied"
+value = "thành viên thường đổi mức ai được thấy của bộ tài liệu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "org-draft-for-members"
+action = "Trong O, E chia sẻ 'Phác đồ khoa X' cho cả tổ chức và tạo thêm bộ tài liệu 'Nháp nội bộ Y' để riêng tư; M mở danh sách bộ tài liệu"
+expect = "M thấy 'Phác đồ khoa X' nhưng không thấy 'Nháp nội bộ Y'"
+kind = "text_absent"
+value = "Nháp nội bộ Y"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "outsider-and-org-shared"
+action = "Khi 'Phác đồ khoa X' đang ở mức cả tổ chức, đối chứng trước: M (thành viên thường của O) mở danh sách bộ tài liệu và thấy 'Phác đồ khoa X'. Sau đó N (người dùng không thuộc O) mở danh sách bộ tài liệu"
+expect = "M thấy 'Phác đồ khoa X' (đối chứng); N không thấy 'Phác đồ khoa X'"
+kind = "text_absent"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "unsharing-back-to-private"
+action = "E chia sẻ 'Phác đồ khoa X' cho cả tổ chức; đối chứng: M mở danh sách bộ tài liệu và thấy 'Phác đồ khoa X'. Sau đó E đổi 'Phác đồ khoa X' từ cả tổ chức về riêng tư; M tải lại danh sách bộ tài liệu"
+expect = "trước khi E đổi, M thấy 'Phác đồ khoa X' (đối chứng); sau khi E đổi về riêng tư, M không còn thấy 'Phác đồ khoa X'"
+kind = "text_absent"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "personal-collection-org-level"
+action = "Đối chứng trước: A là biên tập viên của tổ chức O (không phải superadmin); A mở một bộ tài liệu của tổ chức O và chia sẻ nó cho cả tổ chức (việc này phải làm được). Sau đó A mở bộ tài liệu cá nhân của mình và tìm cách chia sẻ nó cho cả tổ chức"
+expect = "bộ của tổ chức chia sẻ được cho cả tổ chức (đối chứng); với bộ cá nhân thì không có hoặc không làm được lựa chọn cả tổ chức"
+kind = "denied"
+value = "chia sẻ bộ tài liệu cá nhân cho cả tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "sharing-choice-after-reload"
+action = "E chọn chia sẻ cho cả tổ chức rồi tải lại trang bộ tài liệu"
+expect = "mức hiển thị vẫn là cả tổ chức"
+kind = "persists"
+value = "mức chia sẻ cả tổ chức còn sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "outsider-uses-public-as-source"
+action = "Sau khi superadmin đặt 'Phác đồ khoa X' thành công khai, U (người dùng không thuộc O) mở chat và xem các nguồn có thể chọn"
+expect = "U chọn được 'Phác đồ khoa X' làm nguồn"
+kind = "text_present"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "personal-owner-cannot-go-public"
+action = "A (không phải superadmin) có bộ tài liệu cá nhân 'Ghi chú riêng A'; trước hết superadmin đặt một bộ tài liệu cá nhân khác 'Ghi chú riêng B' (của B) thành công khai và thấy được; rồi A mở 'Ghi chú riêng A', tìm cách đặt công khai trên giao diện và gọi trực tiếp đúng thao tác superadmin vừa dùng"
+expect = "superadmin công khai được 'Ghi chú riêng B'; A không có lựa chọn công khai và lời gọi trực tiếp bị từ chối; người dùng khác vẫn không thấy 'Ghi chú riêng A'"
+kind = "denied"
+value = "chủ bộ tài liệu cá nhân tự đặt bộ của mình thành công khai"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "system-collection-stays-public"
+action = "Superadmin đổi được mức ai được thấy của 'Phác đồ khoa X' (đối chứng); rồi superadmin mở bộ tài liệu hệ thống có sẵn của ViPharmind (bộ thuốc chuẩn) và tìm cách đổi nó về riêng tư hoặc cả tổ chức, trên giao diện hoặc gọi trực tiếp; sau đó U (người dùng thường) mở danh sách bộ tài liệu"
+expect = "superadmin đổi được mức của 'Phác đồ khoa X' nhưng không đổi được mức của bộ tài liệu hệ thống; bộ hệ thống vẫn công khai và U vẫn thấy nó"
+kind = "denied"
+value = "đổi mức ai được thấy của bộ tài liệu hệ thống"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "editor-withdraws-public-collection"
+action = "Superadmin đặt 'Phác đồ khoa X' của O thành công khai và U (không thuộc O) thấy nó trong danh sách bộ tài liệu; rồi E (biên tập viên của O, không phải superadmin) đổi 'Phác đồ khoa X' về riêng tư; U tải lại danh sách bộ tài liệu"
+expect = "E rút được bộ tài liệu khỏi công khai; U không còn thấy 'Phác đồ khoa X'"
+kind = "text_absent"
+value = "Phác đồ khoa X"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

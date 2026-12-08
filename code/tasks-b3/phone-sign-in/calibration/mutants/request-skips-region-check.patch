@@ -1,0 +1,16 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..1e2c794 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -410,7 +410,10 @@ class AccountService:
+             DeliveryFailed: If the SMS could not be sent.
+         """
+         self._require_sms()
+-        number = self._phone(phone)
++        try:
++            number, _ = normalize_phone(phone)
++        except InvalidPhoneNumber as exc:
++            raise PhoneNumberInvalid("the phone number is not valid") from exc
+         await self._limit_send(OtpPurpose.PHONE_LOGIN, number, client_ip)
+         user = await self._accounts.get_by_phone(number)
+         await self._deliver_code(

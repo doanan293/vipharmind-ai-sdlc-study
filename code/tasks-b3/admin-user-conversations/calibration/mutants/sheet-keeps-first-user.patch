@@ -1,0 +1,42 @@
+diff --git a/frontend/app/features/admin/components/UserConversationsSheet.tsx b/frontend/app/features/admin/components/UserConversationsSheet.tsx
+index 524a3bd..e5fd613 100644
+--- a/frontend/app/features/admin/components/UserConversationsSheet.tsx
++++ b/frontend/app/features/admin/components/UserConversationsSheet.tsx
+@@ -106,6 +106,9 @@ export function UserConversationsSheet({
+ }) {
+   const { t } = useTranslation("admin")
+   const [conversationId, setConversationId] = useState<string | null>(null)
++  // Keep the last user while the sheet animates closed.
++  const [shown, setShown] = useState<AdminUserView | null>(user)
++  if (user !== null && shown === null) setShown(user)
+   return (
+     <Sheet
+       open={user !== null}
+@@ -119,15 +122,15 @@ export function UserConversationsSheet({
+       <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+         <SheetHeader>
+           <SheetTitle>
+-            {t("conversations.title", { name: user?.display_name ?? "" })}
++            {t("conversations.title", { name: shown?.display_name ?? "" })}
+           </SheetTitle>
+           <SheetDescription>
+             <Badge variant="secondary">{t("conversations.readOnly")}</Badge>
+           </SheetDescription>
+         </SheetHeader>
+         <div className="flex flex-col gap-4 px-4 pb-4">
+-          {user === null ? null : conversationId === null ? (
+-            <ConversationList userId={user.id} onOpen={setConversationId} />
++          {shown === null ? null : conversationId === null ? (
++            <ConversationList userId={shown.id} onOpen={setConversationId} />
+           ) : (
+             <>
+               <Button
+@@ -140,7 +143,7 @@ export function UserConversationsSheet({
+                 {t("conversations.back")}
+               </Button>
+               <ReadOnlyThread
+-                userId={user.id}
++                userId={shown.id}
+                 conversationId={conversationId}
+               />
+             </>

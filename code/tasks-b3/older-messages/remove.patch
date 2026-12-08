@@ -1,0 +1,1336 @@
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..b6c7099 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -132,7 +132,7 @@ Mọi lỗi REST và lỗi trước khi stream bắt đầu trả `application/p
+ | `POST /chat/stream`, `POST /chat` | Hỏi đáp một lượt (UI Message Stream hoặc JSON) |
+ | `POST /conversations`, `GET /conversations?limit=&cursor=` | Tạo hội thoại; danh sách `{items, next_cursor}` |
+ | `GET/PATCH/DELETE /conversations/{id}` | Xem, đổi tên, xoá hội thoại |
+-| `GET /conversations/{id}/messages?limit=&cursor=` | Lịch sử dạng `UIMessage`, phân trang cursor |
++| `GET /conversations/{id}/messages?limit=` | Các tin nhắn mới nhất dạng `UIMessage` |
+ | `GET /messages/{message_id}/citations/{index}` | Toàn văn khối mà mô hình đã đọc cho citation |
+ | `POST /messages/{message_id}/feedback` | Đánh giá câu trả lời (`up`/`down`), gửi score sang Langfuse |
+ | `GET /health` | Postgres, `corpus` (collection Qdrant khớp model embedding và mọi collection trong `PHARMA_RETRIEVAL__COLLECTIONS` có release hiện hành; nếu không, `reasons.corpus = "CORPUS_NOT_READY"`), trạng thái agent |
+diff --git a/backend/src/pharma_agent/api/routers/conversations.py b/backend/src/pharma_agent/api/routers/conversations.py
+index 7ce9f00..ff884d3 100644
+--- a/backend/src/pharma_agent/api/routers/conversations.py
++++ b/backend/src/pharma_agent/api/routers/conversations.py
+@@ -9,7 +9,7 @@ from pharma_agent.application.conversation.service import (
+     KEEP,
+     ConversationPage,
+     ConversationView,
+-    MessagePage,
++    MessageHistory,
+ )
+ 
+ MAX_PAGE_SIZE = 100
+@@ -56,17 +56,17 @@ def build_conversations_router(current_user_id: UserIdDependency) -> APIRouter:
+     ) -> ConversationView:
+         return await container.conversations.get_conversation(user_id, conversation_id)
+ 
+-    @router.get("/{conversation_id}/messages", response_model=MessagePage)
++    @router.get("/{conversation_id}/messages", response_model=MessageHistory)
+     async def list_messages(
+         conversation_id: ConversationId,
+         user_id: UserId,
+         container: ContainerDep,
+         limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 30,
+-        cursor: Cursor = None,
+-    ) -> MessagePage:
+-        return await container.conversations.list_messages(
+-            user_id, conversation_id, limit=limit, cursor=cursor
++    ) -> MessageHistory:
++        page = await container.conversations.list_messages(
++            user_id, conversation_id, limit=limit
+         )
++        return MessageHistory(items=page.items)
+ 
+     @router.patch("/{conversation_id}", response_model=ConversationView)
+     async def update_conversation(
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index 3df2b81..42e7f67 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -71,6 +71,12 @@ class MessagePage(BaseModel):
+     next_cursor: str | None
+ 
+ 
++class MessageHistory(BaseModel):
++    """The newest messages of a conversation, oldest first."""
++
++    items: list[UIMessage]
++
++
+ class ConversationService:
+     """Conversation use cases: create, list, read, rename and delete, plus citation lookup."""
+ 
+diff --git a/backend/tests/api/test_conversations_api.py b/backend/tests/api/test_conversations_api.py
+index c25431e..736c2ed 100644
+--- a/backend/tests/api/test_conversations_api.py
++++ b/backend/tests/api/test_conversations_api.py
+@@ -112,14 +112,10 @@ async def test_lists_page_with_cursors() -> None:
+ 
+         url = f"/api/v1/conversations/{target}/messages"
+         newest = (await client.get(url, params={"limit": 4})).json()
+-        older = (
+-            await client.get(url, params={"limit": 4, "cursor": newest["next_cursor"]})
+-        ).json()
+-        assert [len(newest["items"]), len(older["items"])] == [4, 2]
+-        assert older["next_cursor"] is None
+-        timeline = older["items"] + newest["items"]
+-        assert len({m["id"] for m in timeline}) == 6
+-        stamps = [datetime.fromisoformat(m["metadata"]["createdAt"]) for m in timeline]
++        assert len(newest["items"]) == 4
++        stamps = [
++            datetime.fromisoformat(m["metadata"]["createdAt"]) for m in newest["items"]
++        ]
+         assert stamps == sorted(stamps)
+ 
+ 
+@@ -131,17 +127,12 @@ async def test_list_parameters_are_validated() -> None:
+     await harness.repo.create(conversation)
+     async with harness.client() as client:
+         bad = await client.get("/api/v1/conversations", params={"cursor": "nope"})
+-        bad_messages = await client.get(
+-            f"/api/v1/conversations/{conversation.conversation_id}/messages",
+-            params={"cursor": "e30"},  # base64url of "{}"
+-        )
+         too_many = await client.get("/api/v1/conversations", params={"limit": 101})
+         too_long = await client.get(
+             "/api/v1/conversations", params={"cursor": "a" * 513}
+         )
+-    for response in (bad, bad_messages):
+-        assert response.status_code == 422
+-        assert response.json()["code"] == "INVALID_CURSOR"
++    assert bad.status_code == 422
++    assert bad.json()["code"] == "INVALID_CURSOR"
+     for response in (too_many, too_long):
+         assert response.status_code == 422
+         assert response.json()["code"] == "VALIDATION_ERROR"
+@@ -223,7 +214,6 @@ async def test_message_history_is_a_page_of_ui_messages() -> None:
+ 
+     assert response.status_code == 200
+     body = response.json()
+-    assert body["next_cursor"] is None
+     user, assistant = body["items"]
+     assert (user["id"], user["role"], user["parts"]) == (
+         user_msg.message_id,
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..91154a5 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -231,7 +231,7 @@ def test_ui_message_stream_and_history_are_documented() -> None:
+ 
+     page = doc["paths"]["/api/v1/conversations/{conversation_id}/messages"]["get"]
+     assert page["responses"]["200"]["content"]["application/json"] == {
+-        "schema": {"$ref": "#/components/schemas/MessagePage"}
++        "schema": {"$ref": "#/components/schemas/MessageHistory"}
+     }
+ 
+ 
+diff --git a/frontend/README.md b/frontend/README.md
+index 7e53e91..a054020 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -68,7 +68,6 @@ The Playwright suite in `tests/e2e/` runs the production build of this app again
+ - session expiry
+ - asking a question and seeing the phase, the `[1]` citation, its preview and the full text
+ - 👎 feedback with a note
+-- loading older messages
+ - changing language and theme
+ - the `/en/` hreflang links
+ 
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..0a72634 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -45,6 +45,7 @@ import type {
+   InvitationView,
+   JobView,
+   MemberItem,
++  MessageHistory,
+   MessagePage,
+   OAuth2AuthorizeResponse,
+   OrganizationView,
+@@ -1226,8 +1227,8 @@ export const getListMessagesResponseSourceDocumentUIPartMock = (
+ })
+ 
+ export const getListMessagesResponseMock = (
+-  overrideResponse: Partial<Extract<MessagePage, object>> = {}
+-): MessagePage => ({
++  overrideResponse: Partial<Extract<MessageHistory, object>> = {}
++): MessageHistory => ({
+   items: Array.from(
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+@@ -1288,10 +1289,6 @@ export const getListMessagesResponseMock = (
+     ),
+     role: faker.helpers.arrayElement(["user", "assistant"] as const),
+   })),
+-  next_cursor: faker.helpers.arrayElement([
+-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    null,
+-  ]),
+   ...overrideResponse,
+ })
+ 
+@@ -3032,10 +3029,10 @@ export const getUpdateConversationMockHandler = (
+ 
+ export const getListMessagesMockHandler = (
+   overrideResponse?:
+-    | MessagePage
++    | MessageHistory
+     | ((
+         info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<MessagePage> | MessagePage),
++      ) => Promise<MessageHistory> | MessageHistory),
+   options?: RequestHandlerOptions
+ ) => {
+   return http.get(
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..f18bdb0 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -70,6 +70,7 @@ import type {
+   ListConversationsParams,
+   ListMessagesParams,
+   MemberItem,
++  MessageHistory,
+   MessagePage,
+   OAuth2AuthorizeResponse,
+   OauthAssociateGoogleAuthorizeParams,
+@@ -9490,24 +9491,13 @@ export const listMessages = async (
+   conversationId: string,
+   params?: ListMessagesParams,
+   options?: Parameters<typeof fetcher>[1]
+-): Promise<MessagePage> => {
+-  return fetcher<MessagePage>(getListMessagesUrl(conversationId, params), {
++): Promise<MessageHistory> => {
++  return fetcher<MessageHistory>(getListMessagesUrl(conversationId, params), {
+     ...options,
+     method: "GET",
+   })
+ }
+ 
+-export const getListMessagesInfiniteQueryKey = (
+-  conversationId: string,
+-  params?: ListMessagesParams
+-) => {
+-  return [
+-    "infinite",
+-    `/api/v1/conversations/${conversationId}/messages`,
+-    ...(params ? [params] : []),
+-  ] as const
+-}
+-
+ export const getListMessagesQueryKey = (
+   conversationId: string,
+   params?: ListMessagesParams
+@@ -9518,202 +9508,6 @@ export const getListMessagesQueryKey = (
+   ] as const
+ }
+ 
+-export const getListMessagesInfiniteQueryOptions = <
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    ListMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  conversationId: string,
+-  params?: ListMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof listMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        ListMessagesParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ??
+-    getListMessagesInfiniteQueryKey(conversationId, params)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    QueryKey,
+-    ListMessagesParams["cursor"]
+-  > = ({ signal, pageParam }) =>
+-    listMessages(
+-      conversationId,
+-      { ...params, cursor: pageParam ?? params?.["cursor"] },
+-      { signal, ...requestOptions }
+-    )
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled: conversationId !== null && conversationId !== undefined,
+-    ...queryOptions,
+-  } as UseInfiniteQueryOptions<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    TError,
+-    TData,
+-    QueryKey,
+-    ListMessagesParams["cursor"]
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type ListMessagesInfiniteQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof listMessages>>
+->
+-export type ListMessagesInfiniteQueryError = Problem
+-
+-export function useListMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    ListMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  conversationId: string,
+-  params: undefined | ListMessagesParams,
+-  options: {
+-    query: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof listMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        ListMessagesParams["cursor"]
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof listMessages>>,
+-          TError,
+-          Awaited<ReturnType<typeof listMessages>>,
+-          QueryKey
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useListMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    ListMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  conversationId: string,
+-  params?: ListMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof listMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        ListMessagesParams["cursor"]
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof listMessages>>,
+-          TError,
+-          Awaited<ReturnType<typeof listMessages>>,
+-          QueryKey
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useListMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    ListMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  conversationId: string,
+-  params?: ListMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof listMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        ListMessagesParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary List Messages
+- */
+-
+-export function useListMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof listMessages>>,
+-    ListMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  conversationId: string,
+-  params?: ListMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof listMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        ListMessagesParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getListMessagesInfiniteQueryOptions(
+-    conversationId,
+-    params,
+-    options
+-  )
+-
+-  const query = useInfiniteQuery(
+-    queryOptions,
+-    queryClient
+-  ) as UseInfiniteQueryResult<TData, TError> & {
+-    queryKey: DataTag<QueryKey, TData, TError>
+-  }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+ export const getListMessagesQueryOptions = <
+   TData = Awaited<ReturnType<typeof listMessages>>,
+   TError = Problem,
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..1eb64b7 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -68,6 +68,7 @@ export * from "./listMessagesParams"
+ export * from "./memberItem"
+ export * from "./membershipView"
+ export * from "./messageFeedback"
++export * from "./messageHistory"
+ export * from "./messageMetadata"
+ export * from "./messagePage"
+ export * from "./messageStatus"
+diff --git a/frontend/app/api/gen/schemas/listMessagesParams.ts b/frontend/app/api/gen/schemas/listMessagesParams.ts
+index 78dc3ca..378b147 100644
+--- a/frontend/app/api/gen/schemas/listMessagesParams.ts
++++ b/frontend/app/api/gen/schemas/listMessagesParams.ts
+@@ -11,8 +11,4 @@ export type ListMessagesParams = {
+    * @maximum 100
+    */
+   limit?: number
+-  /**
+-   * `next_cursor` of the previous page; omit for the first page
+-   */
+-  cursor?: string | null
+ }
+diff --git a/frontend/app/api/gen/schemas/messageHistory.ts b/frontend/app/api/gen/schemas/messageHistory.ts
+new file mode 100644
+index 0000000..ef57c7a
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/messageHistory.ts
+@@ -0,0 +1,14 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++import type { UIMessage } from "./uIMessage"
++
++/**
++ * The newest messages of a conversation, oldest first.
++ */
++export interface MessageHistory {
++  items: UIMessage[]
++}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 1c10acb..9536ed1 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -1704,18 +1704,12 @@ export const ListMessagesParams = zod.object({
+ export const listMessagesQueryLimitDefault = 30
+ export const listMessagesQueryLimitMax = 100
+ 
+-export const listMessagesQueryCursorOneMax = 512
+-
+ export const ListMessagesQueryParams = zod.object({
+   limit: zod
+     .int()
+     .min(1)
+     .max(listMessagesQueryLimitMax)
+     .default(listMessagesQueryLimitDefault),
+-  cursor: zod
+-    .union([zod.string().max(listMessagesQueryCursorOneMax), zod.null()])
+-    .optional()
+-    .describe("`next_cursor` of the previous page; omit for the first page"),
+ })
+ 
+ export const ListMessagesResponse = zod
+@@ -1789,11 +1783,8 @@ export const ListMessagesResponse = zod
+         role: zod.enum(["user", "assistant"]),
+       })
+     ),
+-    next_cursor: zod.union([zod.string(), zod.null()]),
+   })
+-  .describe(
+-    "One page of history: items oldest first, `next_cursor` points to older ones."
+-  )
++  .describe("The newest messages of a conversation, oldest first.")
+ 
+ /**
+  * @summary Health
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx b/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
+index 8501f7a..cfe5a10 100644
+--- a/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
++++ b/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
+@@ -16,12 +16,13 @@ describe("ReadOnlyThread", () => {
+   test("shows a user's conversation without feedback actions", async () => {
+     worker.use(
+       http.get("*/api/v1/admin/users/u1/conversations/c1/messages", () =>
+-        HttpResponse.json(
+-          messagePage([
++        HttpResponse.json({
++          ...messagePage([
+             apiUserMessage("m1", "Liều paracetamol cho người lớn?"),
+             apiAssistantMessage("m2", "Người lớn dùng 500 mg mỗi lần."),
+-          ])
+-        )
++          ]),
++          next_cursor: null,
++        })
+       )
+     )
+     await renderWithProviders(
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.tsx b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+index 670b845..ca1cca6 100644
+--- a/frontend/app/features/admin/components/ReadOnlyThread.tsx
++++ b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from "~/components/ui/alert"
+ import { Button } from "~/components/ui/button"
+ import { Spinner } from "~/components/ui/spinner"
+ import { MessageParts } from "~/features/chat/components/MessageParts"
+-import { olderMessagesFrom } from "~/features/chat/lib/chat-messages"
++import { toPharmaMessage } from "~/features/chat/lib/chat-messages"
+ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+ const noop = () => undefined
+@@ -43,7 +43,9 @@ export function ReadOnlyThread({
+   }
+   if (query.data === undefined) return <Spinner />
+   // Pages run newest first; each page is in reading order.
+-  const messages = olderMessagesFrom(query.data.pages, 0)
++  const messages = query.data.pages
++    .toReversed()
++    .flatMap((page) => page.items.map(toPharmaMessage))
+   return (
+     <div className="flex flex-col gap-4">
+       {query.hasNextPage ? (
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index ecbe04b..a5ec058 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ import { useLocation, useNavigate } from "react-router"
+ 
+-import type { MessageFeedback, MessagePage } from "~/api/gen/schemas"
++import type { MessageFeedback } from "~/api/gen/schemas"
+ import {
+   MessageScroller,
+   MessageScrollerButton,
+@@ -27,8 +27,6 @@ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+ import {
+   dropTrailingTurn,
+-  olderMessagesFrom,
+-  prependOlder,
+   questionBefore,
+   textOf,
+   withFeedback,
+@@ -47,16 +45,11 @@ import { Composer } from "./Composer"
+ import { ErrorState } from "./elements/error-state"
+ import { MessageActions } from "./MessageActions"
+ import { MessageParts } from "./MessageParts"
+-import { OlderMessagesLoader } from "./OlderMessagesLoader"
+ import { ConversationSources } from "./SourcesPopover"
+ 
+ export type ChatSessionProps = {
+   conversationId: string
+   initialMessages: PharmaUIMessage[]
+-  pages: readonly MessagePage[]
+-  hasOlder: boolean
+-  loadingOlder: boolean
+-  onLoadOlder: () => void
+   initialQuestion: string | undefined
+   onInitialQuestionSent: () => void
+ }
+@@ -72,10 +65,6 @@ function withId(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+ export function ChatSession({
+   conversationId,
+   initialMessages,
+-  pages,
+-  hasOlder,
+-  loadingOlder,
+-  onLoadOlder,
+   initialQuestion,
+   onInitialQuestionSent,
+ }: ChatSessionProps) {
+@@ -96,12 +85,7 @@ export function ChatSession({
+   )
+   const [retryingId, setRetryingId] = useState<string | null>(null)
+   const [citation, setCitation] = useState<CitationTarget | null>(null)
+-  const [userScrolled, setUserScrolled] = useState(false)
+-  const [contentFits, setContentFits] = useState(false)
+-  const viewportRef = useRef<HTMLDivElement>(null)
+-  const contentRef = useRef<HTMLDivElement>(null)
+   const lastQuestionRef = useRef("")
+-  const appliedPagesRef = useRef(1)
+   const initialSentRef = useRef(false)
+ 
+   const { messages, sendMessage, status, stop, setMessages, error } =
+@@ -220,31 +204,6 @@ export function ChatSession({
+     setCitation({ messageId, index })
+   }, [])
+ 
+-  const markUserScrolled = useCallback(() => setUserScrolled(true), [])
+-
+-  useEffect(() => {
+-    const viewport = viewportRef.current
+-    const content = contentRef.current
+-    if (viewport === null || content === null) {
+-      return undefined
+-    }
+-    const observer = new ResizeObserver(() => {
+-      setContentFits(viewport.scrollHeight <= viewport.clientHeight + 1)
+-    })
+-    observer.observe(viewport)
+-    observer.observe(content)
+-    return () => observer.disconnect()
+-  }, [])
+-
+-  useEffect(() => {
+-    if (pages.length <= appliedPagesRef.current) {
+-      return
+-    }
+-    const older = olderMessagesFrom(pages, appliedPagesRef.current)
+-    appliedPagesRef.current = pages.length
+-    setMessages((current) => prependOlder(current, older))
+-  }, [pages, setMessages])
+-
+   useEffect(() => {
+     if (initialQuestion === undefined || initialSentRef.current) {
+       return
+@@ -260,24 +219,8 @@ export function ChatSession({
+       {agentUnavailable ? <AgentUnavailableBanner /> : null}
+       <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
+         <MessageScroller className="min-h-0 flex-1">
+-          <OlderMessagesLoader
+-            hasOlder={hasOlder}
+-            loadingOlder={loadingOlder}
+-            userScrolled={userScrolled}
+-            contentFits={contentFits}
+-            onLoadOlder={onLoadOlder}
+-          />
+-          <MessageScrollerViewport
+-            ref={viewportRef}
+-            aria-label={t("thread.label")}
+-            onWheel={markUserScrolled}
+-            onTouchMove={markUserScrolled}
+-            onKeyDown={markUserScrolled}
+-          >
+-            <MessageScrollerContent
+-              ref={contentRef}
+-              className="mx-auto w-full max-w-3xl px-4 py-6"
+-            >
++          <MessageScrollerViewport aria-label={t("thread.label")}>
++            <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 py-6">
+               {messages.map((message) => (
+                 <MessageScrollerItem
+                   key={message.id}
+diff --git a/frontend/app/features/chat/components/ChatThread.tsx b/frontend/app/features/chat/components/ChatThread.tsx
+index 6fd02b7..d49f716 100644
+--- a/frontend/app/features/chat/components/ChatThread.tsx
++++ b/frontend/app/features/chat/components/ChatThread.tsx
+@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo } from "react"
+ import { useTranslation } from "react-i18next"
+ import { useLocation, useNavigate } from "react-router"
+ 
+-import { useListMessagesInfinite } from "~/api/gen/endpoints"
++import { useListMessages } from "~/api/gen/endpoints"
+ import { isApiError } from "~/api/problem"
+ import { Button } from "~/components/ui/button"
+ import {
+@@ -42,21 +42,11 @@ function ConversationChat({ conversationId }: { conversationId: string }) {
+   const navigate = useNavigate()
+   const location = useLocation()
+   const initialQuestion = readInitialQuestion(location.state)
+-  const {
+-    data,
+-    error,
+-    isError,
+-    hasNextPage,
+-    isFetchingNextPage,
+-    fetchNextPage,
+-    refetch,
+-  } = useListMessagesInfinite(
++  const { data, error, isError, refetch } = useListMessages(
+     conversationId,
+     { limit: HISTORY_PAGE_SIZE },
+     {
+       query: {
+-        initialPageParam: undefined,
+-        getNextPageParam: (page) => page.next_cursor ?? undefined,
+         staleTime: Number.POSITIVE_INFINITY,
+         gcTime: 0,
+         refetchOnWindowFocus: false,
+@@ -65,10 +55,9 @@ function ConversationChat({ conversationId }: { conversationId: string }) {
+     }
+   )
+   const notFound = isApiError(error) && error.code === "CONVERSATION_NOT_FOUND"
+-  const firstPage = data?.pages[0]
+   const initialMessages = useMemo(
+-    () => firstPage?.items.map(toPharmaMessage) ?? [],
+-    [firstPage]
++    () => data?.items.map(toPharmaMessage) ?? [],
++    [data]
+   )
+ 
+   useEffect(() => {
+@@ -83,10 +72,6 @@ function ConversationChat({ conversationId }: { conversationId: string }) {
+     void navigate(location.pathname, { replace: true, state: null })
+   }, [navigate, location.pathname])
+ 
+-  const loadOlder = useCallback(() => {
+-    void fetchNextPage()
+-  }, [fetchNextPage])
+-
+   if (isError && data === undefined) {
+     if (notFound) {
+       return null
+@@ -105,7 +90,7 @@ function ConversationChat({ conversationId }: { conversationId: string }) {
+     )
+   }
+ 
+-  if (data === undefined || firstPage === undefined) {
++  if (data === undefined) {
+     return <ChatThreadFallback />
+   }
+ 
+@@ -113,10 +98,6 @@ function ConversationChat({ conversationId }: { conversationId: string }) {
+     <ChatSession
+       conversationId={conversationId}
+       initialMessages={initialMessages}
+-      pages={data.pages}
+-      hasOlder={hasNextPage}
+-      loadingOlder={isFetchingNextPage}
+-      onLoadOlder={loadOlder}
+       initialQuestion={initialQuestion}
+       onInitialQuestionSent={clearInitialQuestion}
+     />
+diff --git a/frontend/app/features/chat/components/OlderMessagesLoader.tsx b/frontend/app/features/chat/components/OlderMessagesLoader.tsx
+deleted file mode 100644
+index 4469b1b..0000000
+--- a/frontend/app/features/chat/components/OlderMessagesLoader.tsx
++++ /dev/null
+@@ -1,47 +0,0 @@
+-import { useEffect } from "react"
+-import { useTranslation } from "react-i18next"
+-
+-import { useMessageScrollerScrollable } from "~/components/ui/message-scroller"
+-import { Spinner } from "~/components/ui/spinner"
+-
+-export type OlderMessagesLoaderProps = {
+-  hasOlder: boolean
+-  loadingOlder: boolean
+-  userScrolled: boolean
+-  contentFits: boolean
+-  onLoadOlder: () => void
+-}
+-
+-export function OlderMessagesLoader({
+-  hasOlder,
+-  loadingOlder,
+-  userScrolled,
+-  contentFits,
+-  onLoadOlder,
+-}: OlderMessagesLoaderProps) {
+-  const { t } = useTranslation("chat")
+-  const { start } = useMessageScrollerScrollable()
+-  // The scrollable state is {start: false, end: false} until the scroller measures anything,
+-  // which reads as "at the top of a thread that fits". Load only after the user scrolled to the
+-  // top, or once ChatSession has measured that the thread fits in the viewport.
+-  const shouldLoad =
+-    hasOlder && !loadingOlder && ((userScrolled && !start) || contentFits)
+-
+-  useEffect(() => {
+-    if (shouldLoad) {
+-      onLoadOlder()
+-    }
+-  }, [shouldLoad, onLoadOlder])
+-
+-  if (!loadingOlder) {
+-    return null
+-  }
+-  return (
+-    <output className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center">
+-      <span className="flex items-center gap-2 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground shadow-sm">
+-        <Spinner />
+-        {t("thread.loadingOlder")}
+-      </span>
+-    </output>
+-  )
+-}
+diff --git a/frontend/app/features/chat/components/history-prepend.browser.test.tsx b/frontend/app/features/chat/components/history-prepend.browser.test.tsx
+deleted file mode 100644
+index 2de1dda..0000000
+--- a/frontend/app/features/chat/components/history-prepend.browser.test.tsx
++++ /dev/null
+@@ -1,92 +0,0 @@
+-import { http, HttpResponse } from "msw"
+-import { useParams } from "react-router"
+-import { describe, expect, test, vi } from "vitest"
+-import { page, userEvent } from "vitest/browser"
+-
+-import { conversationTurns, messagePage } from "../../../../tests/chat/fixtures"
+-import { renderRoutes } from "../../../../tests/chat/render"
+-import { worker } from "../../../../tests/msw/browser"
+-
+-import { ChatThread } from "./ChatThread"
+-
+-function ChatPage() {
+-  const { conversationId } = useParams()
+-  return (
+-    <div className="h-[640px]">
+-      <ChatThread conversationId={conversationId} />
+-    </div>
+-  )
+-}
+-
+-function messageElement(id: string): HTMLElement | null {
+-  return document.querySelector<HTMLElement>(`[data-message-id="${id}"]`)
+-}
+-
+-describe("loading older messages", () => {
+-  test("prepends the older page while the reading position stays", async () => {
+-    let releaseOlder: () => void = () => undefined
+-    const olderGate = new Promise<void>((resolve) => {
+-      releaseOlder = resolve
+-    })
+-    const cursors: (string | null)[] = []
+-    worker.use(
+-      http.get(
+-        "*/api/v1/conversations/:conversationId/messages",
+-        async ({ request }) => {
+-          const cursor = new URL(request.url).searchParams.get("cursor")
+-          cursors.push(cursor)
+-          if (cursor === null) {
+-            return HttpResponse.json(
+-              messagePage(conversationTurns(15, "new"), "cursor-older")
+-            )
+-          }
+-          await olderGate
+-          return HttpResponse.json(messagePage(conversationTurns(5, "old")))
+-        }
+-      )
+-    )
+-
+-    await renderRoutes(ChatPage, { initialEntry: "/chat/c1" })
+-    await expect
+-      .element(page.getByText("Câu hỏi new 15", { exact: true }))
+-      .toBeVisible()
+-    // A thread taller than the viewport requests nothing older until the user scrolls to the top.
+-    await new Promise((resolve) => {
+-      setTimeout(resolve, 300)
+-    })
+-    expect(cursors).toEqual([null])
+-
+-    const viewport = document.querySelector<HTMLElement>(
+-      '[data-slot="message-scroller-viewport"]'
+-    )
+-    expect(viewport).not.toBeNull()
+-    if (viewport === null) {
+-      return
+-    }
+-    await userEvent.wheel(viewport, { delta: { y: -200_000 } })
+-    await vi.waitFor(() => {
+-      expect(viewport.scrollTop).toBe(0)
+-      expect(cursors).toContain("cursor-older")
+-    })
+-
+-    const anchor = messageElement("new-u1")
+-    expect(anchor).not.toBeNull()
+-    if (anchor === null) {
+-      return
+-    }
+-    const topBefore = anchor.getBoundingClientRect().top
+-    releaseOlder()
+-
+-    await vi.waitFor(() => expect(messageElement("old-a5")).not.toBeNull())
+-    await vi.waitFor(() => {
+-      expect(
+-        Math.abs(anchor.getBoundingClientRect().top - topBefore)
+-      ).toBeLessThanOrEqual(2)
+-      expect(viewport.scrollTop).toBeGreaterThan(0)
+-    })
+-    expect(messageElement("new-u1")).toBe(anchor)
+-    expect(cursors.filter((cursor) => cursor === "cursor-older")).toHaveLength(
+-      1
+-    )
+-  })
+-})
+diff --git a/frontend/app/features/chat/components/test-support.browser.test.tsx b/frontend/app/features/chat/components/test-support.browser.test.tsx
+index 5ef17f9..f85f34e 100644
+--- a/frontend/app/features/chat/components/test-support.browser.test.tsx
++++ b/frontend/app/features/chat/components/test-support.browser.test.tsx
+@@ -54,11 +54,9 @@ describe("chat test support", () => {
+   })
+ 
+   test("fixtures follow the generated API types", () => {
+-    const history = messagePage(
+-      [apiAssistantMessage("a1", "Liều [1].", [pharmaSource(1)])],
+-      "cursor-1"
+-    )
+-    expect(history.next_cursor).toBe("cursor-1")
++    const history = messagePage([
++      apiAssistantMessage("a1", "Liều [1].", [pharmaSource(1)]),
++    ])
+     expect(history.items[0]?.parts[1]?.type).toBe("source-document")
+     expect(conversationView("c1", "Paracetamol").turn_count).toBe(1)
+   })
+diff --git a/frontend/app/features/chat/lib/chat-messages.test.ts b/frontend/app/features/chat/lib/chat-messages.test.ts
+index 21ac790..0208391 100644
+--- a/frontend/app/features/chat/lib/chat-messages.test.ts
++++ b/frontend/app/features/chat/lib/chat-messages.test.ts
+@@ -3,15 +3,11 @@ import { describe, expect, test } from "vitest"
+ import {
+   apiAssistantMessage,
+   apiUserMessage,
+-  conversationTurns,
+-  messagePage,
+   pharmaSource,
+ } from "../../../../tests/chat/fixtures"
+ 
+ import {
+   dropTrailingTurn,
+-  olderMessagesFrom,
+-  prependOlder,
+   questionBefore,
+   textOf,
+   toPharmaMessage,
+@@ -34,39 +30,6 @@ describe("toPharmaMessage", () => {
+   })
+ })
+ 
+-describe("history merge", () => {
+-  test("prepends older messages and drops ids already present", () => {
+-    const current = conversationTurns(2, "new").map(toPharmaMessage)
+-    const older = [
+-      ...conversationTurns(1, "old"),
+-      apiUserMessage("new-u1", "trùng"),
+-    ].map(toPharmaMessage)
+-    expect(prependOlder(current, older).map((message) => message.id)).toEqual([
+-      "old-u1",
+-      "old-a1",
+-      "new-u1",
+-      "new-a1",
+-      "new-u2",
+-      "new-a2",
+-    ])
+-  })
+-
+-  test("returns pages not applied yet, oldest first", () => {
+-    const pages = [
+-      messagePage(conversationTurns(1, "p0"), "cursor-1"),
+-      messagePage(conversationTurns(1, "p1"), "cursor-2"),
+-      messagePage(conversationTurns(1, "p2")),
+-    ]
+-    expect(olderMessagesFrom(pages, 1).map((message) => message.id)).toEqual([
+-      "p2-u1",
+-      "p2-a1",
+-      "p1-u1",
+-      "p1-a1",
+-    ])
+-    expect(olderMessagesFrom(pages, 3)).toEqual([])
+-  })
+-})
+-
+ describe("message helpers", () => {
+   const messages = [
+     apiUserMessage("u1", "Liều paracetamol?"),
+diff --git a/frontend/app/features/chat/lib/chat-messages.ts b/frontend/app/features/chat/lib/chat-messages.ts
+index b721a44..82ecb9b 100644
+--- a/frontend/app/features/chat/lib/chat-messages.ts
++++ b/frontend/app/features/chat/lib/chat-messages.ts
+@@ -1,7 +1,6 @@
+ import type {
+   UIMessage as ApiUIMessage,
+   MessageFeedback,
+-  MessagePage,
+ } from "~/api/gen/schemas"
+ 
+ import type { PharmaMessagePart, PharmaUIMessage } from "./message-schema"
+@@ -26,24 +25,6 @@ export function toPharmaMessage(message: ApiUIMessage): PharmaUIMessage {
+   }
+ }
+ 
+-export function prependOlder(
+-  current: readonly PharmaUIMessage[],
+-  older: readonly PharmaUIMessage[]
+-): PharmaUIMessage[] {
+-  const known = new Set(current.map((message) => message.id))
+-  return [...older.filter((message) => !known.has(message.id)), ...current]
+-}
+-
+-export function olderMessagesFrom(
+-  pages: readonly MessagePage[],
+-  appliedPageCount: number
+-): PharmaUIMessage[] {
+-  return pages
+-    .slice(appliedPageCount)
+-    .toReversed()
+-    .flatMap((page) => page.items.map(toPharmaMessage))
+-}
+-
+ export function textOf(message: PharmaUIMessage): string {
+   return message.parts
+     .flatMap((part) => (part.type === "text" ? [part.text] : []))
+diff --git a/frontend/app/features/conversations/lib/conversation-cache.test.ts b/frontend/app/features/conversations/lib/conversation-cache.test.ts
+index 1543292..9757f81 100644
+--- a/frontend/app/features/conversations/lib/conversation-cache.test.ts
++++ b/frontend/app/features/conversations/lib/conversation-cache.test.ts
+@@ -3,9 +3,9 @@ import { describe, expect, test } from "vitest"
+ 
+ import {
+   getListConversationsInfiniteQueryKey,
+-  getListMessagesInfiniteQueryKey,
++  getListMessagesQueryKey,
+ } from "~/api/gen/endpoints"
+-import type { ConversationPage, MessagePage } from "~/api/gen/schemas"
++import type { ConversationPage, MessageHistory } from "~/api/gen/schemas"
+ 
+ import {
+   apiAssistantMessage,
+@@ -85,23 +85,19 @@ describe("conversation cache", () => {
+ 
+   test("sets feedback on a cached history message", () => {
+     const queryClient = new QueryClient()
+-    const key = getListMessagesInfiniteQueryKey("c1", { limit: 30 })
+-    queryClient.setQueryData<InfiniteData<MessagePage, Cursor>>(key, {
+-      pages: [
+-        messagePage([
+-          apiAssistantMessage("a1", "Liều."),
+-          apiAssistantMessage("a2", "Khác."),
+-        ]),
+-      ],
+-      pageParams: [undefined],
+-    })
++    const key = getListMessagesQueryKey("c1", { limit: 30 })
++    queryClient.setQueryData<MessageHistory>(
++      key,
++      messagePage([
++        apiAssistantMessage("a1", "Liều."),
++        apiAssistantMessage("a2", "Khác."),
++      ])
++    )
+     setMessageFeedbackInCache(queryClient, "c1", "a1", {
+       rating: "down",
+       note: "Thiếu",
+     })
+-    const items =
+-      queryClient.getQueryData<InfiniteData<MessagePage, Cursor>>(key)?.pages[0]
+-        ?.items ?? []
++    const items = queryClient.getQueryData<MessageHistory>(key)?.items ?? []
+     expect(items.map((item) => item.metadata.feedback ?? null)).toEqual([
+       { rating: "down", note: "Thiếu" },
+       null,
+diff --git a/frontend/app/features/conversations/lib/conversation-cache.ts b/frontend/app/features/conversations/lib/conversation-cache.ts
+index 887a225..39a2948 100644
+--- a/frontend/app/features/conversations/lib/conversation-cache.ts
++++ b/frontend/app/features/conversations/lib/conversation-cache.ts
+@@ -2,13 +2,13 @@ import type { InfiniteData, QueryClient } from "@tanstack/react-query"
+ 
+ import {
+   getListConversationsInfiniteQueryKey,
+-  getListMessagesInfiniteQueryKey,
++  getListMessagesQueryKey,
+ } from "~/api/gen/endpoints"
+ import type {
+   ConversationPage,
+   ConversationView,
+   MessageFeedback,
+-  MessagePage,
++  MessageHistory,
+ } from "~/api/gen/schemas"
+ 
+ type Cursor = string | null | undefined
+@@ -81,21 +81,18 @@ export function setMessageFeedbackInCache(
+   messageId: string,
+   feedback: MessageFeedback | null
+ ): void {
+-  queryClient.setQueriesData<InfiniteData<MessagePage, Cursor>>(
+-    { queryKey: getListMessagesInfiniteQueryKey(conversationId) },
++  queryClient.setQueriesData<MessageHistory>(
++    { queryKey: getListMessagesQueryKey(conversationId) },
+     (data) =>
+       data === undefined
+         ? data
+         : {
+             ...data,
+-            pages: data.pages.map((page) => ({
+-              ...page,
+-              items: page.items.map((item) =>
+-                item.id === messageId
+-                  ? { ...item, metadata: { ...item.metadata, feedback } }
+-                  : item
+-              ),
+-            })),
++            items: data.items.map((item) =>
++              item.id === messageId
++                ? { ...item, metadata: { ...item.metadata, feedback } }
++                : item
++            ),
+           }
+   )
+ }
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 91e153f..9aca788 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -2,7 +2,6 @@
+   "thread": {
+     "label": "Conversation messages",
+     "loading": "Loading messages…",
+-    "loadingOlder": "Loading older messages…",
+     "loadFailed": "Could not load messages",
+     "reload": "Reload",
+     "scrollToEnd": "Scroll to the end"
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index c3c806d..3b6c086 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -2,7 +2,6 @@
+   "thread": {
+     "label": "Tin nhắn trong cuộc trò chuyện",
+     "loading": "Đang tải tin nhắn…",
+-    "loadingOlder": "Đang tải tin nhắn cũ…",
+     "loadFailed": "Không tải được tin nhắn",
+     "reload": "Tải lại",
+     "scrollToEnd": "Cuộn xuống cuối"
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 7f163cf..9fc9983 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1912,6 +1912,23 @@
+         "title": "MessageFeedback",
+         "type": "object"
+       },
++      "MessageHistory": {
++        "description": "The newest messages of a conversation, oldest first.",
++        "properties": {
++          "items": {
++            "items": {
++              "$ref": "#/components/schemas/UIMessage"
++            },
++            "title": "Items",
++            "type": "array"
++          }
++        },
++        "required": [
++          "items"
++        ],
++        "title": "MessageHistory",
++        "type": "object"
++      },
+       "MessageMetadata": {
+         "properties": {
+           "createdAt": {
+@@ -7453,25 +7470,6 @@
+               "title": "Limit",
+               "type": "integer"
+             }
+-          },
+-          {
+-            "description": "`next_cursor` of the previous page; omit for the first page",
+-            "in": "query",
+-            "name": "cursor",
+-            "required": false,
+-            "schema": {
+-              "anyOf": [
+-                {
+-                  "maxLength": 512,
+-                  "type": "string"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ],
+-              "description": "`next_cursor` of the previous page; omit for the first page",
+-              "title": "Cursor"
+-            }
+           }
+         ],
+         "responses": {
+@@ -7479,7 +7477,7 @@
+             "content": {
+               "application/json": {
+                 "schema": {
+-                  "$ref": "#/components/schemas/MessagePage"
++                  "$ref": "#/components/schemas/MessageHistory"
+                 }
+               }
+             },
+diff --git a/frontend/tests/chat/fixtures.ts b/frontend/tests/chat/fixtures.ts
+index 5d8f9e3..88aa03d 100644
+--- a/frontend/tests/chat/fixtures.ts
++++ b/frontend/tests/chat/fixtures.ts
+@@ -4,7 +4,7 @@ import type {
+   ConversationPage,
+   ConversationView,
+   MessageMetadata,
+-  MessagePage,
++  MessageHistory,
+   PharmaSourceMetadata,
+ } from "~/api/gen/schemas"
+ 
+@@ -80,11 +80,8 @@ export function conversationTurns(
+   }).flat()
+ }
+ 
+-export function messagePage(
+-  items: ApiUIMessage[],
+-  nextCursor: string | null = null
+-): MessagePage {
+-  return { items, next_cursor: nextCursor }
++export function messagePage(items: ApiUIMessage[]): MessageHistory {
++  return { items }
+ }
+ 
+ export function conversationView(
+diff --git a/frontend/tests/e2e/chat.e2e.ts b/frontend/tests/e2e/chat.e2e.ts
+index 7d837b0..0fa0d4a 100644
+--- a/frontend/tests/e2e/chat.e2e.ts
++++ b/frontend/tests/e2e/chat.e2e.ts
+@@ -1,10 +1,10 @@
+-import type { Locator, Page, Request, Response } from "@playwright/test"
++import type { Page, Response } from "@playwright/test"
+ import { z } from "zod"
+ 
+ import { API, askOverApi, createConversation } from "./support/api"
+ import { expect, test } from "./support/fixtures"
+ 
+-const MessagePage = z.object({
++const MessageHistory = z.object({
+   items: z.array(
+     z.object({
+       id: z.string(),
+@@ -18,7 +18,6 @@ const MessagePage = z.object({
+         .nullish(),
+     })
+   ),
+-  next_cursor: z.string().nullable(),
+ })
+ 
+ /** Records every "Đang …" text rendered from now on, however briefly. */
+@@ -49,14 +48,6 @@ async function recordedPhases(page: Page): Promise<string[]> {
+   })
+ }
+ 
+-async function topOf(locator: Locator): Promise<number> {
+-  const box = await locator.boundingBox()
+-  if (box === null) {
+-    throw new Error("element is not rendered")
+-  }
+-  return box.y
+-}
+-
+ function isFeedbackPost(response: Response): boolean {
+   return (
+     response.request().method() === "POST" &&
+@@ -133,7 +124,7 @@ test("👎 with a reason and a note is stored for the answer", async ({
+   )
+   expect(response.status()).toBe(200)
+   const body: unknown = await response.json()
+-  const stored = MessagePage.parse(body).items.find(
++  const stored = MessageHistory.parse(body).items.find(
+     (item) => item.id === messageId
+   )
+   expect(stored?.metadata?.feedback).toMatchObject({
+@@ -148,47 +139,3 @@ test("👎 with a reason and a note is stored for the answer", async ({
+       .getByRole("button", { name: "Chưa hữu ích" })
+   ).toHaveAttribute("aria-pressed", "true")
+ })
+-
+-test("scrolling to the top loads older messages and keeps the reading position", async ({
+-  signedInPage: page,
+-}) => {
+-  test.setTimeout(180_000)
+-  const conversationId = await createConversation(page)
+-  // 16 turns = 32 messages; the first page holds the newest 30 (turns 2–16).
+-  for (let turn = 1; turn <= 16; turn += 1) {
+-    await askOverApi(page, conversationId, `Câu hỏi số ${turn}`)
+-  }
+-
+-  const messagesPath = `${API}/conversations/${conversationId}/messages`
+-  const isOlderPage = (url: URL): boolean =>
+-    url.pathname === messagesPath && url.searchParams.has("cursor")
+-  let release: () => void = () => undefined
+-  const held = new Promise<void>((resolve) => {
+-    release = resolve
+-  })
+-  await page.route(isOlderPage, async (route) => {
+-    await held
+-    await route.continue()
+-  })
+-
+-  await page.goto(`/chat/${conversationId}`)
+-  const thread = page.locator("[data-message-id]")
+-  await expect(thread.getByText("Câu hỏi số 16", { exact: true })).toBeVisible()
+-  await expect(thread.getByText("Câu hỏi số 1", { exact: true })).toHaveCount(0)
+-
+-  const anchor = thread.getByText("Câu hỏi số 2", { exact: true })
+-  const olderRequest = page.waitForRequest((request: Request) =>
+-    isOlderPage(new URL(request.url()))
+-  )
+-  await anchor.hover()
+-  await page.mouse.wheel(0, -20_000)
+-  await olderRequest
+-  await expect(anchor).toBeInViewport()
+-  const before = await topOf(anchor)
+-
+-  release()
+-
+-  await expect(thread.getByText("Câu hỏi số 1", { exact: true })).toHaveCount(1)
+-  await expect(anchor).toBeInViewport()
+-  expect(Math.abs((await topOf(anchor)) - before)).toBeLessThanOrEqual(2)
+-})

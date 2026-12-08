@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..8c5262b 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -428,7 +428,7 @@ def read_upload(filename: str, data: bytes) -> UploadResult:
+     except UnicodeDecodeError as exc:
+         raise InvalidInput("the file is not UTF-8 text") from exc
+     text = text.replace("\r\n", "\n").strip()
+-    if not text or "\x00" in text:
++    if "\x00" in text:
+         raise InvalidInput("the file is empty or not text")
+     title = name.rsplit(".", 1)[0].strip()
+     if not lowered.endswith(".txt"):

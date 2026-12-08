@@ -1,0 +1,14 @@
+diff --git a/frontend/app/features/collections/components/UploadButton.tsx b/frontend/app/features/collections/components/UploadButton.tsx
+index 4f614a8..edb1e52 100644
+--- a/frontend/app/features/collections/components/UploadButton.tsx
++++ b/frontend/app/features/collections/components/UploadButton.tsx
+@@ -61,8 +61,7 @@ export function UploadButton({
+           upload.mutate(
+             { collectionId, data: { file } },
+             {
+-              onSuccess: (result) =>
+-                hasContent ? setPending(result) : onLoaded(result),
++              onSuccess: (result) => onLoaded(result),
+               onError: (error) =>
+                 toast.add({
+                   type: "error",

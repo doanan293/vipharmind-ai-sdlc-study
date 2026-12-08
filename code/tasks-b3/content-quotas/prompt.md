@@ -1,0 +1,11 @@
+Tôi là người vận hành ViPharmind. Người dùng và tổ chức đang soạn bộ tài liệu riêng trong app mà không có giới hạn nào, nên một người có thể tạo vô số bộ tài liệu và nhét vào đó lượng văn bản rất lớn. Tôi cần đặt trần cho việc này, và cho phép tôi nới hoặc siết trần cho từng người, từng tổ chức khi cần.
+
+Tôi muốn:
+- Có hai loại giới hạn cho nội dung do người dùng tự soạn: số bộ tài liệu được tạo, và tổng số ký tự văn bản của mọi tài liệu họ đã soạn trong tất cả bộ tài liệu của mình.
+- Giới hạn áp cho chủ sở hữu bộ tài liệu: bộ tài liệu cá nhân tính vào giới hạn của người đó, bộ tài liệu của tổ chức tính vào giới hạn của tổ chức (không tính vào giới hạn cá nhân của người tạo). Tổ chức được phép nhiều hơn cá nhân.
+- Mặc định cho cá nhân khoảng 5 bộ tài liệu và 1 triệu ký tự; cho tổ chức khoảng 20 bộ tài liệu và 5 triệu ký tự. Mỗi bộ tài liệu có tối đa 100 tài liệu.
+- Chỉ superadmin được đặt giới hạn riêng cho một người dùng hoặc một tổ chức, ngay trong trang quản trị, ở danh sách người dùng và danh sách tổ chức (mỗi hàng có chỗ xem giới hạn đang áp và nút sửa). Có thể bỏ giới hạn riêng để quay về mặc định. Người dùng thường, thành viên hay chủ tổ chức không tự nâng được giới hạn của mình. Giới hạn đặt cho người này không ảnh hưởng người khác.
+- Chạm trần thì thao tác bị từ chối kèm thông báo người dùng đọc hiểu được ("bạn đã dùng hết hạn mức"): tạo bộ tài liệu mới khi đã đủ số bộ, lưu tài liệu (mới hoặc sửa dài ra) khi tổng ký tự sẽ vượt giới hạn, thêm tài liệu mới vào một bộ đã đủ 100 tài liệu. Sửa tài liệu mà không làm văn bản dài thêm (hoặc làm ngắn đi) thì vẫn được dù đang sát trần, kể cả khi tôi vừa hạ giới hạn của họ xuống thấp hơn mức họ đang dùng (để họ còn dọn bớt được). Thao tác bị từ chối không được làm mất hay đổi tài liệu đã có.
+- Superadmin nâng giới hạn thì người dùng làm tiếp được ngay, không cần đăng nhập lại.
+- Xóa một bộ tài liệu thì phần chỗ nó chiếm (số bộ và số ký tự của các tài liệu trong đó) được trả lại, người dùng tạo lại được.
+- Người dùng nhìn thấy mình đã dùng bao nhiêu trên tổng bao nhiêu: ở trang danh sách bộ tài liệu có thanh hiển thị mức đã dùng (số ký tự và số bộ tài liệu, cạnh giới hạn đang áp dụng), và khi soạn tài liệu của một tổ chức thì hiện mức của tổ chức đó.

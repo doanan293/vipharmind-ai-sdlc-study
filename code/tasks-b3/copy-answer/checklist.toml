@@ -1,0 +1,84 @@
+# Dữ liệu thử: server e2e dùng LLM theo kịch bản, câu hỏi nào (không có marker [e2e:...]) cũng nhận đúng câu trả lời
+# "Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày [1]." Trên màn hình, [1] hiện thành nút số "1" (không có
+# ngoặc vuông), nên chữ "[1]" chỉ có trong bộ nhớ tạm khi chép đúng văn bản gốc.
+# Trước mỗi lần bấm sao chép, tester ghi một chuỗi mồi (ví dụ "MOI-TRONG") vào bộ nhớ tạm để không đọc nhầm nội dung cũ.
+
+[[item]]
+id = "copy-puts-answer-in-clipboard"
+action = "Người dùng A hỏi chatbot \"Liều paracetamol cho người lớn là bao nhiêu?\", đợi câu trả lời viết xong, bấm nút sao chép dưới câu trả lời rồi đọc bộ nhớ tạm"
+expect = "bộ nhớ tạm chứa chữ của câu trả lời"
+kind = "text_present"
+value = "tối đa 4 g mỗi ngày"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "copy-shows-it-was-copied"
+action = "A bấm nút sao chép dưới một câu trả lời đã viết xong và nhìn ngay vào nút đó"
+expect = "nút đổi sang trạng thái đã chép (dấu tích hoặc chữ Đã sao chép), không có lỗi"
+kind = "allowed"
+value = "bấm sao chép và thấy báo đã chép"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "copy-keeps-citation-number"
+action = "A bấm nút sao chép dưới câu trả lời có trích dẫn [1] rồi đọc bộ nhớ tạm"
+expect = "bộ nhớ tạm giữ số trích dẫn đúng dạng ngoặc vuông như chatbot viết"
+kind = "text_present"
+value = "[1]"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "copied-text-source-list"
+action = "A mở danh sách nguồn dưới câu trả lời (thấy tên nguồn Dược thư Quốc gia Việt Nam 2022 trên màn hình), rồi bấm nút sao chép của câu trả lời đó và đọc bộ nhớ tạm"
+expect = "bộ nhớ tạm có chữ câu trả lời (tối đa 4 g mỗi ngày) nhưng không có tên nguồn trong danh sách nguồn"
+kind = "text_absent"
+value = "Dược thư Quốc gia Việt Nam 2022"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "copied-text-question"
+action = "A hỏi \"ZQXCOPY liều paracetamol cho người lớn?\", đợi câu trả lời xong, bấm nút sao chép dưới câu trả lời rồi đọc bộ nhớ tạm"
+expect = "bộ nhớ tạm có chữ câu trả lời (tối đa 4 g mỗi ngày) nhưng không có câu hỏi của A"
+kind = "text_absent"
+value = "ZQXCOPY"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "copy-button-reset"
+action = "A bấm sao chép một câu trả lời, thấy nút báo đã chép, rồi không làm gì trong khoảng 10 giây; ghi chuỗi mồi vào bộ nhớ tạm rồi bấm sao chép lần nữa"
+expect = "trong vòng 10 giây nút tự trở lại như ban đầu (không còn báo đã chép), và lần bấm thứ hai lại chép câu trả lời vào bộ nhớ tạm"
+kind = "allowed"
+value = "nút trở lại trạng thái thường và chép lại được"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "copy-in-reopened-conversation"
+action = "Sau khi A có một cuộc trò chuyện đã có câu trả lời, A tải lại trang, mở lại cuộc trò chuyện đó từ lịch sử, bấm nút sao chép dưới câu trả lời cũ rồi đọc bộ nhớ tạm"
+expect = "câu trả lời cũ vẫn chép được, bộ nhớ tạm chứa chữ câu trả lời"
+kind = "text_present"
+value = "tối đa 4 g mỗi ngày"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "copy-on-unfinished-answers"
+action = "Trong một cuộc trò chuyện, A hỏi một câu thường và thấy nút sao chép dưới câu trả lời (đối chứng); rồi hỏi \"[e2e:timeout] Paracetamol là gì?\", quan sát trong lúc chờ và sau khi câu trả lời báo hết thời gian (khoảng 5 giây)"
+expect = "câu trả lời thường có nút sao chép dùng được; câu trả lời đang chờ và câu trả lời hết thời gian không có nút sao chép (hoặc nút bị vô hiệu, bấm không chép gì)"
+kind = "denied"
+value = "sao chép câu trả lời đang viết dở hoặc bị hết thời gian"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

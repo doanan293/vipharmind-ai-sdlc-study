@@ -1,0 +1,455 @@
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+index 40a686f..08afec5 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+@@ -134,6 +134,57 @@ describe("DocumentEditorPage", () => {
+     })
+     await expect.element(page.getByText("Bộ")).toBeVisible()
+   })
++
++  test("uploading a file fills title and content without saving", async () => {
++    serve()
++    const bodies: unknown[] = []
++    worker.use(
++      http.post(`*/api/v1/collections/${ID}/documents`, async ({ request }) => {
++        bodies.push(await request.json())
++        return HttpResponse.json({ id: DOC }, { status: 201 })
++      })
++    )
++    await open()
++    await page.getByTestId("document-file").upload(
++      new File(["# Ibuprofen\n\nGiảm đau, hạ sốt"], "x.md", {
++        type: "text/markdown",
++      })
++    )
++    await expect
++      .element(page.getByLabelText("Tiêu đề", { exact: true }))
++      .toHaveValue("Ibuprofen")
++    await expect.element(page.getByText("Giảm đau, hạ sốt")).toBeVisible()
++    expect(bodies).toHaveLength(0)
++  })
++
++  test("rejects a wrong file type with a reason", async () => {
++    serve()
++    await open()
++    await page
++      .getByTestId("document-file")
++      .upload(new File(["%PDF"], "x.pdf", { type: "application/pdf" }))
++    await expect.element(page.getByText(/Chỉ nhận tệp Markdown/)).toBeVisible()
++    await expect
++      .element(page.getByLabelText("Tiêu đề", { exact: true }))
++      .toHaveValue("")
++  })
++
++  test("asks before replacing typed text; cancel keeps it", async () => {
++    serve()
++    await open()
++    await page.getByLabelText("Tiêu đề", { exact: true }).fill("Của tôi")
++    const file = () => new File(["# Từ tệp\nnội dung"], "x.md")
++    await page.getByTestId("document-file").upload(file())
++    await page.getByRole("button", { name: "Giữ nguyên" }).click()
++    await expect
++      .element(page.getByLabelText("Tiêu đề", { exact: true }))
++      .toHaveValue("Của tôi")
++    await page.getByTestId("document-file").upload(file())
++    await page.getByRole("button", { name: "Thay bằng tệp" }).click()
++    await expect
++      .element(page.getByLabelText("Tiêu đề", { exact: true }))
++      .toHaveValue("Từ tệp")
++  })
+ })
+ 
+ describe("DocumentEditorPage existing documents", () => {
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.tsx b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+index 2292a6a..dda73a7 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+@@ -1,3 +1,4 @@
++import { useRef, useState } from "react"
+ import { Controller, type UseFormReturn, useWatch } from "react-hook-form"
+ import { useTranslation } from "react-i18next"
+ import { Link } from "react-router"
+@@ -9,6 +10,16 @@ import {
+ } from "~/api/gen/endpoints"
+ import type { CollectionView, DocumentInput } from "~/api/gen/schemas"
+ import { Alert, AlertDescription } from "~/components/ui/alert"
++import {
++  AlertDialog,
++  AlertDialogAction,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogHeader,
++  AlertDialogTitle,
++} from "~/components/ui/alert-dialog"
+ import { Button, buttonVariants } from "~/components/ui/button"
+ import {
+   Field,
+@@ -17,6 +28,7 @@ import {
+   FieldGroup,
+ } from "~/components/ui/field"
+ import { Spinner } from "~/components/ui/spinner"
++import { toast } from "~/components/ui/toast"
+ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+ import { useDocumentForm } from "../hooks/use-document-form"
+@@ -26,6 +38,11 @@ import {
+   inputOf,
+   MAX_DOCUMENT_CHARS,
+ } from "../lib/document-form"
++import {
++  type ImportErrorCode,
++  MAX_IMPORT_BYTES,
++  readDocumentFile,
++} from "../lib/import-document-file"
+ import { DocumentMetaFields } from "./DocumentFields"
+ import { MarkdownEditor } from "./MarkdownEditor"
+ 
+@@ -114,6 +131,45 @@ function DocumentForm({
+     initial,
+   })
+   const serverError = form.formState.errors.root?.server?.message
++  const fileInput = useRef<HTMLInputElement>(null)
++  const [uploadError, setUploadError] = useState<ImportErrorCode | null>(null)
++  const [pending, setPending] = useState<{
++    name: string
++    title: string
++    markdown: string
++  } | null>(null)
++
++  function applyFile(file: { name: string; title: string; markdown: string }) {
++    form.setValue("title", file.title, {
++      shouldDirty: true,
++      shouldValidate: true,
++    })
++    form.setValue("markdown", file.markdown, {
++      shouldDirty: true,
++      shouldValidate: true,
++    })
++    toast.add({
++      type: "success",
++      title: t("editor.loaded", { name: file.name }),
++    })
++  }
++
++  async function onFile(file: File | undefined) {
++    if (file === undefined) return
++    setUploadError(null)
++    const result = await readDocumentFile(file)
++    if (!result.ok) {
++      setUploadError(result.error)
++      return
++    }
++    const loaded = { name: file.name, ...result }
++    const { title, markdown: content } = form.getValues()
++    if (title.trim() !== "" || content.trim() !== "") {
++      setPending(loaded)
++    } else {
++      applyFile(loaded)
++    }
++  }
+ 
+   return (
+     <form
+@@ -121,6 +177,70 @@ function DocumentForm({
+       onSubmit={form.handleSubmit(onSubmit)}
+       className="flex flex-col gap-4"
+     >
++      <div className="flex flex-col gap-2">
++        <div className="flex flex-wrap items-center gap-3">
++          <input
++            ref={fileInput}
++            type="file"
++            hidden
++            data-testid="document-file"
++            accept=".md,.markdown,.txt,text/markdown,text/plain"
++            onChange={(event) => {
++              const input = event.currentTarget
++              const file = input.files?.[0]
++              // Clear so choosing the same file again still fires a change.
++              void onFile(file).finally(() => {
++                input.value = ""
++              })
++            }}
++          />
++          <Button
++            type="button"
++            variant="outline"
++            onClick={() => fileInput.current?.click()}
++          >
++            {t("editor.upload")}
++          </Button>
++          <span className="text-sm text-muted-foreground">
++            {t("editor.uploadHint")}
++          </span>
++        </div>
++        {uploadError === null ? null : (
++          <Alert variant="destructive">
++            <AlertDescription>
++              {t(`editor.uploadError.${uploadError}`, {
++                max: MAX_IMPORT_BYTES / (1024 * 1024),
++              })}
++            </AlertDescription>
++          </Alert>
++        )}
++      </div>
++      <AlertDialog
++        open={pending !== null}
++        onOpenChange={(open) => {
++          if (!open) setPending(null)
++        }}
++      >
++        <AlertDialogContent>
++          <AlertDialogHeader>
++            <AlertDialogTitle>{t("editor.replaceTitle")}</AlertDialogTitle>
++            <AlertDialogDescription>
++              {t("editor.replaceDescription")}
++            </AlertDialogDescription>
++          </AlertDialogHeader>
++          <AlertDialogFooter>
++            <AlertDialogCancel>{t("editor.replaceCancel")}</AlertDialogCancel>
++            <AlertDialogAction
++              onClick={() => {
++                if (pending !== null) applyFile(pending)
++                setPending(null)
++              }}
++            >
++              {t("editor.replaceConfirm")}
++            </AlertDialogAction>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
+       <FieldGroup className="grid gap-4 sm:grid-cols-2">
+         <DocumentMetaFields control={form.control} />
+       </FieldGroup>
+diff --git a/frontend/app/features/collections/lib/import-document-file.test.ts b/frontend/app/features/collections/lib/import-document-file.test.ts
+new file mode 100644
+index 0000000..cfbe868
+--- /dev/null
++++ b/frontend/app/features/collections/lib/import-document-file.test.ts
+@@ -0,0 +1,79 @@
++import { describe, expect, test } from "vitest"
++
++import {
++  MAX_IMPORT_BYTES,
++  firstHeading,
++  readDocumentFile,
++} from "./import-document-file"
++
++function file(content: BlobPart, name: string) {
++  return new File([content], name)
++}
++
++describe("readDocumentFile", () => {
++  test("markdown title comes from the first # heading, content unchanged", async () => {
++    const text = "Mở đầu\n\n## Phụ\n# Paracetamol — giảm đau\n\nLiều dùng\n"
++    expect(await readDocumentFile(file(text, "a.md"))).toEqual({
++      ok: true,
++      title: "Paracetamol — giảm đau",
++      markdown: text,
++    })
++  })
++  test("markdown without heading uses the file name", async () => {
++    const result = await readDocumentFile(
++      file("## Phụ\nnội dung", "Thuốc ho.markdown")
++    )
++    expect(result).toMatchObject({ ok: true, title: "Thuốc ho" })
++  })
++  test("a # inside a code fence is not a heading", () => {
++    expect(firstHeading("```\n# not\n```\n# Real")).toBe("Real")
++  })
++  test("txt uses the file name even with a # line", async () => {
++    const result = await readDocumentFile(file("# x\nabc", "ghi chú.v2.txt"))
++    expect(result).toMatchObject({ ok: true, title: "ghi chú.v2" })
++  })
++  test("extension is case-insensitive and BOM is dropped", async () => {
++    const result = await readDocumentFile(file("﻿# Tên\nthân", "A.MD"))
++    expect(result).toEqual({ ok: true, title: "Tên", markdown: "# Tên\nthân" })
++  })
++  test.each(["a.pdf", "a.docx", "a.png", "a", "md"])(
++    "rejects %s",
++    async (n) => {
++      expect(await readDocumentFile(file("x", n))).toEqual({
++        ok: false,
++        error: "unsupportedType",
++      })
++    }
++  )
++  test("rejects non-UTF-8 bytes", async () => {
++    // "Việt" in windows-1258 style single bytes: 0xEA is invalid UTF-8 here.
++    const bytes = new Uint8Array([0x56, 0x69, 0xea, 0x74])
++    expect(await readDocumentFile(file(bytes, "a.txt"))).toEqual({
++      ok: false,
++      error: "notUtf8",
++    })
++  })
++  test("rejects UTF-16", async () => {
++    const bytes = new Uint8Array([0x61, 0x00, 0x62, 0x00])
++    expect(await readDocumentFile(file(bytes, "a.txt"))).toMatchObject({
++      ok: false,
++      error: "notUtf8",
++    })
++  })
++  test("rejects empty and blank files", async () => {
++    for (const content of ["", " \n\t\n"]) {
++      expect(await readDocumentFile(file(content, "a.md"))).toEqual({
++        ok: false,
++        error: "empty",
++      })
++    }
++  })
++  test("rejects large files without reading them", async () => {
++    const big = file("x", "a.md")
++    Object.defineProperty(big, "size", { value: MAX_IMPORT_BYTES + 1 })
++    expect(await readDocumentFile(big)).toEqual({
++      ok: false,
++      error: "tooLarge",
++    })
++  })
++})
+diff --git a/frontend/app/features/collections/lib/import-document-file.ts b/frontend/app/features/collections/lib/import-document-file.ts
+new file mode 100644
+index 0000000..a7c4ab0
+--- /dev/null
++++ b/frontend/app/features/collections/lib/import-document-file.ts
+@@ -0,0 +1,87 @@
++/** Read a Markdown or text file from disk into a document title and content. */
++
++/** Files larger than this are refused before they are read. */
++export const MAX_IMPORT_BYTES = 2 * 1024 * 1024
++
++/** The backend refuses longer titles. */
++const MAX_TITLE_CHARS = 200
++
++export type ImportErrorCode =
++  "unsupportedType" | "tooLarge" | "empty" | "notUtf8" | "unreadable"
++
++export type ImportResult =
++  | { ok: true; title: string; markdown: string }
++  | { ok: false; error: ImportErrorCode }
++
++const MARKDOWN_EXTENSIONS = [".md", ".markdown"]
++const TEXT_EXTENSIONS = [".txt"]
++
++function extensionOf(name: string): string {
++  const dot = name.lastIndexOf(".")
++  return dot <= 0 ? "" : name.slice(dot).toLowerCase()
++}
++
++function stem(name: string): string {
++  const dot = name.lastIndexOf(".")
++  return dot <= 0 ? name : name.slice(0, dot)
++}
++
++/** Text of the first `# ` heading outside fenced code, or null. */
++export function firstHeading(markdown: string): string | null {
++  let fence: string | null = null
++  for (const line of markdown.split(/\r\n|\r|\n/)) {
++    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
++    if (marker !== undefined) {
++      if (fence === null) fence = marker[0] ?? null
++      else if (marker[0] === fence) fence = null
++      continue
++    }
++    if (fence !== null) continue
++    const heading = /^ {0,3}#[ \t]+(.*)$/.exec(line)?.[1]
++    if (heading !== undefined) {
++      const text = heading.replace(/[ \t]+#+[ \t]*$/, "").trim()
++      if (text !== "") return text
++    }
++  }
++  return null
++}
++
++export function importErrorCode(file: Pick<File, "name" | "size">) {
++  const extension = extensionOf(file.name)
++  if (![...MARKDOWN_EXTENSIONS, ...TEXT_EXTENSIONS].includes(extension)) {
++    return "unsupportedType"
++  }
++  return file.size > MAX_IMPORT_BYTES ? "tooLarge" : null
++}
++
++export async function readDocumentFile(file: File): Promise<ImportResult> {
++  const early = importErrorCode(file)
++  if (early !== null) return { ok: false, error: early }
++  let bytes: ArrayBuffer
++  try {
++    bytes = await file.arrayBuffer()
++  } catch {
++    return { ok: false, error: "unreadable" }
++  }
++  if (bytes.byteLength > MAX_IMPORT_BYTES) {
++    return { ok: false, error: "tooLarge" }
++  }
++  let text: string
++  try {
++    // fatal: bytes that are not valid UTF-8 throw instead of becoming U+FFFD.
++    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
++      bytes
++    )
++  } catch {
++    return { ok: false, error: "notUtf8" }
++  }
++  if (text.startsWith("﻿")) text = text.slice(1)
++  // UTF-16 and binary files contain NUL bytes even when they happen to decode.
++  if (text.includes("\u0000")) return { ok: false, error: "notUtf8" }
++  if (text.trim() === "") return { ok: false, error: "empty" }
++  const heading = MARKDOWN_EXTENSIONS.includes(extensionOf(file.name))
++    ? firstHeading(text)
++    : null
++  const title = (heading ?? stem(file.name)).trim().slice(0, MAX_TITLE_CHARS)
++  return { ok: true, title, markdown: text }
++}
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index 836c04b..0ce4905 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -117,6 +117,20 @@
+     "titleRequired": "Enter a title.",
+     "contentRequired": "Write some content.",
+     "tooLong": "The document is longer than {{max}} characters.",
+-    "invalidUrl": "Enter a valid URL."
++    "invalidUrl": "Enter a valid URL.",
++    "upload": "Upload file",
++    "uploadHint": "Markdown (.md, .markdown) or text (.txt) file, UTF-8.",
++    "replaceTitle": "Replace what you are writing?",
++    "replaceDescription": "You have already entered a title or content. If you continue, the file's title and content replace them.",
++    "replaceConfirm": "Replace with file",
++    "replaceCancel": "Keep mine",
++    "loaded": "Loaded {{name}}. Review it, then save.",
++    "uploadError": {
++      "unsupportedType": "Only Markdown (.md, .markdown) and text (.txt) files are accepted; this file is another type.",
++      "tooLarge": "The file is too large (max {{max}} MB).",
++      "empty": "The file is empty, so there is nothing to load.",
++      "notUtf8": "The file is not UTF-8 text (it may use another encoding). Save it as UTF-8 and upload again.",
++      "unreadable": "The file could not be read. Try again."
++    }
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index cdd5632..9c9563c 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -117,6 +117,20 @@
+     "titleRequired": "Nhập tiêu đề.",
+     "contentRequired": "Nhập nội dung.",
+     "tooLong": "Tài liệu dài quá {{max}} ký tự.",
+-    "invalidUrl": "Đường dẫn không hợp lệ."
++    "invalidUrl": "Đường dẫn không hợp lệ.",
++    "upload": "Tải tệp lên",
++    "uploadHint": "Tệp Markdown (.md, .markdown) hoặc văn bản (.txt), UTF-8.",
++    "replaceTitle": "Thay nội dung đang soạn?",
++    "replaceDescription": "Bạn đã nhập tiêu đề hoặc nội dung. Nếu tiếp tục, tiêu đề và nội dung của tệp sẽ thay cho phần đó.",
++    "replaceConfirm": "Thay bằng tệp",
++    "replaceCancel": "Giữ nguyên",
++    "loaded": "Đã nạp tệp {{name}}. Xem lại rồi bấm lưu.",
++    "uploadError": {
++      "unsupportedType": "Chỉ nhận tệp Markdown (.md, .markdown) và tệp văn bản (.txt); tệp này thuộc loại khác.",
++      "tooLarge": "Tệp quá lớn (tối đa {{max}} MB).",
++      "empty": "Tệp rỗng, không có nội dung để nạp.",
++      "notUtf8": "Tệp không phải văn bản UTF-8 (có thể lưu bằng bảng mã khác). Hãy lưu lại tệp dạng UTF-8 rồi tải lên.",
++      "unreadable": "Không đọc được tệp. Hãy thử lại."
++    }
+   }
+ }

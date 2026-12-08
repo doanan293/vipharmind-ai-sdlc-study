@@ -1,0 +1,10 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..036d169 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -706,4 +706,4 @@ class AccountService:
+         self, user_id: uuid.UUID, current_token: str | None
+     ) -> int:
+         """Sign out every session of the user but the current one; return how many ended."""
+-        return await self._sessions.delete_all(user_id, keep=current_token)
++        return await self._sessions.delete_all(user_id)

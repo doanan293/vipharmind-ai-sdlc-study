@@ -1,0 +1,152 @@
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index ecbe04b..2d311ba 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -208,7 +208,6 @@ export function ChatSession({
+       <MessageActions
+         conversationId={conversationId}
+         messageId={message.id}
+-        text={view.text}
+         feedback={view.feedback}
+         onFeedbackChange={changeFeedback}
+       />
+diff --git a/frontend/app/features/chat/components/MessageActions.browser.test.tsx b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+index 7cc5d52..f9cb543 100644
+--- a/frontend/app/features/chat/components/MessageActions.browser.test.tsx
++++ b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+@@ -24,7 +24,6 @@ function actionsPage(onChange: FeedbackChange) {
+       <MessageActions
+         conversationId="c1"
+         messageId="a1"
+-        text="Người lớn 500 mg [1]."
+         feedback={feedback}
+         onFeedbackChange={(messageId, next) => {
+           onChange(messageId, next)
+@@ -110,18 +109,4 @@ describe("MessageActions", () => {
+     await expect.element(up).toHaveAttribute("aria-pressed", "false")
+     expect(onChange).toHaveBeenLastCalledWith("a1", null)
+   })
+-
+-  test("copies the answer text", async () => {
+-    const writeText = vi
+-      .spyOn(navigator.clipboard, "writeText")
+-      .mockResolvedValue(undefined)
+-    await renderRoutes(actionsPage(vi.fn<FeedbackChange>()), {
+-      initialEntry: "/chat/c1",
+-    })
+-    await page.getByRole("button", { name: "Sao chép" }).click()
+-    expect(writeText).toHaveBeenCalledWith("Người lớn 500 mg [1].")
+-    await expect
+-      .element(page.getByRole("button", { name: "Đã sao chép" }))
+-      .toBeVisible()
+-  })
+ })
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index 56edbf7..9ef659c 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -1,6 +1,6 @@
+ import { useQueryClient } from "@tanstack/react-query"
+-import { CheckIcon, CopyIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
+-import { useEffect, useMemo, useState } from "react"
++import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
++import { useMemo, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import { useSubmitFeedback } from "~/api/gen/endpoints"
+@@ -22,7 +22,6 @@ import { FeedbackDialog, type FeedbackReason } from "./elements/feedback-dialog"
+ export type MessageActionsProps = {
+   conversationId: string
+   messageId: string
+-  text: string
+   feedback: MessageFeedback | null
+   onFeedbackChange: (
+     messageId: string,
+@@ -30,19 +29,15 @@ export type MessageActionsProps = {
+   ) => void
+ }
+ 
+-const COPIED_RESET_MS = 2000
+-
+ export function MessageActions({
+   conversationId,
+   messageId,
+-  text,
+   feedback,
+   onFeedbackChange,
+ }: MessageActionsProps) {
+   const { t } = useTranslation("chat")
+   const queryClient = useQueryClient()
+   const submitFeedback = useSubmitFeedback()
+-  const [copied, setCopied] = useState(false)
+   const [dialogOpen, setDialogOpen] = useState(false)
+   const [selected, setSelected] = useState<string[]>([])
+   const [note, setNote] = useState("")
+@@ -58,14 +53,6 @@ export function MessageActions({
+     [t]
+   )
+ 
+-  useEffect(() => {
+-    if (!copied) {
+-      return undefined
+-    }
+-    const timer = window.setTimeout(() => setCopied(false), COPIED_RESET_MS)
+-    return () => window.clearTimeout(timer)
+-  }, [copied])
+-
+   function apply(next: MessageFeedback) {
+     const previous = feedback
+     onFeedbackChange(messageId, next)
+@@ -87,11 +74,6 @@ export function MessageActions({
+     )
+   }
+ 
+-  async function copy() {
+-    await navigator.clipboard.writeText(text)
+-    setCopied(true)
+-  }
+-
+   function openNotHelpful() {
+     setSelected([])
+     setNote("")
+@@ -118,14 +100,6 @@ export function MessageActions({
+ 
+   return (
+     <div className="flex items-center gap-0.5">
+-      <Button
+-        variant="ghost"
+-        size="icon-sm"
+-        aria-label={copied ? t("actions.copied") : t("actions.copy")}
+-        onClick={() => void copy()}
+-      >
+-        {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+-      </Button>
+       <Button
+         variant="ghost"
+         size="icon-sm"
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 91e153f..6811161 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -63,8 +63,6 @@
+     "description": "Please try again in a few minutes."
+   },
+   "actions": {
+-    "copy": "Copy",
+-    "copied": "Copied",
+     "up": "Helpful",
+     "down": "Not helpful",
+     "feedbackFailed": "Could not send feedback"
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index c3c806d..8b4cd00 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -63,8 +63,6 @@
+     "description": "Vui lòng thử lại sau ít phút."
+   },
+   "actions": {
+-    "copy": "Sao chép",
+-    "copied": "Đã sao chép",
+     "up": "Hữu ích",
+     "down": "Chưa hữu ích",
+     "feedbackFailed": "Không gửi được đánh giá"

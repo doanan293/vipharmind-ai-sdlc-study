@@ -1,0 +1,2 @@
+expect_fail = ["owner-changes-member-role", "co-owner-demotion", "role-change-in-audit-log", "demoted-owner-loses-management", "same-role-change-no-error", "last-owner-demotion"]
+why = "set_role's early return is inverted (is not role), so any real role change is silently skipped (old role back after reload, no audit entry, a demoted owner keeps owner rights), while setting B's current role again goes through and writes a new role-change row in the log; the control change of B in last-owner-demotion is skipped too."

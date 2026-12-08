@@ -1,0 +1,2169 @@
+diff --git a/backend/src/pharma_agent/api/routers/documents.py b/backend/src/pharma_agent/api/routers/documents.py
+index 6bfc9fb..1ce0873 100644
+--- a/backend/src/pharma_agent/api/routers/documents.py
++++ b/backend/src/pharma_agent/api/routers/documents.py
+@@ -1,4 +1,4 @@
+-"""Authored content of a collection: documents, uploads, colloquial names."""
++"""Authored content of a collection: documents, uploads, colloquial names, glossary."""
+ 
+ import uuid
+ from typing import Annotated
+@@ -14,6 +14,7 @@ from pharma_agent.application.corpus.content import (
+     DocumentDetail,
+     DocumentInput,
+     DocumentView,
++    GlossaryTerm,
+     SectionChoice,
+     UploadResult,
+     read_upload,
+@@ -141,6 +142,23 @@ def _add_vocabulary_routes(router: APIRouter, current_actor: ActorDependency) ->
+             actor, collection_id, body
+         )
+ 
++    @router.get("/glossary", name="collections:glossary.get")
++    async def get_glossary(
++        collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
++    ) -> list[GlossaryTerm]:
++        return await require_content(container).glossary(actor, collection_id)
++
++    @router.put("/glossary", name="collections:glossary.put")
++    async def put_glossary(
++        collection_id: uuid.UUID,
++        body: list[GlossaryTerm],
++        actor: CurrentActor,
++        container: ContainerDep,
++    ) -> list[GlossaryTerm]:
++        return await require_content(container).replace_glossary(
++            actor, collection_id, body
++        )
++
+     @router.get("/sections", name="collections:sections")
+     async def list_sections(
+         collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index 517002e..11c2b1b 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -29,6 +29,7 @@ from pharma_agent.domain.corpus.bundle import (
+ from pharma_agent.domain.corpus.models import Collection, CollectionOwner
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+ from pharma_agent.domain.corpus.source import (
++    GlossaryTerm,
+     SourceDocument,
+     SourceRepository,
+     document_problem,
+@@ -37,7 +38,7 @@ from pharma_agent.domain.organizations.ports import OrganizationRepository
+ from pharma_agent.domain.shared.clock import Clock
+ from pharma_agent.domain.shared.transaction import Transaction, TransactionFactory
+ 
+-__all__ = ["ColloquialMappingRecord"]
++__all__ = ["ColloquialMappingRecord", "GlossaryTerm"]
+ 
+ 
+ class DocumentInput(BaseModel):
+@@ -111,6 +112,52 @@ def _check_sizes(what: str, entries: list[ColloquialMappingRecord]) -> None:
+                     raise InvalidInput(f"{what} {name} has an item that is too long")
+ 
+ 
++def _clean_glossary(terms: list[GlossaryTerm]) -> list[GlossaryTerm]:
++    """Trim the values, skip rows without a term, and reject oversized or repeated terms."""
++    cleaned: list[GlossaryTerm] = []
++    seen: set[str] = set()
++    for entry in terms:
++        term = entry.term.strip()
++        if not term:
++            continue
++        if len(cleaned) >= MAX_METADATA_ENTRIES:
++            raise InvalidInput(f"at most {MAX_METADATA_ENTRIES} glossary terms")
++        if len(term) > MAX_METADATA_TEXT:
++            raise InvalidInput(
++                f"the glossary term {term[:20]}... is longer than "
++                f"{MAX_METADATA_TEXT} characters"
++            )
++        category = entry.category.strip()
++        if len(category) > MAX_METADATA_TEXT:
++            raise InvalidInput(
++                f"the category of {term} is longer than {MAX_METADATA_TEXT} characters"
++            )
++        lists: dict[str, list[str]] = {}
++        for name in ("vietnamese_expansions", "english_expansions", "aliases"):
++            raw: list[str] = getattr(entry, name)
++            if len(raw) > MAX_METADATA_LIST:
++                raise InvalidInput(
++                    f"{name} of {term} has more than {MAX_METADATA_LIST} items"
++                )
++            values = [value.strip() for value in raw if value.strip()]
++            if any(len(value) > MAX_METADATA_TEXT for value in values):
++                raise InvalidInput(f"{name} of {term} has an item that is too long")
++            lists[name] = values
++        folded = term.casefold()
++        if folded in seen:
++            raise InvalidInput(f"the term {term} appears twice (case is ignored)")
++        seen.add(folded)
++        cleaned.append(
++            GlossaryTerm(
++                term=term,
++                case_sensitive=entry.case_sensitive,
++                category=category,
++                **lists,
++            )
++        )
++    return cleaned
++
++
+ class ContentService:
+     def __init__(
+         self,
+@@ -369,6 +416,35 @@ class ContentService:
+             )
+         return mappings
+ 
++    async def glossary(
++        self, actor: Actor, collection_id: uuid.UUID
++    ) -> list[GlossaryTerm]:
++        await self._visible(actor, collection_id)
++        return await self._sources.glossary(collection_id)
++
++    async def replace_glossary(
++        self,
++        actor: Actor,
++        collection_id: uuid.UUID,
++        terms: list[GlossaryTerm],
++    ) -> list[GlossaryTerm]:
++        """Replace the whole table at once; nothing changes when any row is refused.
++
++        Publishing applies it: saving does not rebuild the release.
++        """
++        collection = await self._writable(actor, collection_id)
++        cleaned = _clean_glossary(terms)
++        async with self._tx.begin() as tx:
++            await self._sources.replace_glossary(collection_id, cleaned, tx)
++            await self._record(
++                tx,
++                actor,
++                AuditAction.GLOSSARY_UPDATED,
++                collection,
++                entries=len(cleaned),
++            )
++        return cleaned
++
+ 
+ MAX_UPLOAD_BYTES = 1_000_000
+ UPLOAD_SUFFIXES = (".md", ".markdown", ".txt")
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index d833773..07b2d53 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -293,7 +293,7 @@ class PublishService:
+         bundle = build_bundle(
+             collection,
+             await self._sources.list_documents(collection.id),
+-            [],
++            [term.to_entry() for term in await self._sources.glossary(collection.id)],
+             await self._sources.colloquial(collection.id),
+         )
+         current = job
+diff --git a/backend/src/pharma_agent/domain/audit/models.py b/backend/src/pharma_agent/domain/audit/models.py
+index f062f3f..39242b7 100644
+--- a/backend/src/pharma_agent/domain/audit/models.py
++++ b/backend/src/pharma_agent/domain/audit/models.py
+@@ -35,6 +35,7 @@ class AuditAction(StrEnum):
+     DOCUMENT_UPDATED = "document.updated"
+     DOCUMENT_DELETED = "document.deleted"
+     COLLOQUIAL_UPDATED = "colloquial.updated"
++    GLOSSARY_UPDATED = "glossary.updated"
+     USER_DISABLED = "user.disabled"
+     USER_ENABLED = "user.enabled"
+     QUOTA_CHANGED = "quota.changed"
+diff --git a/backend/src/pharma_agent/domain/corpus/source.py b/backend/src/pharma_agent/domain/corpus/source.py
+index ace4f4f..5808c1d 100644
+--- a/backend/src/pharma_agent/domain/corpus/source.py
++++ b/backend/src/pharma_agent/domain/corpus/source.py
+@@ -10,9 +10,12 @@ from datetime import datetime
+ from enum import StrEnum
+ from typing import Protocol
+ 
++from pydantic import BaseModel, Field
++
+ from pharma_agent.domain.corpus.bundle import (
+     ColloquialMappingRecord,
+     DocumentKind,
++    GlossaryEntry,
+ )
+ from pharma_agent.domain.corpus.models import CollectionOwner
+ from pharma_agent.domain.shared.errors import DomainError
+@@ -22,6 +25,20 @@ MAX_DOCUMENT_CHARS = 200_000
+ MAX_TITLE_CHARS = 200
+ 
+ 
++class GlossaryTerm(BaseModel):
++    """One term of a collection's glossary, as people edit it."""
++
++    term: str
++    case_sensitive: bool = False
++    vietnamese_expansions: list[str] = Field(default_factory=list)
++    english_expansions: list[str] = Field(default_factory=list)
++    aliases: list[str] = Field(default_factory=list)
++    category: str = ""
++
++    def to_entry(self) -> GlossaryEntry:
++        return GlossaryEntry(**self.model_dump())
++
++
+ class JobStatus(StrEnum):
+     """State of an ingest job: queued and running jobs are open."""
+ 
+@@ -143,7 +160,7 @@ class SourceRepository(Protocol):
+         ...
+ 
+     async def purge_content(self, collection_id: uuid.UUID, tx: Transaction) -> None:
+-        """Delete the documents and colloquial names of a deleted collection."""
++        """Delete the documents, colloquial names and glossary of a deleted collection."""
+         ...
+ 
+     async def text_usage(self, owner: CollectionOwner) -> int:
+@@ -165,6 +182,17 @@ class SourceRepository(Protocol):
+         """Replace the collection's colloquial names with `mappings`, kept in order."""
+         ...
+ 
++    async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryTerm]:
++        """In the order they were saved."""
++        ...
++
++    async def replace_glossary(
++        self,
++        collection_id: uuid.UUID,
++        terms: list[GlossaryTerm],
++        tx: Transaction,
++    ) -> None: ...
++
+ 
+ class IngestJobRepository(Protocol):
+     """Storage of ingest jobs."""
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+index b41a44d..09618cf 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+@@ -10,6 +10,7 @@ from datetime import datetime
+ from typing import Any
+ 
+ from sqlalchemy import (
++    Boolean,
+     CheckConstraint,
+     DateTime,
+     ForeignKey,
+@@ -297,6 +298,36 @@ class ColloquialMappingTable(Base):
+     )
+ 
+ 
++class GlossaryTermTable(Base):
++    __tablename__ = "glossary_terms"
++    __table_args__ = (
++        UniqueConstraint(
++            "collection_id", "term", name="uq_glossary_terms_collection_term"
++        ),
++        {"schema": CORPUS_SCHEMA},
++    )
++
++    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
++    collection_id: Mapped[uuid.UUID] = mapped_column(
++        Uuid, ForeignKey("corpus.collections.id", ondelete="CASCADE"), nullable=False
++    )
++    position: Mapped[int] = mapped_column(Integer, nullable=False)
++    term: Mapped[str] = mapped_column(String(200), nullable=False)
++    case_sensitive: Mapped[bool] = mapped_column(
++        Boolean, nullable=False, server_default=text("false")
++    )
++    vietnamese_expansions: Mapped[list[str]] = mapped_column(
++        ARRAY(Text), nullable=False, server_default=text("'{}'")
++    )
++    english_expansions: Mapped[list[str]] = mapped_column(
++        ARRAY(Text), nullable=False, server_default=text("'{}'")
++    )
++    aliases: Mapped[list[str]] = mapped_column(
++        ARRAY(Text), nullable=False, server_default=text("'{}'")
++    )
++    category: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
++
++
+ class IngestJobTable(Base):
+     """A publish job of a collection; at most one queued or running per collection."""
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_glossary_terms.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_glossary_terms.py
+new file mode 100644
+index 0000000..3a61960
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_glossary_terms.py
+@@ -0,0 +1,67 @@
++"""Per-collection glossary terms, edited in the app and used when publishing.
++
++Revision ID: 0023
++Revises: 0022
++Create Date: 2026-11-26 12:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++from sqlalchemy.dialects import postgresql
++
++revision: str = "0023"
++down_revision: str | None = "0022"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    op.create_table(
++        "glossary_terms",
++        sa.Column("id", sa.Uuid(), nullable=False),
++        sa.Column("collection_id", sa.Uuid(), nullable=False),
++        sa.Column("position", sa.Integer(), nullable=False),
++        sa.Column("term", sa.String(length=200), nullable=False),
++        sa.Column(
++            "case_sensitive",
++            sa.Boolean(),
++            server_default=sa.text("false"),
++            nullable=False,
++        ),
++        sa.Column(
++            "vietnamese_expansions",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column(
++            "english_expansions",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column(
++            "aliases",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column("category", sa.Text(), server_default="", nullable=False),
++        sa.ForeignKeyConstraint(
++            ["collection_id"],
++            ["corpus.collections.id"],
++            name=op.f("fk_glossary_terms_collection_id_collections"),
++            ondelete="CASCADE",
++        ),
++        sa.PrimaryKeyConstraint("id", name=op.f("pk_glossary_terms")),
++        sa.UniqueConstraint(
++            "collection_id", "term", name="uq_glossary_terms_collection_term"
++        ),
++        schema="corpus",
++    )
++
++
++def downgrade() -> None:
++    op.drop_table("glossary_terms", schema="corpus")
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+index 47b1d4f..d744fb6 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+@@ -11,17 +11,23 @@ from pharma_agent.domain.corpus.bundle import (
+     DocumentKind,
+ )
+ from pharma_agent.domain.corpus.models import CollectionOwner
+-from pharma_agent.domain.corpus.source import DocumentKeyConflict, SourceDocument
++from pharma_agent.domain.corpus.source import (
++    DocumentKeyConflict,
++    GlossaryTerm,
++    SourceDocument,
++)
+ from pharma_agent.domain.shared.transaction import Transaction
+ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+     CollectionTable,
+     ColloquialMappingTable,
++    GlossaryTermTable,
+     SourceDocumentTable,
+ )
+ from pharma_agent.infrastructure.persistence.postgres.transaction import session_of
+ 
+ _doc = SourceDocumentTable.__table__.c
+ _coll = ColloquialMappingTable.__table__.c
++_gloss = GlossaryTermTable.__table__.c
+ _c = CollectionTable.__table__.c
+ 
+ 
+@@ -132,6 +138,9 @@ class PostgresSourceRepository:
+         await session.execute(
+             delete(ColloquialMappingTable).where(_coll.collection_id == collection_id)
+         )
++        await session.execute(
++            delete(GlossaryTermTable).where(_gloss.collection_id == collection_id)
++        )
+ 
+     async def count_documents(self, collection_id: uuid.UUID) -> int:
+         """Number of documents in the collection."""
+@@ -210,3 +219,47 @@ class PostgresSourceRepository:
+                     for position, mapping in enumerate(mappings)
+                 ],
+             )
++
++    async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryTerm]:
++        query = (
++            select(GlossaryTermTable)
++            .where(_gloss.collection_id == collection_id)
++            .order_by(_gloss.position)
++        )
++        async with self._sessions() as session:
++            rows = (await session.scalars(query)).all()
++        return [
++            GlossaryTerm(
++                term=row.term,
++                case_sensitive=row.case_sensitive,
++                vietnamese_expansions=list(row.vietnamese_expansions),
++                english_expansions=list(row.english_expansions),
++                aliases=list(row.aliases),
++                category=row.category,
++            )
++            for row in rows
++        ]
++
++    async def replace_glossary(
++        self,
++        collection_id: uuid.UUID,
++        terms: list[GlossaryTerm],
++        tx: Transaction,
++    ) -> None:
++        session = session_of(tx)
++        await session.execute(
++            delete(GlossaryTermTable).where(_gloss.collection_id == collection_id)
++        )
++        if terms:
++            await session.execute(
++                insert(GlossaryTermTable),
++                [
++                    {
++                        "id": uuid.uuid4(),
++                        "collection_id": collection_id,
++                        "position": position,
++                        **term.model_dump(),
++                    }
++                    for position, term in enumerate(terms)
++                ],
++            )
+diff --git a/backend/tests/api/test_glossary_api_postgres.py b/backend/tests/api/test_glossary_api_postgres.py
+new file mode 100644
+index 0000000..8b91e1d
+--- /dev/null
++++ b/backend/tests/api/test_glossary_api_postgres.py
+@@ -0,0 +1,109 @@
++import httpx
++import pytest
++
++from tests.api.postgres_app import csrf_header, new_email, postgres_app
++from tests.api.test_organizations_api_postgres import (
++    create_org,
++    invitation_token,
++    sign_in,
++    sign_up,
++)
++
++pytestmark = pytest.mark.integration
++
++ADR = {
++    "term": "ADR",
++    "case_sensitive": True,
++    "vietnamese_expansions": ["Phản ứng có hại của thuốc"],
++    "english_expansions": ["Adverse drug reaction"],
++    "aliases": ["ADRs"],
++    "category": "viết tắt",
++}
++
++
++async def new_collection(client: httpx.AsyncClient, org_id: str | None) -> str:
++    response = await client.post(
++        "/api/v1/collections",
++        json={"title": "Thuật ngữ", "owner_organization_id": org_id},
++        headers=csrf_header(client),
++    )
++    assert response.status_code == 201, response.text
++    return response.json()["id"]
++
++
++async def test_the_owner_saves_and_reads_the_glossary(migrated_dsn: str) -> None:
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await sign_up(client, outbox, new_email())
++        base = f"/api/v1/collections/{await new_collection(client, None)}/glossary"
++        assert (await client.get(base)).json() == []
++
++        saved = await client.put(
++            base, json=[ADR, {"term": " "}, {"term": "IV"}], headers=csrf_header(client)
++        )
++        assert saved.status_code == 200, saved.text
++        assert [t["term"] for t in saved.json()] == ["ADR", "IV"]
++        assert (await client.get(base)).json() == saved.json()
++        assert saved.json()[0] == ADR
++
++        clash = await client.put(
++            base,
++            json=[{"term": "NSAID"}, {"term": "adr"}, {"term": "Adr"}],
++            headers=csrf_header(client),
++        )
++        assert clash.status_code == 422, clash.text
++        assert "twice" in clash.json()["detail"]
++        assert [t["term"] for t in (await client.get(base)).json()] == ["ADR", "IV"]
++
++        too_long = await client.put(
++            base, json=[{"term": "x" * 201}], headers=csrf_header(client)
++        )
++        assert too_long.status_code == 422
++        assert [t["term"] for t in (await client.get(base)).json()] == ["ADR", "IV"]
++
++
++async def test_members_only_read_and_outsiders_see_nothing(migrated_dsn: str) -> None:
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        owner, member, outsider = new_email(), new_email(), new_email()
++        await sign_up(client, outbox, owner)
++        org = await create_org(client)
++        cid = await new_collection(client, org["id"])
++        base = f"/api/v1/collections/{cid}"
++        await client.patch(
++            base, json={"visibility": "organization"}, headers=csrf_header(client)
++        )
++        assert (
++            await client.put(
++                f"{base}/glossary", json=[ADR], headers=csrf_header(client)
++            )
++        ).status_code == 200
++        await client.post(
++            f"/api/v1/organizations/{org['id']}/invitations",
++            json={"email": member, "role": "member"},
++            headers=csrf_header(client),
++        )
++        token = invitation_token(outbox, member)
++        await sign_up(client, outbox, member)
++        await client.post(
++            f"/api/v1/invitations/{token}/accept", headers=csrf_header(client)
++        )
++
++        viewed = await client.get(f"{base}/glossary")
++        assert [t["term"] for t in viewed.json()] == ["ADR"]
++        denied = await client.put(
++            f"{base}/glossary", json=[], headers=csrf_header(client)
++        )
++        assert denied.status_code == 403
++        assert [t["term"] for t in (await client.get(f"{base}/glossary")).json()] == [
++            "ADR"
++        ]
++
++        await sign_up(client, outbox, outsider)
++        assert (await client.get(f"{base}/glossary")).status_code == 404
++        hidden = await client.put(
++            f"{base}/glossary", json=[], headers=csrf_header(client)
++        )
++        assert hidden.status_code == 404
++
++        await sign_in(client, owner)
++        log = (await client.get(f"/api/v1/organizations/{org['id']}/audit")).json()
++        assert "glossary.updated" in [item["action"] for item in log["items"]]
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index e88262a..4a33d99 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -79,6 +79,8 @@ EXPECTED_OPERATION_IDS = {
+     "documents:delete",
+     "collections:colloquial.get",
+     "collections:colloquial.put",
++    "collections:glossary.get",
++    "collections:glossary.put",
+     "collections:sections",
+     "collections:publish",
+     "collections:rollback",
+diff --git a/backend/tests/application/test_content_service.py b/backend/tests/application/test_content_service.py
+index 205c20d..3c48948 100644
+--- a/backend/tests/application/test_content_service.py
++++ b/backend/tests/application/test_content_service.py
+@@ -14,6 +14,7 @@ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+ from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord
+ from pharma_agent.domain.corpus.models import Collection, Visibility, collection_id_for
++from pharma_agent.domain.corpus.source import GlossaryTerm
+ from pharma_agent.domain.organizations.models import Organization
+ from tests.account_fakes import START, InMemoryAccounts, MutableClock
+ from tests.collection_fakes import InMemoryCollections, InMemorySources
+@@ -200,3 +201,94 @@ async def test_colloquial_sizes_are_bounded() -> None:
+             collection,
+             [ColloquialMappingRecord(key="x", product_names=["p"] * 51)],
+         )
++
++
++def term(text: str, **fields: object) -> GlossaryTerm:
++    return GlossaryTerm(term=text, **fields)  # type: ignore[arg-type]
++
++
++async def test_the_glossary_is_replaced_as_a_whole_and_audited() -> None:
++    w = World()
++    collection = await w.org_collection()
++    assert await w.service.glossary(w.editor(), collection) == []
++    adr = term(
++        " ADR ",
++        case_sensitive=True,
++        vietnamese_expansions=["Phản ứng có hại của thuốc", " "],
++        english_expansions=["Adverse drug reaction"],
++        aliases=["ADRs"],
++        category="viết tắt",
++    )
++    saved = await w.service.replace_glossary(
++        w.editor(), collection, [adr, term("  "), term("IV")]
++    )
++    assert [t.term for t in saved] == ["ADR", "IV"]
++    assert saved[0].vietnamese_expansions == ["Phản ứng có hại của thuốc"]
++    assert await w.service.glossary(w.editor(), collection) == saved
++    assert w.audit.actions()[-1] is AuditAction.GLOSSARY_UPDATED
++    assert w.audit.events[-1].details["entries"] == 2
++    await w.service.replace_glossary(w.editor(), collection, [])
++    assert await w.service.glossary(w.editor(), collection) == []
++
++
++async def test_glossary_terms_may_not_repeat_ignoring_case() -> None:
++    w = World()
++    collection = await w.org_collection()
++    first = await w.service.replace_glossary(w.editor(), collection, [term("ADR")])
++    events = len(w.audit.events)
++    with pytest.raises(InvalidInput, match="twice"):
++        await w.service.replace_glossary(
++            w.editor(),
++            collection,
++            [term("adr"), term("NSAID"), term("ADR", case_sensitive=True)],
++        )
++    assert await w.service.glossary(w.editor(), collection) == first
++    assert len(w.audit.events) == events
++
++
++async def test_glossary_sizes_are_bounded() -> None:
++    w = World()
++    collection = await w.org_collection()
++    bad = [
++        [term("x" * 201)],
++        [term("x", category="c" * 201)],
++        [term("x", aliases=["a" * 201])],
++        [term("x", english_expansions=["a"] * 51)],
++        [term("x", vietnamese_expansions=["a"] * 51)],
++        [term(f"t{n}") for n in range(2001)],
++    ]
++    for terms in bad:
++        with pytest.raises(InvalidInput):
++            await w.service.replace_glossary(w.editor(), collection, terms)
++    full = [term(f"t{n}") for n in range(2000)]
++    assert len(await w.service.replace_glossary(w.editor(), collection, full)) == 2000
++
++
++async def test_members_read_the_glossary_but_cannot_change_it() -> None:
++    w = World()
++    collection = await w.org_collection()
++    await w.service.replace_glossary(w.editor(), collection, [term("ADR")])
++    member = actor(uuid.uuid4(), {w.org.id: Role.MEMBER})
++    assert [t.term for t in await w.service.glossary(member, collection)] == ["ADR"]
++    with pytest.raises(ForbiddenRole):
++        await w.service.replace_glossary(member, collection, [])
++    outsider = actor(uuid.uuid4())
++    with pytest.raises(CollectionNotFoundForActor):
++        await w.service.glossary(outsider, collection)
++    with pytest.raises(CollectionNotFoundForActor):
++        await w.service.replace_glossary(outsider, collection, [])
++    assert [t.term for t in await w.service.glossary(w.editor(), collection)] == ["ADR"]
++
++
++async def test_the_system_glossary_is_never_authored() -> None:
++    w = World()
++    system = Collection(
++        id=collection_id_for("formulary"),
++        key="formulary",
++        title="Dược thư",
++        visibility=Visibility.PUBLIC,
++    )
++    w.adapters.repository.collections[system.key] = system
++    admin = actor(uuid.uuid4(), superadmin=True)
++    with pytest.raises(SystemCollectionReadOnly):
++        await w.service.replace_glossary(admin, system.id, [term("ADR")])
+diff --git a/backend/tests/application/test_publish_service.py b/backend/tests/application/test_publish_service.py
+index 7c9854b..5408069 100644
+--- a/backend/tests/application/test_publish_service.py
++++ b/backend/tests/application/test_publish_service.py
+@@ -15,7 +15,7 @@ from pharma_agent.application.errors import ForbiddenRole, InvalidInput
+ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+ from pharma_agent.domain.corpus.models import Visibility
+-from pharma_agent.domain.corpus.source import JobStatus, JobStep
++from pharma_agent.domain.corpus.source import GlossaryTerm, JobStatus, JobStep
+ from pharma_agent.domain.organizations.models import Organization
+ from pharma_agent.domain.retrieval.ports import RetrievalError
+ from tests.account_fakes import START, InMemoryAccounts, MutableClock
+@@ -289,3 +289,32 @@ async def test_a_publish_requested_by_a_deleted_account_has_no_audit_actor() ->
+     done = await w.service.run(job.id)
+     assert done.status is JobStatus.READY
+     assert w.audit.events[-1].actor_user_id is None
++
++
++async def test_the_glossary_enriches_the_published_chunks_only_after_publishing() -> (
++    None
++):
++    w = World()
++    collection = await w.collection_with_a_document()
++    job = await w.service.publish(w.editor(), collection)
++    await w.service.run(job.id)
++    first = {c.id for c in w.adapters.repository.chunks.values()}
++    assert all(not c.term_annotations for c in w.adapters.repository.chunks.values())
++
++    await w.content.replace_glossary(
++        w.editor(),
++        collection,
++        [
++            GlossaryTerm(
++                term="người lớn", vietnamese_expansions=["adult"], category="nhóm"
++            )
++        ],
++    )
++    # Saving the table does not publish again.
++    assert {c.id for c in w.adapters.repository.chunks.values()} == first
++
++    again = await w.service.publish(w.editor(), collection)
++    done = await w.service.run(again.id)
++    assert done.release_number == 2
++    enriched = [c for c in w.adapters.repository.chunks.values() if c.id not in first]
++    assert [t.term for c in enriched for t in c.term_annotations] == ["người lớn"]
+diff --git a/backend/tests/collection_fakes.py b/backend/tests/collection_fakes.py
+index 3d58936..872b068 100644
+--- a/backend/tests/collection_fakes.py
++++ b/backend/tests/collection_fakes.py
+@@ -16,7 +16,12 @@ from pharma_agent.domain.corpus.models import (
+     Visibility,
+ )
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+-from pharma_agent.domain.corpus.source import IngestJob, JobConflict, SourceDocument
++from pharma_agent.domain.corpus.source import (
++    GlossaryTerm,
++    IngestJob,
++    JobConflict,
++    SourceDocument,
++)
+ from pharma_agent.domain.shared.clock import Clock, FixedClock
+ from pharma_agent.domain.shared.transaction import Transaction
+ from tests.account_fakes import START, InMemoryAccounts
+@@ -159,6 +164,7 @@ class InMemorySources:
+         self.collections = collections
+         self.documents: dict[uuid.UUID, SourceDocument] = {}
+         self.mappings: dict[uuid.UUID, list[ColloquialMappingRecord]] = {}
++        self.glossaries: dict[uuid.UUID, list[GlossaryTerm]] = {}
+ 
+     async def list_documents(self, collection_id: uuid.UUID) -> list[SourceDocument]:
+         return sorted(
+@@ -190,6 +196,7 @@ class InMemorySources:
+                 if document.collection_id == collection_id:
+                     del self.documents[document.id]
+             self.mappings.pop(collection_id, None)
++            self.glossaries.pop(collection_id, None)
+ 
+         _tx(tx).later(purge)
+ 
+@@ -217,6 +224,17 @@ class InMemorySources:
+     ) -> None:
+         _tx(tx).later(lambda: self.mappings.__setitem__(collection_id, list(mappings)))
+ 
++    async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryTerm]:
++        return list(self.glossaries.get(collection_id, []))
++
++    async def replace_glossary(
++        self,
++        collection_id: uuid.UUID,
++        terms: list[GlossaryTerm],
++        tx: Transaction,
++    ) -> None:
++        _tx(tx).later(lambda: self.glossaries.__setitem__(collection_id, list(terms)))
++
+ 
+ class InMemoryJobs:
+     def __init__(self) -> None:
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 2a64ff4..3b1ef85 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -46,6 +46,7 @@ EXPECTED_CORPUS_TABLES = {
+     "release_chunks",
+     "source_documents",
+     "colloquial_mappings",
++    "glossary_terms",
+     "ingest_jobs",
+ }
+ 
+diff --git a/backend/tests/infrastructure/test_persistence_metadata.py b/backend/tests/infrastructure/test_persistence_metadata.py
+index db1acb6..2eb10e8 100644
+--- a/backend/tests/infrastructure/test_persistence_metadata.py
++++ b/backend/tests/infrastructure/test_persistence_metadata.py
+@@ -15,6 +15,7 @@ CORPUS_TABLES = {
+     "release_chunks",
+     "source_documents",
+     "colloquial_mappings",
++    "glossary_terms",
+     "ingest_jobs",
+ }
+ 
+diff --git a/backend/tests/infrastructure/test_source_repository.py b/backend/tests/infrastructure/test_source_repository.py
+index 2baff03..dba0fba 100644
+--- a/backend/tests/infrastructure/test_source_repository.py
++++ b/backend/tests/infrastructure/test_source_repository.py
+@@ -17,6 +17,7 @@ from pharma_agent.domain.corpus.models import (
+ )
+ from pharma_agent.domain.corpus.source import (
+     DocumentKeyConflict,
++    GlossaryTerm,
+     IngestJob,
+     JobConflict,
+     JobStatus,
+@@ -119,6 +120,43 @@ async def test_documents_metadata_and_text_usage(database: Database) -> None:
+     assert await repo.colloquial(collection.id) == mappings
+ 
+ 
++async def test_the_glossary_is_replaced_in_order_and_kept_per_collection(
++    database: Database,
++) -> None:
++    _, collection = await setup(database)
++    other = collection.model_copy(
++        update={"id": collection_id_for("u-other"), "key": "u-other", "title": "Khác"}
++    )
++    repo = PostgresSourceRepository(database.sessions)
++    collections = PostgresCollectionRepository(database.sessions)
++    tx = PostgresTransactionFactory(database.sessions)
++    async with tx.begin() as t:
++        await collections.create(other, NOW, t)
++    terms = [
++        GlossaryTerm(
++            term="ADR",
++            case_sensitive=True,
++            vietnamese_expansions=["Phản ứng có hại", "tác dụng không mong muốn"],
++            english_expansions=["Adverse drug reaction"],
++            aliases=["ADRs"],
++            category="viết tắt",
++        ),
++        GlossaryTerm(term="IV"),
++    ]
++    async with tx.begin() as t:
++        await repo.replace_glossary(collection.id, terms, t)
++        await repo.replace_glossary(other.id, [GlossaryTerm(term="NSAID")], t)
++    assert await repo.glossary(collection.id) == terms
++    async with tx.begin() as t:
++        await repo.replace_glossary(collection.id, terms[::-1], t)
++    assert [g.term for g in await repo.glossary(collection.id)] == ["IV", "ADR"]
++    assert [g.term for g in await repo.glossary(other.id)] == ["NSAID"]
++    async with tx.begin() as t:
++        await repo.purge_content(collection.id, t)
++    assert await repo.glossary(collection.id) == []
++    assert len(await repo.glossary(other.id)) == 1
++
++
+ async def test_one_open_job_per_collection(database: Database) -> None:
+     _, collection = await setup(database)
+     jobs = PostgresIngestJobRepository(database.sessions)
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 94f1210..04a1372 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -39,6 +39,7 @@ import type {
+   DocumentDetail,
+   DocumentView,
+   FeedbackView,
++  GlossaryTerm,
+   HealthResponse,
+   InvitationPreview,
+   InvitationView,
+@@ -965,6 +966,68 @@ export const getDocumentsUpdateResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getCollectionsGlossaryGetResponseMock = (): GlossaryTerm[] =>
++  Array.from(
++    { length: faker.number.int({ min: 1, max: 10 }) },
++    (_, i) => i + 1
++  ).map(() => ({
++    aliases: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
++      undefined,
++    ]),
++    case_sensitive: faker.datatype.boolean(),
++    category: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    english_expansions: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
++      undefined,
++    ]),
++    term: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    vietnamese_expansions: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
++      undefined,
++    ]),
++  }))
++
++export const getCollectionsGlossaryPutResponseMock = (): GlossaryTerm[] =>
++  Array.from(
++    { length: faker.number.int({ min: 1, max: 10 }) },
++    (_, i) => i + 1
++  ).map(() => ({
++    aliases: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
++      undefined,
++    ]),
++    case_sensitive: faker.datatype.boolean(),
++    category: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    english_expansions: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
++      undefined,
++    ]),
++    term: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    vietnamese_expansions: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
++      undefined,
++    ]),
++  }))
++
+ export const getCollectionsPublishResponseMock = (
+   overrideResponse: Partial<Extract<JobView, object>> = {}
+ ): JobView => ({
+@@ -2702,6 +2765,54 @@ export const getDocumentsUpdateMockHandler = (
+   )
+ }
+ 
++export const getCollectionsGlossaryGetMockHandler = (
++  overrideResponse?:
++    | GlossaryTerm[]
++    | ((
++        info: Parameters<Parameters<typeof http.get>[1]>[0]
++      ) => Promise<GlossaryTerm[]> | GlossaryTerm[]),
++  options?: RequestHandlerOptions
++) => {
++  return http.get(
++    "*/api/v1/collections/:collectionId/glossary",
++    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getCollectionsGlossaryGetResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
++export const getCollectionsGlossaryPutMockHandler = (
++  overrideResponse?:
++    | GlossaryTerm[]
++    | ((
++        info: Parameters<Parameters<typeof http.put>[1]>[0]
++      ) => Promise<GlossaryTerm[]> | GlossaryTerm[]),
++  options?: RequestHandlerOptions
++) => {
++  return http.put(
++    "*/api/v1/collections/:collectionId/glossary",
++    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getCollectionsGlossaryPutResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
+ export const getCollectionsPublishMockHandler = (
+   overrideResponse?:
+     | JobView
+@@ -3572,6 +3683,8 @@ export const getViPharmindAPIMock = () => [
+   getDocumentsDeleteMockHandler(),
+   getDocumentsGetMockHandler(),
+   getDocumentsUpdateMockHandler(),
++  getCollectionsGlossaryGetMockHandler(),
++  getCollectionsGlossaryPutMockHandler(),
+   getCollectionsPublishMockHandler(),
+   getCollectionsReleasesMockHandler(),
+   getCollectionsRollbackMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 2c10b22..8e39d44 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -61,6 +61,7 @@ import type {
+   EmailVerifyBody,
+   FeedbackRequest,
+   FeedbackView,
++  GlossaryTerm,
+   HealthResponse,
+   InvitationBody,
+   InvitationPreview,
+@@ -7823,6 +7824,300 @@ export const useDocumentsUpdate = <TError = Problem, TContext = unknown>(
+   return useMutation(getDocumentsUpdateMutationOptions(options), queryClient)
+ }
+ 
++export const getCollectionsGlossaryGetUrl = (collectionId: string) => {
++  return `/api/v1/collections/${collectionId}/glossary`
++}
++
++/**
++ * @summary Collections:Glossary.Get
++ */
++export const collectionsGlossaryGet = async (
++  collectionId: string,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<GlossaryTerm[]> => {
++  return fetcher<GlossaryTerm[]>(getCollectionsGlossaryGetUrl(collectionId), {
++    ...options,
++    method: "GET",
++  })
++}
++
++export const getCollectionsGlossaryGetQueryKey = (collectionId: string) => {
++  return [`/api/v1/collections/${collectionId}/glossary`] as const
++}
++
++export const getCollectionsGlossaryGetQueryOptions = <
++  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++  TError = Problem,
++>(
++  collectionId: string,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<
++        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++        TError,
++        TData
++      >
++    >
++    request?: SecondParameter<typeof fetcher>
++  }
++) => {
++  const { query: queryOptions, request: requestOptions } = options ?? {}
++
++  const queryKey =
++    queryOptions?.queryKey ?? getCollectionsGlossaryGetQueryKey(collectionId)
++
++  const queryFn: QueryFunction<
++    Awaited<ReturnType<typeof collectionsGlossaryGet>>
++  > = ({ signal }) =>
++    collectionsGlossaryGet(collectionId, { signal, ...requestOptions })
++
++  return {
++    queryKey,
++    queryFn,
++    enabled: collectionId !== null && collectionId !== undefined,
++    ...queryOptions,
++  } as UseQueryOptions<
++    Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++    TError,
++    TData
++  > & { queryKey: DataTag<QueryKey, TData, TError> }
++}
++
++export type CollectionsGlossaryGetQueryResult = NonNullable<
++  Awaited<ReturnType<typeof collectionsGlossaryGet>>
++>
++export type CollectionsGlossaryGetQueryError = Problem
++
++export function useCollectionsGlossaryGet<
++  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++  TError = Problem,
++>(
++  collectionId: string,
++  options: {
++    query: Partial<
++      UseQueryOptions<
++        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++        TError,
++        TData
++      >
++    > &
++      Pick<
++        DefinedInitialDataOptions<
++          Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++          TError,
++          Awaited<ReturnType<typeof collectionsGlossaryGet>>
++        >,
++        "initialData"
++      >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): DefinedUseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++}
++export function useCollectionsGlossaryGet<
++  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++  TError = Problem,
++>(
++  collectionId: string,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<
++        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++        TError,
++        TData
++      >
++    > &
++      Pick<
++        UndefinedInitialDataOptions<
++          Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++          TError,
++          Awaited<ReturnType<typeof collectionsGlossaryGet>>
++        >,
++        "initialData"
++      >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++}
++export function useCollectionsGlossaryGet<
++  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++  TError = Problem,
++>(
++  collectionId: string,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<
++        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++        TError,
++        TData
++      >
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++}
++/**
++ * @summary Collections:Glossary.Get
++ */
++
++export function useCollectionsGlossaryGet<
++  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++  TError = Problem,
++>(
++  collectionId: string,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<
++        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
++        TError,
++        TData
++      >
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++} {
++  const queryOptions = getCollectionsGlossaryGetQueryOptions(
++    collectionId,
++    options
++  )
++
++  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
++    TData,
++    TError
++  > & { queryKey: DataTag<QueryKey, TData, TError> }
++
++  return withQueryKey(query, queryOptions.queryKey)
++}
++
++export const getCollectionsGlossaryPutUrl = (collectionId: string) => {
++  return `/api/v1/collections/${collectionId}/glossary`
++}
++
++/**
++ * @summary Collections:Glossary.Put
++ */
++export const collectionsGlossaryPut = async (
++  collectionId: string,
++  glossaryTerm: GlossaryTerm[],
++  options?: Parameters<typeof fetcher>[1]
++): Promise<GlossaryTerm[]> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<GlossaryTerm[]>(getCollectionsGlossaryPutUrl(collectionId), {
++    ...options,
++    method: "PUT",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(glossaryTerm),
++  })
++}
++
++export const getCollectionsGlossaryPutMutationKey = () =>
++  ["collectionsGlossaryPut"] as const
++
++export const getCollectionsGlossaryPutMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof collectionsGlossaryPut>>,
++    TError,
++    CollectionsGlossaryPutMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof collectionsGlossaryPut>>,
++  TError,
++  CollectionsGlossaryPutMutationVariables,
++  TContext
++> => {
++  const mutationKey = getCollectionsGlossaryPutMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof collectionsGlossaryPut>>,
++    CollectionsGlossaryPutMutationVariables
++  > = (props) => {
++    const { collectionId, data } = props ?? {}
++
++    return collectionsGlossaryPut(collectionId, data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type CollectionsGlossaryPutMutationResult = NonNullable<
++  Awaited<ReturnType<typeof collectionsGlossaryPut>>
++>
++export type CollectionsGlossaryPutMutationBody = GlossaryTerm[]
++export type CollectionsGlossaryPutMutationError = Problem
++export type CollectionsGlossaryPutMutationVariables = {
++  collectionId: string
++  data: GlossaryTerm[]
++}
++
++/**
++ * @summary Collections:Glossary.Put
++ */
++export const useCollectionsGlossaryPut = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof collectionsGlossaryPut>>,
++      TError,
++      CollectionsGlossaryPutMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof collectionsGlossaryPut>>,
++  TError,
++  CollectionsGlossaryPutMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getCollectionsGlossaryPutMutationOptions(options),
++    queryClient
++  )
++}
++
+ export const getCollectionsPublishUrl = (collectionId: string) => {
+   return `/api/v1/collections/${collectionId}/publish`
+ }
+diff --git a/frontend/app/api/gen/schemas/auditAction.ts b/frontend/app/api/gen/schemas/auditAction.ts
+index 2306127..7498df0 100644
+--- a/frontend/app/api/gen/schemas/auditAction.ts
++++ b/frontend/app/api/gen/schemas/auditAction.ts
+@@ -34,6 +34,7 @@ export const AuditAction = {
+   documentupdated: "document.updated",
+   documentdeleted: "document.deleted",
+   colloquialupdated: "colloquial.updated",
++  glossaryupdated: "glossary.updated",
+   userdisabled: "user.disabled",
+   userenabled: "user.enabled",
+   quotachanged: "quota.changed",
+diff --git a/frontend/app/api/gen/schemas/glossaryTerm.ts b/frontend/app/api/gen/schemas/glossaryTerm.ts
+new file mode 100644
+index 0000000..45a62d8
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/glossaryTerm.ts
+@@ -0,0 +1,18 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++/**
++ * One term of a collection's glossary, as people edit it.
++ */
++export interface GlossaryTerm {
++  aliases?: string[]
++  case_sensitive?: boolean
++  category?: string
++  english_expansions?: string[]
++  term: string
++  vietnamese_expansions?: string[]
++}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index d2c754b..fa174ad 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -51,6 +51,7 @@ export * from "./evidenceItem"
+ export * from "./feedbackRequest"
+ export * from "./feedbackRequestRating"
+ export * from "./feedbackView"
++export * from "./glossaryTerm"
+ export * from "./healthResponse"
+ export * from "./healthResponseChecks"
+ export * from "./healthResponseReasons"
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 3aaef78..11257c0 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -55,6 +55,7 @@ export const AuditMineResponse = zod
+               "document.updated",
+               "document.deleted",
+               "colloquial.updated",
++              "glossary.updated",
+               "user.disabled",
+               "user.enabled",
+               "quota.changed",
+@@ -369,6 +370,7 @@ export const AdminAuditResponse = zod
+               "document.updated",
+               "document.deleted",
+               "colloquial.updated",
++              "glossary.updated",
+               "user.disabled",
+               "user.enabled",
+               "quota.changed",
+@@ -1638,6 +1640,81 @@ export const DocumentsUpdateResponse = zod.object({
+   updated_at: zod.iso.datetime({ offset: true }),
+ })
+ 
++/**
++ * @summary Collections:Glossary.Get
++ */
++export const CollectionsGlossaryGetParams = zod.object({
++  collection_id: zod.uuid(),
++})
++
++export const collectionsGlossaryGetResponseCaseSensitiveDefault = false
++export const collectionsGlossaryGetResponseCategoryDefault = ``
++
++export const CollectionsGlossaryGetResponseItem = zod
++  .object({
++    aliases: zod.array(zod.string()).optional(),
++    case_sensitive: zod
++      .boolean()
++      .default(collectionsGlossaryGetResponseCaseSensitiveDefault),
++    category: zod
++      .string()
++      .default(collectionsGlossaryGetResponseCategoryDefault),
++    english_expansions: zod.array(zod.string()).optional(),
++    term: zod.string(),
++    vietnamese_expansions: zod.array(zod.string()).optional(),
++  })
++  .describe("One term of a collection's glossary, as people edit it.")
++export const CollectionsGlossaryGetResponse = zod.array(
++  CollectionsGlossaryGetResponseItem
++)
++
++/**
++ * @summary Collections:Glossary.Put
++ */
++export const CollectionsGlossaryPutParams = zod.object({
++  collection_id: zod.uuid(),
++})
++
++export const collectionsGlossaryPutBodyCaseSensitiveDefault = false
++export const collectionsGlossaryPutBodyCategoryDefault = ``
++
++export const CollectionsGlossaryPutBodyItem = zod
++  .object({
++    aliases: zod.array(zod.string()).optional(),
++    case_sensitive: zod
++      .boolean()
++      .default(collectionsGlossaryPutBodyCaseSensitiveDefault),
++    category: zod.string().default(collectionsGlossaryPutBodyCategoryDefault),
++    english_expansions: zod.array(zod.string()).optional(),
++    term: zod.string(),
++    vietnamese_expansions: zod.array(zod.string()).optional(),
++  })
++  .describe("One term of a collection's glossary, as people edit it.")
++export const CollectionsGlossaryPutBody = zod.array(
++  CollectionsGlossaryPutBodyItem
++)
++
++export const collectionsGlossaryPutResponseCaseSensitiveDefault = false
++export const collectionsGlossaryPutResponseCategoryDefault = ``
++
++export const CollectionsGlossaryPutResponseItem = zod
++  .object({
++    aliases: zod.array(zod.string()).optional(),
++    case_sensitive: zod
++      .boolean()
++      .default(collectionsGlossaryPutResponseCaseSensitiveDefault),
++    category: zod
++      .string()
++      .default(collectionsGlossaryPutResponseCategoryDefault),
++    english_expansions: zod.array(zod.string()).optional(),
++    term: zod.string(),
++    vietnamese_expansions: zod.array(zod.string()).optional(),
++  })
++  .describe("One term of a collection's glossary, as people edit it.")
++export const CollectionsGlossaryPutResponse = zod.array(
++  CollectionsGlossaryPutResponseItem
++)
++
+ /**
+  * @summary Collections:Publish
+  */
+@@ -2366,6 +2443,7 @@ export const AuditOrganizationResponse = zod
+               "document.updated",
+               "document.deleted",
+               "colloquial.updated",
++              "glossary.updated",
+               "user.disabled",
+               "user.enabled",
+               "quota.changed",
+diff --git a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+index bdaddae..7c06511 100644
+--- a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+@@ -265,6 +265,85 @@ describe("CollectionPage header", () => {
+       .element(page.getByText("Không tìm thấy bộ tài liệu."))
+       .toBeVisible()
+   })
++
++  test("an empty glossary says so, without a lone save button", async () => {
++    serve(collection())
++    worker.use(
++      http.get(`*/api/v1/collections/${ID}/glossary`, () =>
++        HttpResponse.json([])
++      )
++    )
++    await open("glossary")
++    await expect.element(page.getByText("Chưa có thuật ngữ nào.")).toBeVisible()
++  })
++
++  test("the glossary is edited as a whole and saved once", async () => {
++    serve(collection())
++    let body: unknown = null
++    worker.use(
++      http.get(`*/api/v1/collections/${ID}/glossary`, () =>
++        HttpResponse.json([
++          {
++            term: "ADR",
++            case_sensitive: true,
++            vietnamese_expansions: ["Phản ứng có hại của thuốc"],
++            english_expansions: ["Adverse drug reaction"],
++            aliases: [],
++            category: "viết tắt",
++          },
++        ])
++      ),
++      http.put(`*/api/v1/collections/${ID}/glossary`, async ({ request }) => {
++        const sent = await request.json()
++        body = sent
++        return HttpResponse.json(sent)
++      })
++    )
++    await open("glossary")
++    await expect
++      .element(page.getByRole("textbox", { name: "Thuật ngữ" }))
++      .toHaveValue("ADR")
++    await page.getByRole("button", { name: "Thêm thuật ngữ" }).click()
++    await page.getByRole("textbox", { name: "Thuật ngữ" }).nth(1).fill("IV")
++    await page.getByRole("button", { name: "Thêm thuật ngữ" }).click()
++    await page.getByRole("button", { name: "Lưu thuật ngữ" }).click()
++    await expect.element(page.getByText("Đã lưu thuật ngữ.")).toBeVisible()
++    // The blank third row is dropped before saving.
++    expect(body).toMatchObject([
++      { term: "ADR", case_sensitive: true, category: "viết tắt" },
++      { term: "IV", case_sensitive: false },
++    ])
++    expect(body).toHaveLength(2)
++  })
++
++  test("a viewer reads the glossary but cannot change it", async () => {
++    serve(collection({ can_edit: false, visibility: "organization" }))
++    worker.use(
++      http.get(`*/api/v1/collections/${ID}/glossary`, () =>
++        HttpResponse.json([{ term: "NSAID" }])
++      )
++    )
++    await open("glossary")
++    await expect
++      .element(page.getByRole("textbox", { name: "Thuật ngữ" }))
++      .toHaveValue("NSAID")
++    await expect
++      .element(page.getByRole("button", { name: "Thêm thuật ngữ" }))
++      .not.toBeInTheDocument()
++    await expect
++      .element(page.getByRole("button", { name: "Lưu thuật ngữ" }))
++      .not.toBeInTheDocument()
++  })
++
++  test("the system corpus has no glossary tab", async () => {
++    serve(
++      collection({ is_system: true, can_edit: false, visibility: "public" })
++    )
++    await open("releases")
++    await expect
++      .element(page.getByRole("tab", { name: "Thuật ngữ" }))
++      .not.toBeInTheDocument()
++  })
+ })
+ 
+ describe("CollectionPage delete", () => {
+diff --git a/frontend/app/features/collections/components/CollectionPage.tsx b/frontend/app/features/collections/components/CollectionPage.tsx
+index cb66386..6677bb5 100644
+--- a/frontend/app/features/collections/components/CollectionPage.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.tsx
+@@ -31,10 +31,11 @@ import { useCollectionSave } from "../hooks/use-collection-save"
+ import { COLLECTION_TITLE_MAX_LENGTH } from "../lib/limits"
+ import { ColloquialTab } from "./ColloquialTab"
+ import { DocumentsTab } from "./DocumentsTab"
++import { GlossaryTab } from "./GlossaryTab"
+ import { PublishButton } from "./PublishButton"
+ import { ReleasesTab } from "./ReleasesTab"
+ 
+-const TABS = ["documents", "colloquial", "releases"] as const
++const TABS = ["documents", "colloquial", "glossary", "releases"] as const
+ type Tab = (typeof TABS)[number]
+ 
+ /** Visibilities this viewer may pick; the current one always stays listed. */
+@@ -254,6 +255,9 @@ function CollectionTabs({
+           <TabsContent value="colloquial">
+             <ColloquialTab collectionId={collectionId} editable={editable} />
+           </TabsContent>
++          <TabsContent value="glossary">
++            <GlossaryTab collectionId={collectionId} editable={editable} />
++          </TabsContent>
+         </>
+       )}
+       <TabsContent value="releases">
+diff --git a/frontend/app/features/collections/components/GlossaryTab.tsx b/frontend/app/features/collections/components/GlossaryTab.tsx
+new file mode 100644
+index 0000000..1fde03f
+--- /dev/null
++++ b/frontend/app/features/collections/components/GlossaryTab.tsx
+@@ -0,0 +1,227 @@
++import { useQueryClient } from "@tanstack/react-query"
++import { useState } from "react"
++import { useTranslation } from "react-i18next"
++
++import {
++  getCollectionsGlossaryGetQueryKey,
++  useCollectionsGlossaryGet,
++  useCollectionsGlossaryPut,
++} from "~/api/gen/endpoints"
++import type { GlossaryTerm } from "~/api/gen/schemas"
++import { TagsInput } from "~/components/tags-input"
++import { Button } from "~/components/ui/button"
++import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty"
++import { Input } from "~/components/ui/input"
++import { Spinner } from "~/components/ui/spinner"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
++
++interface Row {
++  id: number
++  term: string
++  caseSensitive: boolean
++  vietnamese: string[]
++  english: string[]
++  aliases: string[]
++  category: string
++}
++
++let nextId = 0
++
++function toRow(record: GlossaryTerm): Row {
++  nextId += 1
++  return {
++    id: nextId,
++    term: record.term,
++    caseSensitive: record.case_sensitive ?? false,
++    vietnamese: [...(record.vietnamese_expansions ?? [])],
++    english: [...(record.english_expansions ?? [])],
++    aliases: [...(record.aliases ?? [])],
++    category: record.category ?? "",
++  }
++}
++
++function toRecord(row: Row): GlossaryTerm {
++  return {
++    term: row.term.trim(),
++    case_sensitive: row.caseSensitive,
++    vietnamese_expansions: row.vietnamese,
++    english_expansions: row.english,
++    aliases: row.aliases,
++    category: row.category.trim(),
++  }
++}
++
++function GlossaryEditor({
++  collectionId,
++  records,
++  editable,
++}: {
++  collectionId: string
++  records: GlossaryTerm[]
++  editable: boolean
++}) {
++  const { t } = useTranslation("collections")
++  const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const save = useCollectionsGlossaryPut()
++  const [rows, setRows] = useState(() => records.map(toRow))
++
++  function change(id: number, patch: Partial<Row>) {
++    setRows((current) =>
++      current.map((row) => (row.id === id ? { ...row, ...patch } : row))
++    )
++  }
++
++  return (
++    <div className="flex flex-col gap-4">
++      <p className="text-sm text-muted-foreground">{t("glossary.hint")}</p>
++      {rows.length === 0 ? (
++        <Empty className="border">
++          <EmptyHeader>
++            <EmptyDescription>{t("glossary.empty")}</EmptyDescription>
++          </EmptyHeader>
++        </Empty>
++      ) : null}
++      <ul className="flex flex-col gap-3">
++        {rows.map((row) => (
++          <li
++            key={row.id}
++            className="grid gap-2 rounded-lg border p-3 sm:grid-cols-3"
++          >
++            <Input
++              aria-label={t("glossary.term")}
++              placeholder={t("glossary.term")}
++              value={row.term}
++              readOnly={!editable}
++              maxLength={200}
++              onChange={(event) => change(row.id, { term: event.target.value })}
++            />
++            <Input
++              aria-label={t("glossary.category")}
++              placeholder={t("glossary.category")}
++              value={row.category}
++              readOnly={!editable}
++              maxLength={200}
++              onChange={(event) =>
++                change(row.id, { category: event.target.value })
++              }
++            />
++            <label className="flex items-center gap-2 text-sm">
++              <input
++                type="checkbox"
++                checked={row.caseSensitive}
++                disabled={!editable}
++                onChange={(event) =>
++                  change(row.id, { caseSensitive: event.target.checked })
++                }
++              />
++              {t("glossary.caseSensitive")}
++            </label>
++            <TagsInput
++              label={t("glossary.vietnamese")}
++              placeholder={t("glossary.vietnamese")}
++              value={row.vietnamese}
++              disabled={!editable}
++              onValueChange={(vietnamese) => change(row.id, { vietnamese })}
++            />
++            <TagsInput
++              label={t("glossary.english")}
++              placeholder={t("glossary.english")}
++              value={row.english}
++              disabled={!editable}
++              onValueChange={(english) => change(row.id, { english })}
++            />
++            <div className="flex items-start gap-2">
++              <div className="flex-1">
++                <TagsInput
++                  label={t("glossary.aliases")}
++                  placeholder={t("glossary.aliases")}
++                  value={row.aliases}
++                  disabled={!editable}
++                  onValueChange={(aliases) => change(row.id, { aliases })}
++                />
++              </div>
++              {editable ? (
++                <Button
++                  variant="ghost"
++                  size="sm"
++                  onClick={() =>
++                    setRows((current) =>
++                      current.filter((other) => other.id !== row.id)
++                    )
++                  }
++                >
++                  {t("glossary.remove")}
++                </Button>
++              ) : null}
++            </div>
++          </li>
++        ))}
++      </ul>
++      {editable ? (
++        <div className="flex gap-2">
++          <Button
++            variant="outline"
++            onClick={() =>
++              setRows((current) => [...current, toRow({ term: "" })])
++            }
++          >
++            {t("glossary.add")}
++          </Button>
++          <Button
++            disabled={save.isPending}
++            onClick={() =>
++              save.mutate(
++                {
++                  collectionId,
++                  data: rows
++                    .filter((row) => row.term.trim() !== "")
++                    .map(toRecord),
++                },
++                {
++                  onSuccess: (saved) => {
++                    queryClient.setQueryData(
++                      getCollectionsGlossaryGetQueryKey(collectionId),
++                      saved
++                    )
++                    setRows(saved.map(toRow))
++                    toast.add({ type: "success", title: t("glossary.saved") })
++                  },
++                  onError: (error) =>
++                    toast.add({
++                      type: "error",
++                      title: apiErrorMessage(error, tErrors),
++                    }),
++                }
++              )
++            }
++          >
++            {t("glossary.save")}
++          </Button>
++        </div>
++      ) : null}
++    </div>
++  )
++}
++
++/** Terms and abbreviations used to enrich the text when the collection is published. */
++export function GlossaryTab({
++  collectionId,
++  editable,
++}: {
++  collectionId: string
++  editable: boolean
++}) {
++  const terms = useCollectionsGlossaryGet(collectionId)
++  if (terms.data === undefined) {
++    return <Spinner />
++  }
++  return (
++    <GlossaryEditor
++      collectionId={collectionId}
++      records={terms.data}
++      editable={editable}
++    />
++  )
++}
+diff --git a/frontend/app/i18n/resources/en/audit.json b/frontend/app/i18n/resources/en/audit.json
+index 1ce41d5..aca87e3 100644
+--- a/frontend/app/i18n/resources/en/audit.json
++++ b/frontend/app/i18n/resources/en/audit.json
+@@ -58,6 +58,9 @@
+     },
+     "quota": {
+       "changed": "{{actor}} changed a quota"
++    },
++    "glossary": {
++      "updated": "{{actor}} updated the glossary of {{title}}"
+     }
+   },
+   "page": {
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index a597fdb..cd3f737 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -21,6 +21,7 @@
+   "tabs": {
+     "documents": "Documents",
+     "colloquial": "Colloquial names",
++    "glossary": "Glossary",
+     "releases": "Releases"
+   },
+   "actions": {
+@@ -107,5 +108,19 @@
+     "contentRequired": "Write some content.",
+     "tooLong": "The document is longer than {{max}} characters.",
+     "invalidUrl": "Enter a valid URL."
++  },
++  "glossary": {
++    "hint": "Abbreviations and technical terms of this collection. Saving does not publish again; press Publish to apply.",
++    "term": "Term",
++    "category": "Category (e.g. abbreviation)",
++    "caseSensitive": "Case sensitive",
++    "vietnamese": "Vietnamese meaning",
++    "english": "English meaning",
++    "aliases": "Other names",
++    "add": "Add term",
++    "remove": "Remove row",
++    "save": "Save glossary",
++    "saved": "Glossary saved.",
++    "empty": "No glossary terms yet."
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/audit.json b/frontend/app/i18n/resources/vi/audit.json
+index c551f71..8479173 100644
+--- a/frontend/app/i18n/resources/vi/audit.json
++++ b/frontend/app/i18n/resources/vi/audit.json
+@@ -58,6 +58,9 @@
+     },
+     "quota": {
+       "changed": "{{actor}} đã đổi hạn mức"
++    },
++    "glossary": {
++      "updated": "{{actor}} đã cập nhật thuật ngữ của bộ tài liệu {{title}}"
+     }
+   },
+   "page": {
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index 3da98fe..a939ef6 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -21,6 +21,7 @@
+   "tabs": {
+     "documents": "Tài liệu",
+     "colloquial": "Tên gọi dân gian",
++    "glossary": "Thuật ngữ",
+     "releases": "Bản phát hành"
+   },
+   "actions": {
+@@ -107,5 +108,19 @@
+     "contentRequired": "Nhập nội dung.",
+     "tooLong": "Tài liệu dài quá {{max}} ký tự.",
+     "invalidUrl": "Đường dẫn không hợp lệ."
++  },
++  "glossary": {
++    "hint": "Chữ viết tắt và thuật ngữ chuyên môn của bộ tài liệu này. Sửa bảng không tự xuất bản lại; bấm Xuất bản để có hiệu lực.",
++    "term": "Thuật ngữ",
++    "category": "Phân loại (ví dụ: viết tắt)",
++    "caseSensitive": "Phân biệt chữ hoa, chữ thường",
++    "vietnamese": "Nghĩa tiếng Việt",
++    "english": "Nghĩa tiếng Anh",
++    "aliases": "Tên gọi khác",
++    "add": "Thêm thuật ngữ",
++    "remove": "Xoá dòng",
++    "save": "Lưu thuật ngữ",
++    "saved": "Đã lưu thuật ngữ.",
++    "empty": "Chưa có thuật ngữ nào."
+   }
+ }
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 032d7d3..aac6ecb 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -328,6 +328,7 @@
+           "document.updated",
+           "document.deleted",
+           "colloquial.updated",
++          "glossary.updated",
+           "user.disabled",
+           "user.enabled",
+           "quota.changed"
+@@ -1508,6 +1509,51 @@
+         "title": "FeedbackView",
+         "type": "object"
+       },
++      "GlossaryTerm": {
++        "description": "One term of a collection's glossary, as people edit it.",
++        "properties": {
++          "aliases": {
++            "items": {
++              "type": "string"
++            },
++            "title": "Aliases",
++            "type": "array"
++          },
++          "case_sensitive": {
++            "default": false,
++            "title": "Case Sensitive",
++            "type": "boolean"
++          },
++          "category": {
++            "default": "",
++            "title": "Category",
++            "type": "string"
++          },
++          "english_expansions": {
++            "items": {
++              "type": "string"
++            },
++            "title": "English Expansions",
++            "type": "array"
++          },
++          "term": {
++            "title": "Term",
++            "type": "string"
++          },
++          "vietnamese_expansions": {
++            "items": {
++              "type": "string"
++            },
++            "title": "Vietnamese Expansions",
++            "type": "array"
++          }
++        },
++        "required": [
++          "term"
++        ],
++        "title": "GlossaryTerm",
++        "type": "object"
++      },
+       "HealthResponse": {
+         "description": "Health of the service and of each dependency check.",
+         "properties": {
+@@ -6530,6 +6576,182 @@
+         ]
+       }
+     },
++    "/api/v1/collections/{collection_id}/glossary": {
++      "get": {
++        "operationId": "collections:glossary.get",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "collection_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "Collection Id",
++              "type": "string"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "items": {
++                    "$ref": "#/components/schemas/GlossaryTerm"
++                  },
++                  "title": "Response Collections:Glossary.Get",
++                  "type": "array"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Collections:Glossary.Get",
++        "tags": [
++          "documents"
++        ]
++      },
++      "put": {
++        "operationId": "collections:glossary.put",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "collection_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "Collection Id",
++              "type": "string"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "items": {
++                  "$ref": "#/components/schemas/GlossaryTerm"
++                },
++                "title": "Body",
++                "type": "array"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "items": {
++                    "$ref": "#/components/schemas/GlossaryTerm"
++                  },
++                  "title": "Response Collections:Glossary.Put",
++                  "type": "array"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Collections:Glossary.Put",
++        "tags": [
++          "documents"
++        ]
++      }
++    },
+     "/api/v1/collections/{collection_id}/publish": {
+       "post": {
+         "operationId": "collections:publish",

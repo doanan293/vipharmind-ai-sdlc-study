@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..afc54c9 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -498,7 +498,7 @@ class InvitationService:
+             organization_name=organization.name,
+             inviter_name=await self._name_of(invitation.invited_by),
+             role=invitation.role,
+-            email_hint=email_hint(invitation.email),
++            email_hint=invitation.email,
+         )
+ 
+     async def _invitee(self, actor: Actor, invitation: Invitation) -> None:

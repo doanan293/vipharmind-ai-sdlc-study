@@ -1,0 +1,165 @@
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index 2d311ba..ecbe04b 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -208,6 +208,7 @@ export function ChatSession({
+       <MessageActions
+         conversationId={conversationId}
+         messageId={message.id}
++        text={view.text}
+         feedback={view.feedback}
+         onFeedbackChange={changeFeedback}
+       />
+diff --git a/frontend/app/features/chat/components/MessageActions.browser.test.tsx b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+index f9cb543..ee6e6a4 100644
+--- a/frontend/app/features/chat/components/MessageActions.browser.test.tsx
++++ b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+@@ -24,6 +24,7 @@ function actionsPage(onChange: FeedbackChange) {
+       <MessageActions
+         conversationId="c1"
+         messageId="a1"
++        text="Câu trả lời"
+         feedback={feedback}
+         onFeedbackChange={(messageId, next) => {
+           onChange(messageId, next)
+@@ -110,3 +111,37 @@ describe("MessageActions", () => {
+     expect(onChange).toHaveBeenLastCalledWith("a1", null)
+   })
+ })
++
++describe("MessageActions copy", () => {
++  test("copies the answer text verbatim, then shows Đã sao chép and resets", async () => {
++    const writeText = vi
++      .spyOn(navigator.clipboard, "writeText")
++      .mockResolvedValue(undefined)
++    const answer = "Paracetamol giảm đau [1]. Không quá 4 g/ngày [2]."
++    await renderRoutes(
++      function Page() {
++        return (
++          <MessageActions
++            conversationId="c1"
++            messageId="a1"
++            text={answer}
++            feedback={null}
++            onFeedbackChange={() => undefined}
++          />
++        )
++      },
++      { initialEntry: "/chat/c1" }
++    )
++    await page.getByRole("button", { name: "Sao chép" }).click()
++    expect(writeText).toHaveBeenCalledWith(answer)
++    await expect
++      .element(page.getByRole("button", { name: "Đã sao chép" }))
++      .toBeVisible()
++    await expect
++      .element(page.getByRole("button", { name: "Sao chép" }), {
++        timeout: 5000,
++      })
++      .toBeVisible()
++    writeText.mockRestore()
++  })
++})
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index 9ef659c..034e9de 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -1,6 +1,6 @@
+ import { useQueryClient } from "@tanstack/react-query"
+-import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
+-import { useMemo, useState } from "react"
++import { CheckIcon, CopyIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
++import { useEffect, useMemo, useRef, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import { useSubmitFeedback } from "~/api/gen/endpoints"
+@@ -19,9 +19,12 @@ import { cn } from "~/lib/utils"
+ import { composeFeedbackNote } from "../lib/feedback-note"
+ 
+ import { FeedbackDialog, type FeedbackReason } from "./elements/feedback-dialog"
++const COPIED_RESET_MS = 3000
++
+ export type MessageActionsProps = {
+   conversationId: string
+   messageId: string
++  text: string
+   feedback: MessageFeedback | null
+   onFeedbackChange: (
+     messageId: string,
+@@ -32,6 +35,7 @@ export type MessageActionsProps = {
+ export function MessageActions({
+   conversationId,
+   messageId,
++  text,
+   feedback,
+   onFeedbackChange,
+ }: MessageActionsProps) {
+@@ -42,6 +46,24 @@ export function MessageActions({
+   const [selected, setSelected] = useState<string[]>([])
+   const [note, setNote] = useState("")
+   const [sent, setSent] = useState(false)
++  const [copied, setCopied] = useState(false)
++  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
++    undefined
++  )
++
++  useEffect(() => () => clearTimeout(resetTimer.current), [])
++
++  async function copyAnswer() {
++    try {
++      await navigator.clipboard.writeText(text)
++    } catch {
++      toast.add({ title: t("actions.copyFailed"), type: "error" })
++      return
++    }
++    setCopied(true)
++    clearTimeout(resetTimer.current)
++    resetTimer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS)
++  }
+ 
+   const reasons = useMemo<FeedbackReason[]>(
+     () => [
+@@ -124,6 +146,15 @@ export function MessageActions({
+           className={cn(feedback?.rating === "down" && "fill-current")}
+         />
+       </Button>
++      <Button
++        variant="ghost"
++        size="sm"
++        aria-label={copied ? t("actions.copied") : t("actions.copy")}
++        onClick={() => void copyAnswer()}
++      >
++        {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
++        {copied ? t("actions.copied") : null}
++      </Button>
+       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+         <DialogContent className="sm:max-w-md">
+           <DialogHeader className="sr-only">
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 6811161..1c85f15 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -63,6 +63,9 @@
+     "description": "Please try again in a few minutes."
+   },
+   "actions": {
++    "copy": "Copy",
++    "copied": "Copied",
++    "copyFailed": "Could not copy",
+     "up": "Helpful",
+     "down": "Not helpful",
+     "feedbackFailed": "Could not send feedback"
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index 8b4cd00..d2e4677 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -63,6 +63,9 @@
+     "description": "Vui lòng thử lại sau ít phút."
+   },
+   "actions": {
++    "copy": "Sao chép",
++    "copied": "Đã sao chép",
++    "copyFailed": "Không sao chép được",
+     "up": "Hữu ích",
+     "down": "Chưa hữu ích",
+     "feedbackFailed": "Không gửi được đánh giá"

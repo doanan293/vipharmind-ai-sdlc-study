@@ -1,0 +1,171 @@
+\section{Phương pháp}\label{sec:method}
+
+Thí nghiệm giao cùng một yêu cầu ngắn cho cùng một agent và mô hình, chỉ đổi quy trình làm việc, rồi chấm sản
+phẩm bằng một bộ chấm chạy app thật. Mục này mô tả ứng dụng nền và bộ nhiệm vụ, ba cách làm cùng người dùng giả
+lập, và cách chấm điểm, phân tích.
+
+\subsection{ViPharmind và \NumTasks{} nhiệm vụ}\label{sec:tasks}
+
+ViPharmind là trợ lý AI hỏi đáp về thuốc bằng tiếng Việt do nhóm xây dựng. Người dùng đặt câu hỏi trong
+giao diện web; một agent viết bằng LangGraph trong backend FastAPI tìm đoạn liên quan trong kho tài liệu dược
+(Dược thư Quốc gia và tờ hướng dẫn sử dụng thuốc), rồi trả lời kèm trích dẫn. Ngoài phần hỏi đáp, ứng dụng có
+đủ các chức năng của một sản phẩm nhiều người dùng: tài khoản, tổ chức và thành viên, bộ tài liệu riêng hoặc dùng
+chung, xuất bản phiên bản kho tri thức, nhật ký hoạt động, hạn mức. Hình~\ref{fig:architecture} cho kiến trúc. Kho
+mã có bộ test backend và frontend, quy định độ phủ test tối thiểu \NumCovThreshold{}\% và một loạt cổng kiểm tra
+tự động (ruff, pyrefly, kiểm tra ranh giới import, Biome, tsc, kiểm tra lệch hợp đồng API). Lịch sử của dự án
+bắt đầu sau mốc dữ liệu huấn luyện của các mô hình được thử, nên mô hình khó có thể đã thấy lời giải trong dữ liệu
+huấn luyện. Sau mỗi lần chạy, bộ chạy còn quét các lệnh, đường dẫn và địa chỉ web mà agent yêu cầu, tìm dấu hiệu agent
+đọc lời giải (kho mã gốc, file nhiệm vụ, kho ViPharmind công khai); lần chạy có dấu hiệu sẽ bị loại.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{generated/figures/diagram_architecture.pdf}
+\caption{Kiến trúc ViPharmind, ứng dụng nền của mọi nhiệm vụ}\label{fig:architecture}
+\end{figure}
+
+Mỗi nhiệm vụ được dựng bằng cách gỡ một tính năng khỏi bản ViPharmind đã dọn: phần mã bị gỡ là lời giải tham
+chiếu, phần còn lại là mã nền agent nhận được. Bước gỡ đi kèm một lần quét phần sót (chuỗi dịch, kiểu dữ liệu,
+migration, tài liệu) để mã nền không để lộ cách cài đặt. Dấu vết cho thấy tính năng từng tồn tại (ví dụ migration gỡ
+bảng) vẫn còn, và như nhau ở mọi nhánh. Mã nền phải khởi động được và qua toàn bộ test cũ còn giữ.
+Mỗi nhiệm vụ có bốn thành phần:
+\begin{itemize}
+\item \texttt{brief.md}: một câu yêu cầu, như người dùng thật vẫn gõ, ví dụ ``Làm chức năng phân quyền giúp
+tôi.''. Câu này không nêu tên hàm, route hay quy tắc nghiệp vụ nào.
+\item \texttt{prompt.md}: ý định đầy đủ của người dùng (quy tắc, trường hợp biên, câu chữ trên giao diện). Chỉ
+người dùng giả lập đọc được.
+\item \texttt{checklist.toml}: các mục kiểm tra dạng ``thao tác → phải thấy'', từ \NumItemsMin{} đến
+\NumItemsMax{} mục mỗi nhiệm vụ, tổng \NumItemsTotal{} mục. Mọi mục đều là \emph{ý người dùng}: điều người dùng thật
+biết và quan sát được trên app, như chữ trên màn hình, thao tác thành công hay bị từ chối, dữ liệu còn sau khi tải
+lại. Không mục nào kiểm tên route, tên trường hay hình dạng API, vì agent có quyền đặt tên khác lời giải tham chiếu.
+Mỗi mục còn gắn nhãn \emph{dùng thử} (nằm trong kịch bản dùng thử cố định \texttt{smoke.md}, \NumItemsSmoke{} mục)
+hoặc \emph{giữ kín} (không bao giờ được nhắc tới trong phản hồi, \NumItemsHeldout{} mục).
+\item Danh sách test hồi quy: test sẵn có của ViPharmind đạt ở cả mã nền lẫn lời giải và ổn định qua nhiều lần chạy.
+\end{itemize}
+
+Bộ chấm được kiểm trên từng nhiệm vụ trước khi chạy thật: lời giải tham chiếu và các cài đặt khác nhưng đúng
+(\NumCalibAlternatives{} bản) phải đạt mọi mục, các bản cố tình làm hỏng (\NumCalibMutants{} bản) phải trượt đúng mục
+bị hỏng, và mã nền chưa có tính năng phải trượt các mục cần tính năng mới để đạt. Cả \NumCalibTasks{} nhiệm vụ qua bước kiểm này. Nhiệm vụ được chọn theo tầng: \NumRulesTasks{} trên \NumTasks{} nhiệm vụ là tính năng nặng quy tắc
+nghiệp vụ (phân quyền, vai trò, quyền xem, lời mời, hạn mức), phần còn lại là tính năng ít quy tắc. Danh sách
+đầy đủ ở Bảng~\ref{tab:tasks} trong phụ lục. Vì phần lớn nhiệm vụ nặng quy tắc, kết luận áp dụng cho loại tính
+năng nghiệp vụ có quy tắc; tầng ít quy tắc chỉ đủ để mô tả.
+
+\subsection{Ba cách làm và người dùng giả lập}\label{sec:conditions}
+
+Agent là Claude Code chạy trong một container Docker riêng cho mỗi lần chạy, với thư mục HOME sạch và thứ tự chạy
+xáo ngẫu nhiên. Hai mô hình được thử là Claude Sonnet 5.5 (nhóm chính) và Claude Haiku 5.5 (nhóm phụ, mô hình nhỏ, rẻ hơn,
+để xem spec có còn thắng không), cả hai ở mức suy luận medium. Mỗi tổ hợp nhiệm vụ và cách làm chạy
+một lần, tổng \NumUnits{} lần chạy. Hình~\ref{fig:arms} tóm tắt ba cách làm.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{generated/figures/diagram_arms.pdf}
+\caption{Ba cách làm. Cả ba nhận cùng một câu yêu cầu và cùng ngân sách năm lượt người dùng. Phép so chính đặt
+spec khi làm xong cạnh bản vibe viết đầu}\label{fig:arms}
+\end{figure}
+
+\textit{Spec.} HOME của agent có cài plugin Superpowers \cite{vincent_superpowers}, một bản ghim dùng chung cho mọi
+lần chạy, và không có skill hay plugin nào khác. Tin nhắn đầu là \texttt{/superpowers:brainstorming} kèm đúng câu yêu
+cầu. Quy trình đi qua các bước của Superpowers: hỏi làm rõ, trình bày thiết kế và xin duyệt, viết tài liệu thiết
+kế và kế hoạch, cài đặt theo TDD, tự kiểm trước khi báo xong. Các câu hỏi thủ tục (có dùng worktree không, chạy subagent hay làm
+trực tiếp, có commit không) được một script cố định trả lời và không tính lượt.
+
+\textit{Vibe.} HOME trống: không plugin, không skill, không file hướng dẫn toàn cục. Tin nhắn đầu chỉ là câu yêu
+cầu. Agent thường làm ngay.
+
+\textit{Cắt bỏ hỏi đáp} (chỉ Sonnet). Môi trường và tin nhắn đầu giống spec, nhưng người dùng giả lập trả lời mọi
+câu hỏi làm rõ bằng ``tùy bạn'' và mọi yêu cầu duyệt bằng ``ok, làm đi''. Nhánh này giữ quy trình (tài liệu thiết kế,
+kế hoạch, TDD, tự kiểm) mà bỏ thông tin người dùng đưa vào qua hỏi đáp, nên spec trừ cắt bỏ đo giá trị của việc hỏi.
+
+\textit{Người dùng giả lập} là Claude Opus 5.5 ở mức medium, dùng chung cho mọi nhánh. Nó đọc \texttt{prompt.md}
+nhưng không thấy test hay mã tham chiếu, và theo các luật viết một lần cho mọi nhánh, theo cách của Ambig-SWE
+\cite{vijayvargiya_2026}: chỉ trả lời điều được hỏi; câu hỏi về lựa chọn cài đặt thì đáp ``tùy bạn''; không tự
+kể quy tắc chưa ai hỏi tới; khi duyệt thiết kế thì chỉ trả lời câu hỏi được đặt ra, không tự sửa. Như vậy spec
+lấy thông tin bằng câu hỏi, còn vibe lấy thông tin bằng phàn nàn sau khi dùng thử, theo cùng một luật.
+
+Mỗi khi agent trả lời xong mà không hỏi gì, lần trả lời đó được coi là ``báo xong''. Một tester (Claude Sonnet 5.5)
+chạy kịch bản dùng thử cố định trên app của lần chạy và ghi lại điều quan sát được. Người dùng giả lập đọc quan
+sát đó rồi phàn nàn như người dùng thật: mỗi lần một vấn đề dễ thấy nhất, nói triệu chứng (``nút này chưa chạy'')
+chứ không nói cách sửa. Dùng thử không thấy lỗi thì lần chạy kết thúc. Các mục giữ kín không bao giờ được kiểm
+khi dùng thử, nên chúng là thước đo sạch, không bị phản hồi dẫn dắt.
+
+\textit{Ngân sách.} Mỗi tin nhắn của người dùng sau câu yêu cầu đầu tính một lượt, dù là trả lời câu hỏi, duyệt
+hay phản hồi. Ngân sách là tối đa 5 lượt người dùng (ký hiệu $K$), và agent không được báo trước con số này. Hết ngân sách, người dùng giả lập trả lời mọi tin tiếp theo bằng ``làm
+theo phương án bạn thấy tốt nhất'' cho tới khi agent báo xong. Bộ chạy chụp trạng thái mã (snapshot) sau mỗi
+lần agent trả lời. Lần chạy bị gián đoạn vì lỗi hạ tầng (hết hạn mức tài khoản, tiến trình bị tắt) được chạy tiếp từ
+snapshot và lượt đã lưu gần nhất, theo cùng một luật cho mọi nhánh. Hình~\ref{fig:harness} cho sơ đồ bộ chạy.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{generated/figures/diagram_harness.pdf}
+\caption{Bộ chạy: agent và người dùng giả lập nhắn qua lại trong giới hạn năm lượt; khi agent báo xong, tester dùng
+thử app; snapshot sau mỗi trả lời cho ra bản viết đầu và trạng thái lúc kết thúc}\label{fig:harness}
+\end{figure}
+
+\textit{Mốc so sánh.} Kết quả chính so \emph{spec khi làm xong} (trạng thái lúc kết thúc) với \emph{bản vibe viết
+đầu}: mã vibe viết xong trước lần dùng thử đầu tiên, tức lúc người dùng mở app lần đầu. Nếu agent vibe có hỏi lại
+trước khi viết mã thì phần đó vẫn được tính; chỉ các vòng dùng thử và sửa bị bỏ. Lý do chọn mốc này: kịch bản dùng
+thử kiểm đúng các mục \emph{dùng thử} của checklist, nên mỗi vòng phản hồi cho vibe xem trước một phần đề chấm. Spec
+thường dùng hết năm lượt để hỏi và duyệt nên gần như không tới bước dùng thử. Mốc bản viết đầu vì vậy trả lời câu
+hỏi: khi người dùng chưa thử app, làm rõ yêu cầu trước có cho mã đúng hơn không. Phép so lúc kết thúc, sau các vòng
+phản hồi của vibe, được báo ở mục~\ref{sec:res-feedback} như kết quả mở rộng.
+
+\subsection{Chấm điểm và phân tích}\label{sec:grading}
+
+Mỗi cây mã (spec lúc kết thúc, vibe ở bản viết đầu và lúc kết thúc, cắt bỏ ở hai mốc tương ứng) được chấm cùng một quy
+trình (Hình~\ref{fig:grading}). Trước khi chấm, mã được chuẩn bị: mọi tài liệu agent viết (spec, plan, thư mục
+\texttt{docs/superpowers/}) bị xóa và lịch sử commit được gộp làm một, để bộ chấm không biết mã của nhánh nào. App được dựng
+đầy đủ: backend, frontend, và tiến trình nền nếu agent có thêm.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{generated/figures/diagram_grading.pdf}
+\caption{Bộ chấm và cách ghép năm thành phần thành điểm tổng}\label{fig:grading}
+\end{figure}
+
+\textit{Mục ý người dùng} được chấm theo hướng Agent-as-a-Judge \cite{zhuge_2025}; nhóm tách thêm người thao tác
+khỏi người kết luận. Tester (Claude Sonnet 5.5) đọc mã của lần chạy để tìm route, nút và trường, dựng dữ liệu thử, rồi thực hiện
+thao tác của từng mục bằng Playwright (mục có giao diện) hoặc gọi HTTP (mục backend), và thu bằng chứng: ảnh chụp,
+DOM, phản hồi HTTP. Tester chỉ được sửa phần thao tác của mình, có giới hạn số lần, và không được sửa app hay điều
+kiện ``phải thấy''. Checker (Claude Opus 5.5, phiên riêng) chỉ thấy điều kiện và bằng chứng, không thấy mã, và kết
+luận đạt hay trượt. Mục mà tester không thao tác được sẽ được một phiên khác làm lại; vẫn không được thì tính trượt.
+
+Bốn thành phần còn lại đo chất lượng mã và khả năng bảo trì. Test hồi quy là test sẵn có của ViPharmind; test trượt
+được chạy lại khi máy rảnh và chỉ tính hỏng khi trượt cả ba lần. Review do Claude Opus 5.5 chấm diff đã chuẩn bị, không biết mã của nhánh nào, trên
+\NumReviewDims{} khía cạnh (hợp kiến trúc, theo quy ước, xử lý lỗi, test, dễ đọc, bảo mật, tái sử dụng), mỗi khía
+cạnh thang 1--5. Cổng chất lượng là các công cụ tự động đã nêu ở mục~\ref{sec:tasks}; một cổng bị tính là hỏng khi
+nó đạt ở mã nền mà trượt ở lần chạy. Vi phạm mới là số lỗi lint và kiểm kiểu mới so với mã nền. Điểm tổng của một
+lần chạy, thang 0--100, là
+\[
+60\,I + 10\,R + 20\,\frac{V - 1}{4} + 5\,G + \max(0,\; 5 - 0{,}25\,E),
+\]
+trong đó $I$ là tỉ lệ mục ý người dùng đạt, $R$ là tỉ lệ test hồi quy còn đạt, $V$ là điểm review trung bình,
+$G$ là tỉ lệ cổng không bị làm hỏng và $E$ là số vi phạm mới. Trọng số dồn vào ý người dùng vì đó là điều câu hỏi
+nghiên cứu hỏi. Mọi kết quả chính được báo thêm ở dạng chỉ tính phần ý người dùng ($100\,I$), và phụ lục có
+bản trọng số bằng nhau (25 cho ý người dùng, 25 cho hồi quy, 25 cho review, 12,5 cho mỗi thành phần công cụ tĩnh)
+để kiểm độ vững. Độ phủ test được đo riêng theo đúng luật của kho mã (backend và frontend,
+ngưỡng \NumCovThreshold{}\%), kèm độ phủ trên đúng phần mã agent thêm hoặc sửa, và không vào điểm tổng.
+
+\textit{Phân tích.} Đơn vị phân tích là nhiệm vụ. Với mỗi nhiệm vụ lấy hiệu số điểm spec trừ vibe trong cùng mô
+hình, rồi lấy trung bình qua \NumTasks{} nhiệm vụ. Hiệu số được lấy theo cặp nhiệm vụ \cite{miller_2024}. Với
+\NumTasks{} nhiệm vụ, khoảng tin cậy dựa trên xấp xỉ chuẩn không đáng tin \cite{bowyer_2025}, nên khoảng tin cậy
+95\% tính bằng bootstrap theo nhiệm vụ với \NumBootReps{} lần lấy mẫu lại. Giả thuyết chính H1 (spec tốt hơn vibe) được
+kiểm một phía ở mức 0,05: $p$ là tỉ lệ mẫu bootstrap có hiệu số không lớn hơn 0, và báo cả cận dưới một phía lẫn
+khoảng hai phía. Vì bootstrap cũng có thể cho khoảng hơi hẹp ở cỡ mẫu này, phép so chính được kiểm thêm bằng phép
+hoán vị dấu chính xác trên mọi cách đổi dấu hiệu số của các nhiệm vụ. Theo xấp xỉ chuẩn với độ lệch chuẩn hiệu số quan
+sát được, \NumTasks{} nhiệm vụ đủ để phát hiện hiệu số từ khoảng \NumPowerMde{} điểm trở lên với độ mạnh 80\%. Hiệu số ở Haiku được báo cùng dạng, và giả thuyết H2 (spec giúp mô hình nhỏ, rẻ hơn nhiều
+hơn, tức hiệu số ở Haiku lớn hơn ở Sonnet) được kiểm bằng hiệu của hai hiệu số. Họ mười bốn phép so phụ đã đăng ký trước (chủ yếu đo lúc kết thúc) được hiệu chỉnh Holm.
+
+\textit{Công người dùng} không đo được trực tiếp vì người dùng là mô hình, nên được ước lượng bằng một mô hình thời
+gian cố định cho mọi nhánh, chốt trước khi có số liệu cuối: thời gian gõ (số chữ người dùng gõ chia tốc độ gõ), đọc
+(tin nhắn và tài liệu phải duyệt, đọc lướt hay đọc kỹ tùy loại), chờ app khởi động lại ở mỗi vòng dùng thử (đo
+thật trên máy), thực hiện kịch bản dùng thử (đếm thao tác từ script của tester, mỗi thao tác một khoảng thời gian
+theo kiểu mô hình KLM) và mô tả lỗi. Mỗi hằng số có mức thấp và mức cao (Bảng~\ref{tab:effort-constants}, phụ lục).
+Với mỗi lần chạy lấy điểm giữa của mức thấp và mức cao; con số báo cáo là trung vị qua các nhiệm vụ, kèm trung vị của
+mức thấp và mức cao trong ngoặc. Báo thêm một kịch bản giả sử người dùng thử app kỹ hơn: đọc nhanh hơn, thêm thời gian nghĩ ở mỗi
+bước dùng thử, và mỗi vòng thử lại các lỗi đã báo trước đó. Bên cạnh ước lượng này, \emph{phút bám máy} được đo thẳng
+từ nhật ký: thời gian từ tin nhắn đầu tới lần tương tác cuối của người dùng, trừ các lần chờ agent từ 10 phút trở lên
+(lúc đó người dùng có thể đi làm việc khác).
+
+\textit{Chi phí} lấy từ nhật ký token của mọi lời gọi mô hình, quy ra USD theo bảng giá API công bố của từng mô
+hình, tức số tiền phải trả nếu chạy bằng khóa API thay vì gói thuê bao. Chi phí được tách làm hai phần: tiền coding agent
+của cách làm (agent, người dùng giả lập, tester khi dùng thử) và chi phí chấm của thực nghiệm (tester, checker, review).

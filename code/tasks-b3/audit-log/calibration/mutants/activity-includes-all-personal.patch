@@ -1,0 +1,17 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/audit_log.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/audit_log.py
+index 141959d..2c59638 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/audit_log.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/audit_log.py
+@@ -92,7 +92,11 @@ class PostgresAuditLog:
+         self, user_id: uuid.UUID, *, limit: int, cursor: Cursor | None
+     ) -> list[AuditEvent]:
+         """Events whose subject is the user, newest first."""
+-        return await self._page(_event.subject_user_id == user_id, limit, cursor)
++        return await self._page(
++            (_event.subject_user_id == user_id) | _event.organization_id.is_(None),
++            limit,
++            cursor,
++        )
+ 
+     async def all(self, *, limit: int, cursor: Cursor | None) -> list[AuditEvent]:
+         """Every event, newest first."""

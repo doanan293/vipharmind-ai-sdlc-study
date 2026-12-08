@@ -1,0 +1,8 @@
+id = "rate-limiting"
+size = "M"
+rule_heavy = true
+clean_sha = "39dbf0af6c92e4033ed35def772a2cc0744a0808"
+tester_sessions = 1
+
+# the task grades the per-address code limit itself: keep the production value while testing
+e2e_env = { E2E_CODE_SENDS_PER_IP_PER_HOUR = "20" }

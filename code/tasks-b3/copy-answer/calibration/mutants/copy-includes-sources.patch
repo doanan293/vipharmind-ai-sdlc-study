@@ -1,0 +1,19 @@
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index ecbe04b..1e1d68b 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -208,7 +208,13 @@ export function ChatSession({
+       <MessageActions
+         conversationId={conversationId}
+         messageId={message.id}
+-        text={view.text}
++        text={[
++          view.text,
++          ...view.sources.map(
++            (source) =>
++              `[${source.index}] ${source.source}: ${source.title} › ${source.section}`
++          ),
++        ].join("\n\n")}
+         feedback={view.feedback}
+         onFeedbackChange={changeFeedback}
+       />

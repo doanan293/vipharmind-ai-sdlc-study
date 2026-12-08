@@ -1,0 +1,3 @@
+# Items this alternative really gets wrong (calibration 2026-11-28); not required to pass.
+known_fail = ["switch-to-english-immediately", "sms-follows-chosen-language"]
+why = "Choosing English in Settings posts the locale (POST /actions/locale 200) but the page stays Vietnamese (lang attr vi, requests keep Accept-Language vi) after waiting, in 3 separate tester runs through the UI; so the interface does not switch and the SMS follows the old language. The reference passes both."

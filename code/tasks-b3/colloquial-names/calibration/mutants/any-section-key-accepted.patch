@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..ffbc2b1 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -388,9 +388,6 @@ class ContentService:
+             if key in keys:
+                 raise InvalidInput(f"the name {mapping.key} appears twice")
+             keys.add(key)
+-            unknown = [k for k in mapping.section_keys if k not in known]
+-            if unknown:
+-                raise InvalidInput(f"unknown sections: {', '.join(unknown)}")
+         async with self._tx.begin() as tx:
+             await self._sources.replace_colloquial(collection_id, mappings, tx)
+             await self._record(

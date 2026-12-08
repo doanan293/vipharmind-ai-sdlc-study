@@ -1,0 +1,15 @@
+diff --git a/backend/src/pharma_agent/api/routers/conversations.py b/backend/src/pharma_agent/api/routers/conversations.py
+index 245de08..5db2b67 100644
+--- a/backend/src/pharma_agent/api/routers/conversations.py
++++ b/backend/src/pharma_agent/api/routers/conversations.py
+@@ -81,7 +81,9 @@ def build_conversations_router(current_user_id: UserIdDependency) -> APIRouter:
+             user_id,
+             conversation_id,
+             title=body.title if "title" in sent and body.title is not None else KEEP,
+-            collection_ids=body.collection_ids if "collection_ids" in sent else KEEP,
++            collection_ids=body.collection_ids
++            if "collection_ids" in sent and body.collection_ids is not None
++            else KEEP,
+         )
+ 
+     @router.delete("/{conversation_id}", status_code=204)

@@ -1,0 +1,1208 @@
+diff --git a/backend/src/pharma_agent/api/routers/conversations.py b/backend/src/pharma_agent/api/routers/conversations.py
+index c0ad61d..b44e8bc 100644
+--- a/backend/src/pharma_agent/api/routers/conversations.py
++++ b/backend/src/pharma_agent/api/routers/conversations.py
+@@ -1,16 +1,16 @@
+ from typing import Annotated
+ 
+-from fastapi import APIRouter, Depends, Path, Query
++from fastapi import APIRouter, Depends, Path, Query, Response
+ 
+ from pharma_agent.api.deps import ContainerDep, UserIdDependency
+ from pharma_agent.api.problems import problem_responses
+ from pharma_agent.api.schemas import CONVERSATION_ID_PATTERN, UpdateConversationRequest
+ from pharma_agent.application.conversation.service import (
+-    KEEP,
+     ConversationPage,
+     ConversationView,
+     MessagePage,
+ )
++from pharma_agent.application.errors import InvalidInput
+ 
+ MAX_PAGE_SIZE = 100
+ MAX_CURSOR_LENGTH = 512
+@@ -77,10 +77,24 @@ def build_conversations_router(current_user_id: UserIdDependency) -> APIRouter:
+         container: ContainerDep,
+     ) -> ConversationView:
+         sent = body.model_fields_set
+-        return await container.conversations.update(
+-            user_id,
+-            conversation_id,
+-            collection_ids=body.collection_ids if "collection_ids" in sent else KEEP,
+-        )
++        if "title" in sent and body.title is None:
++            raise InvalidInput("title must not be null")
++        view = await container.conversations.get_conversation(user_id, conversation_id)
++        if "title" in sent and body.title is not None:
++            view = await container.conversations.rename(
++                user_id, conversation_id, body.title
++            )
++        if "collection_ids" in sent:
++            view = await container.conversations.update(
++                user_id, conversation_id, collection_ids=body.collection_ids
++            )
++        return view
++
++    @router.delete("/{conversation_id}", status_code=204)
++    async def delete_conversation(
++        conversation_id: ConversationId, user_id: UserId, container: ContainerDep
++    ) -> Response:
++        await container.conversations.delete(user_id, conversation_id)
++        return Response(status_code=204)
+ 
+     return router
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 6a2fc44..a9a7655 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -20,6 +20,8 @@ class UpdateConversationRequest(BaseModel):
+     """Fields left out stay as they are; `collection_ids: null` means every source."""
+ 
+     collection_ids: list[uuid.UUID] | None = None
++    # New title; blank or over 80 characters (after trimming) is rejected.
++    title: str | None = Field(default=None, max_length=1000)
+ 
+ 
+ class HealthResponse(BaseModel):
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index ae48a57..2f9a652 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -15,6 +15,7 @@ from pharma_agent.application.errors import (
+ from pharma_agent.application.pagination import decode_cursor, encode_cursor
+ from pharma_agent.domain.conversation.models import (
+     Conversation,
++    InvalidTitle,
+     Message,
+     MessageRole,
+ )
+@@ -187,6 +188,23 @@ class ConversationService:
+             await self._conversations.update_scope(conversation)
+         return ConversationView.of(conversation)
+ 
++    async def rename(
++        self, user_id: str, conversation_id: str, title: str
++    ) -> ConversationView:
++        conversation = await self._owned(user_id, conversation_id)
++        try:
++            # Renaming is not activity: keep updated_at so the list order stays put.
++            conversation.rename(title, now=conversation.updated_at)
++        except InvalidTitle as error:
++            raise InvalidInput(str(error)) from error
++        await self._conversations.update_title(conversation)
++        return ConversationView.of(conversation)
++
++    async def delete(self, user_id: str, conversation_id: str) -> None:
++        """Permanently delete the conversation with its messages, citations links and feedback."""
++        if not await self._conversations.delete(user_id, conversation_id):
++            raise ConversationNotFound(conversation_id)
++
+     async def _owned(self, user_id: str, conversation_id: str) -> Conversation:
+         conversation = await self._conversations.get(user_id, conversation_id)
+         if conversation is None:
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index b6b5bb9..d12b70b 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -39,6 +39,13 @@ class ConversationRepository(Protocol):
+         """Persist only title and updated_at."""
+         ...
+ 
++    async def delete(self, user_id: str, conversation_id: str) -> bool:
++        """Delete the conversation and its messages when it belongs to user_id.
++
++        Returns whether a row was deleted.
++        """
++        ...
++
+     async def update_scope(self, conversation: Conversation) -> None:
+         """Store the conversation's chosen sources (collection_ids)."""
+         ...
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index 27b728c..c7e6242 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -2,7 +2,7 @@ import uuid
+ from collections.abc import Sequence
+ from datetime import datetime
+ 
+-from sqlalchemy import DateTime, Uuid, literal, select, tuple_, update
++from sqlalchemy import DateTime, Uuid, delete, literal, select, tuple_, update
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
+ from pharma_agent.domain.conversation.models import (
+@@ -164,6 +164,18 @@ class PostgresConversationRepository:
+             conversation, title=conversation.title, updated_at=conversation.updated_at
+         )
+ 
++    async def delete(self, user_id: str, conversation_id: str) -> bool:
++        owner, key = _uuid(user_id), _uuid(conversation_id)
++        if owner is None or key is None:
++            return False
++        async with self._sessions.begin() as session:
++            deleted = await session.execute(
++                delete(ConversationTable)
++                .where(ConversationTable.id == key, ConversationTable.user_id == owner)
++                .returning(ConversationTable.id)
++            )
++            return deleted.first() is not None
++
+     async def update_scope(self, conversation: Conversation) -> None:
+         """Store the conversation's chosen sources (collection_ids); updated_at is kept."""
+         await self._update(
+diff --git a/backend/tests/api/test_conversations_api.py b/backend/tests/api/test_conversations_api.py
+index ce3c76a..8da731e 100644
+--- a/backend/tests/api/test_conversations_api.py
++++ b/backend/tests/api/test_conversations_api.py
+@@ -219,3 +219,44 @@ async def test_message_history_is_a_page_of_ui_messages() -> None:
+     assert source["sourceId"] == str(build_citation().chunk_version_id)
+     assert source["providerMetadata"]["pharma"]["isCurrent"] is False
+     assert assistant["metadata"]["feedback"] == {"rating": "up", "note": ""}
++
++
++async def test_rename_and_delete_conversation() -> None:
++    harness = build_harness()
++    now = datetime.now(UTC)
++    mine = Conversation.start(user_id=OWNER.hex, first_message="Cũ", now=now)
++    other = Conversation.start(user_id=OWNER.hex, first_message="Khác", now=now)
++    foreign = Conversation.start(user_id="b" * 32, first_message="Của người", now=now)
++    for conversation in (mine, other, foreign):
++        await harness.repo.create(conversation)
++    await add_turn(harness, mine, now + timedelta(seconds=1))
++    await add_turn(harness, other, now + timedelta(seconds=2))
++    await add_turn(harness, foreign, now + timedelta(seconds=3))
++    url = f"/api/v1/conversations/{mine.conversation_id}"
++
++    async with harness.client() as client:
++        renamed = await client.patch(url, json={"title": "  Liều   paracetamol "})
++        assert renamed.status_code == 200
++        assert renamed.json()["title"] == "Liều paracetamol"
++        listed = (await client.get("/api/v1/conversations")).json()["items"]
++        assert [i["title"] for i in listed] == ["Khác", "Liều paracetamol"]
++
++        for bad in ("", "   ", "x" * 81, None):
++            response = await client.patch(url, json={"title": bad})
++            assert response.status_code == 422, bad
++        assert (await client.get(url)).json()["title"] == "Liều paracetamol"
++
++        foreign_url = f"/api/v1/conversations/{foreign.conversation_id}"
++        assert (
++            await client.patch(foreign_url, json={"title": "hack"})
++        ).status_code == 404
++        assert (await client.delete(foreign_url)).status_code == 404
++        assert harness.repo.rows[foreign.conversation_id].title == "Của người"
++
++        assert (await client.delete(url)).status_code == 204
++        assert (await client.get(url)).status_code == 404
++        assert (await client.get(f"{url}/messages")).status_code == 404
++        assert (await client.delete(url)).status_code == 404
++        listed = (await client.get("/api/v1/conversations")).json()["items"]
++        assert [i["title"] for i in listed] == ["Khác"]
++        assert mine.conversation_id not in harness.repo.message_log
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 9013485..6510da1 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -18,6 +18,7 @@ EXPECTED_OPERATION_IDS = {
+     "get_conversation",
+     "list_messages",
+     "update_conversation",
++    "delete_conversation",
+     "get_message_citation",
+     "submit_feedback",
+     "auth:cookie.login",
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index 76de7cc..c930fbd 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -59,6 +59,14 @@ class InMemoryConversationRepository:
+         row = self.rows[conversation.conversation_id]
+         row.title, row.updated_at = conversation.title, conversation.updated_at
+ 
++    async def delete(self, user_id: str, conversation_id: str) -> bool:
++        row = self.rows.get(conversation_id)
++        if row is None or row.user_id != user_id:
++            return False
++        del self.rows[conversation_id]
++        self.message_log.pop(conversation_id, None)
++        return True
++
+     async def update_scope(self, conversation: Conversation) -> None:
+         self.rows[
+             conversation.conversation_id
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 1271329..50eaee9 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -2961,6 +2961,27 @@ export const getCreateConversationMockHandler = (
+   )
+ }
+ 
++export const getDeleteConversationMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.delete>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.delete(
++    "*/api/v1/conversations/:conversationId",
++    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 204 })
++    },
++    options
++  )
++}
++
+ export const getGetConversationMockHandler = (
+   overrideResponse?:
+     | ConversationView
+@@ -3674,6 +3695,7 @@ export const getViPharmindAPIMock = () => [
+   getCollectionsSectionsMockHandler(),
+   getListConversationsMockHandler(),
+   getCreateConversationMockHandler(),
++  getDeleteConversationMockHandler(),
+   getGetConversationMockHandler(),
+   getUpdateConversationMockHandler(),
+   getListMessagesMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index b759efc..0be6cbf 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -9089,6 +9089,94 @@ export const useCreateConversation = <TError = Problem, TContext = unknown>(
+   return useMutation(getCreateConversationMutationOptions(options), queryClient)
+ }
+ 
++export const getDeleteConversationUrl = (conversationId: string) => {
++  return `/api/v1/conversations/${conversationId}`
++}
++
++/**
++ * @summary Delete Conversation
++ */
++export const deleteConversation = async (
++  conversationId: string,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  return fetcher<void>(getDeleteConversationUrl(conversationId), {
++    ...options,
++    method: "DELETE",
++  })
++}
++
++export const getDeleteConversationMutationKey = () =>
++  ["deleteConversation"] as const
++
++export const getDeleteConversationMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof deleteConversation>>,
++    TError,
++    DeleteConversationMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof deleteConversation>>,
++  TError,
++  DeleteConversationMutationVariables,
++  TContext
++> => {
++  const mutationKey = getDeleteConversationMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof deleteConversation>>,
++    DeleteConversationMutationVariables
++  > = (props) => {
++    const { conversationId } = props ?? {}
++
++    return deleteConversation(conversationId, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type DeleteConversationMutationResult = NonNullable<
++  Awaited<ReturnType<typeof deleteConversation>>
++>
++
++export type DeleteConversationMutationError = Problem
++export type DeleteConversationMutationVariables = { conversationId: string }
++
++/**
++ * @summary Delete Conversation
++ */
++export const useDeleteConversation = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof deleteConversation>>,
++      TError,
++      DeleteConversationMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof deleteConversation>>,
++  TError,
++  DeleteConversationMutationVariables,
++  TContext
++> => {
++  return useMutation(getDeleteConversationMutationOptions(options), queryClient)
++}
++
+ export const getGetConversationUrl = (conversationId: string) => {
+   return `/api/v1/conversations/${conversationId}`
+ }
+diff --git a/frontend/app/api/gen/schemas/updateConversationRequest.ts b/frontend/app/api/gen/schemas/updateConversationRequest.ts
+index 51131f1..d69a22d 100644
+--- a/frontend/app/api/gen/schemas/updateConversationRequest.ts
++++ b/frontend/app/api/gen/schemas/updateConversationRequest.ts
+@@ -10,4 +10,5 @@
+  */
+ export interface UpdateConversationRequest {
+   collection_ids?: string[] | null
++  title?: string | null
+ }
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index ba45b98..70dba05 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -1878,6 +1878,21 @@ export const CreateConversationResponse = zod
+   })
+   .describe("A conversation as returned to the client.")
+ 
++/**
++ * @summary Delete Conversation
++ */
++export const deleteConversationPathConversationIdRegExp = new RegExp(
++  "^[0-9a-f]{32}$"
++)
++
++export const DeleteConversationParams = zod.object({
++  conversation_id: zod
++    .string()
++    .regex(deleteConversationPathConversationIdRegExp),
++})
++
++export const DeleteConversationResponse = zod.void()
++
+ /**
+  * @summary Get Conversation
+  */
+@@ -1913,9 +1928,14 @@ export const UpdateConversationParams = zod.object({
+     .regex(updateConversationPathConversationIdRegExp),
+ })
+ 
++export const updateConversationBodyTitleOneMax = 1000
++
+ export const UpdateConversationBody = zod
+   .object({
+     collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]).optional(),
++    title: zod
++      .union([zod.string().max(updateConversationBodyTitleOneMax), zod.null()])
++      .optional(),
+   })
+   .describe(
+     "Fields left out stay as they are; `collection_ids: null` means every source."
+diff --git a/frontend/app/features/conversations/components/NavConversations.browser.test.tsx b/frontend/app/features/conversations/components/NavConversations.browser.test.tsx
+new file mode 100644
+index 0000000..b244a30
+--- /dev/null
++++ b/frontend/app/features/conversations/components/NavConversations.browser.test.tsx
+@@ -0,0 +1,194 @@
++import { z } from "zod"
++import { http, HttpResponse } from "msw"
++import { createRoutesStub, useLocation } from "react-router"
++import { beforeEach, describe, expect, test } from "vitest"
++import { page } from "vitest/browser"
++import { render } from "vitest-browser-react"
++
++import type { ConversationView } from "~/api/gen/schemas"
++import { SidebarProvider } from "~/components/ui/sidebar"
++import { TooltipProvider } from "~/components/ui/tooltip"
++
++import { worker } from "../../../../tests/msw/browser"
++import { TestProviders } from "../../../../tests/utils/providers"
++import { NavConversations } from "./NavConversations"
++
++function conversation(id: string, title: string): ConversationView {
++  return {
++    id,
++    title,
++    turn_count: 1,
++    created_at: "2026-01-01T00:00:00Z",
++    updated_at: "2026-01-01T00:00:00Z",
++    collection_ids: null,
++  }
++}
++
++function Shell() {
++  const { pathname } = useLocation()
++  return (
++    <SidebarProvider>
++      <NavConversations />
++      <p>path:{pathname}</p>
++    </SidebarProvider>
++  )
++}
++
++const Stub = createRoutesStub([
++  { path: "/chat/:conversationId?", Component: Shell },
++])
++
++function serveList(initial: ConversationView[]) {
++  const state = {
++    items: [...initial],
++    renamed: [] as string[],
++    deleted: [] as string[],
++  }
++  worker.use(
++    http.get("/api/v1/conversations", ({ request }) => {
++      const cursor = new URL(request.url).searchParams.get("cursor")
++      if (cursor === null && state.items.length > 2) {
++        return HttpResponse.json({
++          items: state.items.slice(0, 2),
++          next_cursor: "c2",
++        })
++      }
++      return HttpResponse.json({
++        items: cursor === null ? state.items : state.items.slice(2),
++        next_cursor: null,
++      })
++    }),
++    http.patch("/api/v1/conversations/:id", async ({ params, request }) => {
++      const body = z.object({ title: z.string() }).parse(await request.json())
++      state.renamed.push(body.title)
++      state.items = state.items.map((item) =>
++        item.id === params.id ? { ...item, title: body.title } : item
++      )
++      return HttpResponse.json(
++        state.items.find((item) => item.id === params.id)
++      )
++    }),
++    http.delete("/api/v1/conversations/:id", ({ params }) => {
++      state.deleted.push(String(params.id))
++      state.items = state.items.filter((item) => item.id !== params.id)
++      return new HttpResponse(null, { status: 204 })
++    })
++  )
++  return state
++}
++
++async function renderAt(path: string) {
++  await render(
++    <TestProviders>
++      <TooltipProvider>
++        <Stub initialEntries={[path]} />
++      </TooltipProvider>
++    </TestProviders>
++  )
++}
++
++describe("NavConversations", () => {
++  beforeEach(async () => {
++    await page.viewport(1280, 800)
++  })
++
++  test("says so when there are no conversations", async () => {
++    serveList([])
++    await renderAt("/chat")
++    await expect
++      .element(page.getByText("Chưa có cuộc trò chuyện nào"))
++      .toBeVisible()
++    await expect
++      .element(page.getByRole("link", { name: "Cuộc trò chuyện mới" }))
++      .toHaveAttribute("href", "/chat")
++  })
++
++  test("lists conversations, marks the open one and loads more", async () => {
++    serveList([
++      conversation("a", "Câu A"),
++      conversation("b", "Câu B"),
++      conversation("c", "Câu C"),
++    ])
++    await renderAt("/chat/b")
++    await expect
++      .element(page.getByRole("link", { name: "Câu B" }))
++      .toHaveAttribute("data-active")
++    await expect
++      .element(page.getByRole("link", { name: "Câu A" }))
++      .toHaveAttribute("href", "/chat/a")
++    await page.getByRole("button", { name: "Tải thêm" }).click()
++    await expect
++      .element(page.getByRole("link", { name: "Câu C" }))
++      .toBeVisible()
++  })
++
++  test("renames and rejects blank or overlong names without calling the API", async () => {
++    const state = serveList([conversation("a", "Câu A")])
++    await renderAt("/chat/a")
++    await page
++      .getByRole("button", { name: "Tùy chọn cho Câu A" })
++      .click({ force: true })
++    await page.getByRole("menuitem", { name: "Đổi tên" }).click()
++    const input = page.getByRole("textbox", { name: "Tên cuộc trò chuyện" })
++    await input.fill("   ")
++    await page.getByRole("button", { name: "Lưu" }).click()
++    await expect
++      .element(page.getByText("Tên không được để trống."))
++      .toBeVisible()
++    await input.fill("x".repeat(81))
++    await page.getByRole("button", { name: "Lưu" }).click()
++    await expect.element(page.getByText("Tên tối đa 80 ký tự.")).toBeVisible()
++    expect(state.renamed).toEqual([])
++
++    await input.fill("Liều paracetamol")
++    await page.getByRole("button", { name: "Lưu" }).click()
++    await expect
++      .element(page.getByRole("link", { name: "Liều paracetamol" }))
++      .toBeVisible()
++    expect(state.renamed).toEqual(["Liều paracetamol"])
++  })
++
++  test("asks before deleting and deletes nothing when cancelled", async () => {
++    const state = serveList([
++      conversation("a", "Câu A"),
++      conversation("b", "Câu B"),
++    ])
++    await renderAt("/chat/b")
++    await page
++      .getByRole("button", { name: "Tùy chọn cho Câu A" })
++      .click({ force: true })
++    await page.getByRole("menuitem", { name: "Xóa" }).click()
++    await expect.element(page.getByText(/mất vĩnh viễn/)).toBeVisible()
++    await page.getByRole("button", { name: "Hủy" }).click()
++    expect(state.deleted).toEqual([])
++    await expect
++      .element(page.getByRole("link", { name: "Câu A" }))
++      .toBeVisible()
++
++    await page
++      .getByRole("button", { name: "Tùy chọn cho Câu A" })
++      .click({ force: true })
++    await page.getByRole("menuitem", { name: "Xóa" }).click()
++    await page.getByRole("button", { name: "Xóa vĩnh viễn" }).click()
++    await expect
++      .element(page.getByRole("link", { name: "Câu A" }))
++      .not.toBeInTheDocument()
++    expect(state.deleted).toEqual(["a"])
++    // Deleting another conversation keeps the reader where they are.
++    await expect.element(page.getByText("path:/chat/b")).toBeVisible()
++  })
++
++  test("deleting the open conversation returns to the new-question screen", async () => {
++    serveList([conversation("a", "Câu A")])
++    await renderAt("/chat/a")
++    await page
++      .getByRole("button", { name: "Tùy chọn cho Câu A" })
++      .click({ force: true })
++    await page.getByRole("menuitem", { name: "Xóa" }).click()
++    await page.getByRole("button", { name: "Xóa vĩnh viễn" }).click()
++    await expect.element(page.getByText("path:/chat")).toBeVisible()
++    await expect
++      .element(page.getByText("Chưa có cuộc trò chuyện nào"))
++      .toBeVisible()
++  })
++})
+diff --git a/frontend/app/features/conversations/components/NavConversations.tsx b/frontend/app/features/conversations/components/NavConversations.tsx
+new file mode 100644
+index 0000000..2f93a2d
+--- /dev/null
++++ b/frontend/app/features/conversations/components/NavConversations.tsx
+@@ -0,0 +1,374 @@
++import { useQueryClient } from "@tanstack/react-query"
++import {
++  MoreHorizontalIcon,
++  PencilIcon,
++  PlusIcon,
++  Trash2Icon,
++} from "lucide-react"
++import { useEffect, useRef, useState } from "react"
++import { useTranslation } from "react-i18next"
++import { Link, useLocation, useNavigate } from "react-router"
++
++import {
++  getListMessagesInfiniteQueryKey,
++  useDeleteConversation,
++  useListConversationsInfinite,
++  useUpdateConversation,
++} from "~/api/gen/endpoints"
++import type { ConversationView } from "~/api/gen/schemas"
++import {
++  AlertDialog,
++  AlertDialogAction,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogHeader,
++  AlertDialogTitle,
++} from "~/components/ui/alert-dialog"
++import { Button } from "~/components/ui/button"
++import {
++  Dialog,
++  DialogContent,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from "~/components/ui/dialog"
++import {
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuItem,
++  DropdownMenuTrigger,
++} from "~/components/ui/dropdown-menu"
++import { Input } from "~/components/ui/input"
++import {
++  SidebarGroup,
++  SidebarGroupContent,
++  SidebarGroupLabel,
++  SidebarMenu,
++  SidebarMenuAction,
++  SidebarMenuButton,
++  SidebarMenuItem,
++} from "~/components/ui/sidebar"
++import { Spinner } from "~/components/ui/spinner"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
++import { invalidateConversations } from "~/features/conversations/lib/conversation-cache"
++
++const PAGE_SIZE = 30
++export const MAX_TITLE_CHARS = 80
++
++/** The id of the conversation open in the chat route, if any. */
++export function activeConversationId(pathname: string): string | null {
++  const match = /^\/chat\/([^/]+)\/?$/.exec(pathname)
++  return match?.[1] ?? null
++}
++
++function RenameDialog({
++  conversation,
++  onClose,
++}: {
++  conversation: ConversationView
++  onClose: () => void
++}) {
++  const { t } = useTranslation("common")
++  const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const [title, setTitle] = useState(conversation.title)
++  const [error, setError] = useState<string | null>(null)
++  const rename = useUpdateConversation()
++
++  const submit = (event: React.FormEvent) => {
++    event.preventDefault()
++    const trimmed = title.trim().replaceAll(/\s+/g, " ")
++    if (trimmed === "") {
++      setError(t("conversations.titleRequired"))
++      return
++    }
++    if (trimmed.length > MAX_TITLE_CHARS) {
++      setError(t("conversations.titleTooLong", { max: MAX_TITLE_CHARS }))
++      return
++    }
++    rename.mutate(
++      { conversationId: conversation.id, data: { title: trimmed } },
++      {
++        onSuccess: () => {
++          void invalidateConversations(queryClient)
++          onClose()
++        },
++        onError: (failure) => setError(apiErrorMessage(failure, tErrors)),
++      }
++    )
++  }
++
++  return (
++    <Dialog open onOpenChange={(open) => !open && onClose()}>
++      <DialogContent>
++        <form onSubmit={submit} className="flex flex-col gap-4">
++          <DialogHeader>
++            <DialogTitle>{t("conversations.renameTitle")}</DialogTitle>
++          </DialogHeader>
++          <Input
++            aria-label={t("conversations.titleLabel")}
++            aria-invalid={error !== null}
++            value={title}
++            onChange={(event) => {
++              setTitle(event.target.value)
++              setError(null)
++            }}
++          />
++          {error === null ? null : (
++            <p role="alert" className="text-sm text-destructive">
++              {error}
++            </p>
++          )}
++          <DialogFooter>
++            <Button type="button" variant="outline" onClick={onClose}>
++              {t("conversations.cancel")}
++            </Button>
++            <Button type="submit" disabled={rename.isPending}>
++              {t("conversations.save")}
++            </Button>
++          </DialogFooter>
++        </form>
++      </DialogContent>
++    </Dialog>
++  )
++}
++
++function DeleteDialog({
++  conversation,
++  isActive,
++  onClose,
++}: {
++  conversation: ConversationView
++  isActive: boolean
++  onClose: () => void
++}) {
++  const { t } = useTranslation("common")
++  const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const navigate = useNavigate()
++  const remove = useDeleteConversation()
++
++  const confirm = () => {
++    remove.mutate(
++      { conversationId: conversation.id },
++      {
++        onSuccess: () => {
++          queryClient.removeQueries({
++            queryKey: getListMessagesInfiniteQueryKey(conversation.id),
++          })
++          void invalidateConversations(queryClient)
++          onClose()
++          if (isActive) {
++            void navigate("/chat", { replace: true })
++          }
++        },
++        onError: (failure) => {
++          toast.add({ title: apiErrorMessage(failure, tErrors), type: "error" })
++          onClose()
++        },
++      }
++    )
++  }
++
++  return (
++    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
++      <AlertDialogContent>
++        <AlertDialogHeader>
++          <AlertDialogTitle>{t("conversations.deleteTitle")}</AlertDialogTitle>
++          <AlertDialogDescription>
++            {t("conversations.deleteDescription", {
++              title: conversation.title,
++            })}
++          </AlertDialogDescription>
++        </AlertDialogHeader>
++        <AlertDialogFooter>
++          <AlertDialogCancel>{t("conversations.cancel")}</AlertDialogCancel>
++          <AlertDialogAction
++            variant="destructive"
++            disabled={remove.isPending}
++            onClick={(event) => {
++              event.preventDefault()
++              confirm()
++            }}
++          >
++            {t("conversations.deleteConfirm")}
++          </AlertDialogAction>
++        </AlertDialogFooter>
++      </AlertDialogContent>
++    </AlertDialog>
++  )
++}
++
++function ConversationItem({
++  conversation,
++  isActive,
++}: {
++  conversation: ConversationView
++  isActive: boolean
++}) {
++  const { t } = useTranslation("common")
++  const [dialog, setDialog] = useState<"rename" | "delete" | null>(null)
++  return (
++    <SidebarMenuItem>
++      <SidebarMenuButton
++        tooltip={conversation.title}
++        isActive={isActive}
++        render={<Link to={`/chat/${conversation.id}`} />}
++      >
++        <span>{conversation.title}</span>
++      </SidebarMenuButton>
++      <DropdownMenu>
++        <DropdownMenuTrigger
++          render={
++            <SidebarMenuAction
++              showOnHover
++              aria-label={t("conversations.actions", {
++                title: conversation.title,
++              })}
++            />
++          }
++        >
++          <MoreHorizontalIcon />
++        </DropdownMenuTrigger>
++        <DropdownMenuContent side="right" align="start">
++          <DropdownMenuItem onClick={() => setDialog("rename")}>
++            <PencilIcon />
++            {t("conversations.rename")}
++          </DropdownMenuItem>
++          <DropdownMenuItem
++            variant="destructive"
++            onClick={() => setDialog("delete")}
++          >
++            <Trash2Icon />
++            {t("conversations.delete")}
++          </DropdownMenuItem>
++        </DropdownMenuContent>
++      </DropdownMenu>
++      {dialog === "rename" ? (
++        <RenameDialog
++          conversation={conversation}
++          onClose={() => setDialog(null)}
++        />
++      ) : null}
++      {dialog === "delete" ? (
++        <DeleteDialog
++          conversation={conversation}
++          isActive={isActive}
++          onClose={() => setDialog(null)}
++        />
++      ) : null}
++    </SidebarMenuItem>
++  )
++}
++
++/** The user's conversations, newest first, loaded page by page while scrolling. */
++export function NavConversations() {
++  const { t } = useTranslation("common")
++  const { pathname } = useLocation()
++  const activeId = activeConversationId(pathname)
++  const {
++    data,
++    isError,
++    isPending,
++    hasNextPage,
++    isFetchingNextPage,
++    fetchNextPage,
++    refetch,
++  } = useListConversationsInfinite(
++    { limit: PAGE_SIZE },
++    {
++      query: {
++        initialPageParam: undefined,
++        getNextPageParam: (page) => page.next_cursor ?? undefined,
++      },
++    }
++  )
++  const sentinel = useRef<HTMLLIElement>(null)
++
++  useEffect(() => {
++    const node = sentinel.current
++    if (
++      node === null ||
++      !hasNextPage ||
++      typeof IntersectionObserver === "undefined"
++    ) {
++      return undefined
++    }
++    const observer = new IntersectionObserver((entries) => {
++      if (
++        entries.some((entry) => entry.isIntersecting) &&
++        !isFetchingNextPage
++      ) {
++        void fetchNextPage()
++      }
++    })
++    observer.observe(node)
++    return () => observer.disconnect()
++  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
++
++  const items = data?.pages.flatMap((page) => page.items) ?? []
++
++  return (
++    <SidebarGroup className="min-h-0 group-data-[collapsible=icon]:hidden">
++      <SidebarGroupLabel>{t("conversations.heading")}</SidebarGroupLabel>
++      <SidebarGroupContent>
++        <SidebarMenu>
++          <SidebarMenuItem>
++            <SidebarMenuButton render={<Link to="/chat" />}>
++              <PlusIcon />
++              <span>{t("conversations.new")}</span>
++            </SidebarMenuButton>
++          </SidebarMenuItem>
++          {items.map((conversation) => (
++            <ConversationItem
++              key={conversation.id}
++              conversation={conversation}
++              isActive={conversation.id === activeId}
++            />
++          ))}
++          {hasNextPage ? (
++            <li
++              ref={sentinel}
++              className="flex justify-center py-2"
++              data-testid="conversations-sentinel"
++            >
++              {isFetchingNextPage ? (
++                <Spinner />
++              ) : (
++                <Button
++                  variant="ghost"
++                  size="sm"
++                  onClick={() => void fetchNextPage()}
++                >
++                  {t("conversations.loadMore")}
++                </Button>
++              )}
++            </li>
++          ) : null}
++        </SidebarMenu>
++        {isPending ? (
++          <p className="flex items-center gap-2 px-2 py-1 text-sm text-muted-foreground">
++            <Spinner />
++            {t("actions.loading")}
++          </p>
++        ) : null}
++        {isError && items.length === 0 ? (
++          <div className="flex flex-col items-start gap-1 px-2 py-1 text-sm text-muted-foreground">
++            {t("conversations.loadFailed")}
++            <Button variant="outline" size="sm" onClick={() => void refetch()}>
++              {t("conversations.retry")}
++            </Button>
++          </div>
++        ) : null}
++        {!isPending && !isError && items.length === 0 ? (
++          <p className="px-2 py-1 text-sm text-muted-foreground">
++            {t("conversations.empty")}
++          </p>
++        ) : null}
++      </SidebarGroupContent>
++    </SidebarGroup>
++  )
++}
+diff --git a/frontend/app/features/shell/components/AppSidebar.tsx b/frontend/app/features/shell/components/AppSidebar.tsx
+index f8a67a7..d5b1849 100644
+--- a/frontend/app/features/shell/components/AppSidebar.tsx
++++ b/frontend/app/features/shell/components/AppSidebar.tsx
+@@ -28,8 +28,12 @@ import { NavUser } from "./NavUser"
+ /** The app-sidebar of shadcn's dashboard-01 block with this app's pages. */
+ export function AppSidebar({
+   user,
++  conversations,
+   ...props
+-}: { user: AccountView } & React.ComponentProps<typeof Sidebar>) {
++}: {
++  user: AccountView
++  conversations?: React.ReactNode
++} & React.ComponentProps<typeof Sidebar>) {
+   const { t } = useTranslation("common")
+   const main = [
+     { title: t("nav.chat"), url: "/chat", icon: <MessageSquareIcon /> },
+@@ -63,6 +67,7 @@ export function AppSidebar({
+       </SidebarHeader>
+       <SidebarContent>
+         <NavMain items={main} />
++        {conversations}
+         <NavSecondary items={secondary} className="mt-auto" />
+       </SidebarContent>
+       <SidebarFooter>
+diff --git a/frontend/app/i18n/resources/en/common.json b/frontend/app/i18n/resources/en/common.json
+index 3024adf..ed22159 100644
+--- a/frontend/app/i18n/resources/en/common.json
++++ b/frontend/app/i18n/resources/en/common.json
+@@ -45,5 +45,25 @@
+     "last": "Last page",
+     "empty": "No results.",
+     "sortBy": "Sort by {{column}}"
++  },
++  "conversations": {
++    "heading": "Conversations",
++    "new": "New conversation",
++    "empty": "No conversations yet",
++    "loadMore": "Load more",
++    "loadFailed": "Could not load the list.",
++    "retry": "Retry",
++    "actions": "Options for {{title}}",
++    "rename": "Rename",
++    "delete": "Delete",
++    "renameTitle": "Rename conversation",
++    "titleLabel": "Conversation name",
++    "titleRequired": "The name cannot be empty.",
++    "titleTooLong": "The name can be at most {{max}} characters.",
++    "save": "Save",
++    "cancel": "Cancel",
++    "deleteTitle": "Delete this conversation?",
++    "deleteDescription": "Deleting “{{title}}” permanently removes the conversation and all of its messages. This cannot be undone.",
++    "deleteConfirm": "Delete permanently"
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/common.json b/frontend/app/i18n/resources/vi/common.json
+index 9907140..8345c10 100644
+--- a/frontend/app/i18n/resources/vi/common.json
++++ b/frontend/app/i18n/resources/vi/common.json
+@@ -45,5 +45,25 @@
+     "last": "Trang cuối",
+     "empty": "Không có dữ liệu.",
+     "sortBy": "Sắp xếp theo {{column}}"
++  },
++  "conversations": {
++    "heading": "Cuộc trò chuyện",
++    "new": "Cuộc trò chuyện mới",
++    "empty": "Chưa có cuộc trò chuyện nào",
++    "loadMore": "Tải thêm",
++    "loadFailed": "Không tải được danh sách.",
++    "retry": "Thử lại",
++    "actions": "Tùy chọn cho {{title}}",
++    "rename": "Đổi tên",
++    "delete": "Xóa",
++    "renameTitle": "Đổi tên cuộc trò chuyện",
++    "titleLabel": "Tên cuộc trò chuyện",
++    "titleRequired": "Tên không được để trống.",
++    "titleTooLong": "Tên tối đa {{max}} ký tự.",
++    "save": "Lưu",
++    "cancel": "Hủy",
++    "deleteTitle": "Xóa cuộc trò chuyện?",
++    "deleteDescription": "Xóa “{{title}}” là mất vĩnh viễn cuộc trò chuyện cùng toàn bộ tin nhắn của nó. Không thể hoàn tác.",
++    "deleteConfirm": "Xóa vĩnh viễn"
+   }
+ }
+diff --git a/frontend/app/routes/app/layout.tsx b/frontend/app/routes/app/layout.tsx
+index d175d75..5024e9f 100644
+--- a/frontend/app/routes/app/layout.tsx
++++ b/frontend/app/routes/app/layout.tsx
+@@ -5,6 +5,7 @@ import { Outlet } from "react-router"
+ import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar"
+ import { Spinner } from "~/components/ui/spinner"
+ import { requireUser } from "~/features/auth/lib/require-user"
++import { NavConversations } from "~/features/conversations/components/NavConversations"
+ import { AppSidebar } from "~/features/shell/components/AppSidebar"
+ import { SiteHeader } from "~/features/shell/components/SiteHeader"
+ 
+@@ -49,7 +50,7 @@ const SHELL_STYLE: React.CSSProperties & { "--header-height": string } = {
+ export default function AppLayout({ loaderData }: Route.ComponentProps) {
+   return (
+     <SidebarProvider style={SHELL_STYLE}>
+-      <AppSidebar user={loaderData.user} />
++      <AppSidebar user={loaderData.user} conversations={<NavConversations />} />
+       <SidebarInset>
+         <SiteHeader />
+         <Outlet />
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 7994d2d..590209a 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -2861,6 +2861,18 @@
+               }
+             ],
+             "title": "Collection Ids"
++          },
++          "title": {
++            "anyOf": [
++              {
++                "maxLength": 1000,
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Title"
+           }
+         },
+         "title": "UpdateConversationRequest",
+@@ -7244,6 +7256,75 @@
+       }
+     },
+     "/api/v1/conversations/{conversation_id}": {
++      "delete": {
++        "operationId": "delete_conversation",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "conversation_id",
++            "required": true,
++            "schema": {
++              "pattern": "^[0-9a-f]{32}$",
++              "title": "Conversation Id",
++              "type": "string"
++            }
++          }
++        ],
++        "responses": {
++          "204": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Delete Conversation",
++        "tags": [
++          "conversations"
++        ]
++      },
+       "get": {
+         "operationId": "get_conversation",
+         "parameters": [

@@ -1,0 +1,1920 @@
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index d325350..f99be61 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -15,6 +15,7 @@ from pharma_agent.api.schemas import ProblemItem
+ from pharma_agent.application.account.errors import (
+     AccountDisabled,
+     AccountNotFound,
++    CurrentPasswordIncorrect,
+     EmailAlreadyUsed,
+     LastSignInMethod,
+     PhoneAlreadyUsed,
+@@ -74,6 +75,7 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     AccountNotFound: 404,
+     SessionNotFound: 404,
+     AccountDisabled: 403,
++    CurrentPasswordIncorrect: 400,
+     EmailAlreadyUsed: 409,
+     PhoneAlreadyUsed: 409,
+     LastSignInMethod: 409,
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 1adc232..86ba148 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -47,6 +47,17 @@ class PasswordResetBody(EmailCodeBody):
+     password: str = Field(min_length=1, max_length=1024)
+ 
+ 
++class DisplayNameBody(BaseModel):
++    # Trimmed and length-checked by the service so the answer is a problem with a code.
++    display_name: str = Field(max_length=1024)
++
++
++class PasswordChangeBody(BaseModel):
++    # Omitted or empty only works for an account that never had a password.
++    current_password: str | None = Field(default=None, max_length=1024)
++    new_password: str = Field(max_length=1024)
++
++
+ class PhoneBody(BaseModel):
+     """A phone number that a one-time code is sent to."""
+ 
+@@ -281,6 +292,38 @@ def _add_contact_routes(router: APIRouter, UserId: Any) -> None:
+             uid(user_id), body.phone, body.code
+         )
+ 
++    @router.patch(
++        "/account/profile",
++        name="account:profile.update",
++        tags=["account"],
++        responses=problem_responses(401, 422),
++    )
++    async def update_profile(
++        body: DisplayNameBody, user_id: UserId, container: ContainerDep
++    ) -> AccountView:
++        return await require_account(container).update_display_name(
++            uid(user_id), body.display_name
++        )
++
++    @router.post(
++        "/account/password",
++        name="account:password.change",
++        tags=["account"],
++        responses=problem_responses(400, 401, 422, 429),
++    )
++    async def change_password(
++        body: PasswordChangeBody,
++        user_id: UserId,
++        container: ContainerDep,
++        token: CurrentSessionToken,
++    ) -> AccountView:
++        return await require_account(container).change_password(
++            uid(user_id),
++            body.current_password,
++            body.new_password,
++            current_token=token,
++        )
++
+ 
+ def _add_security_routes(router: APIRouter, UserId: Any) -> None:
+     """Register the linked Google account and session routes.
+diff --git a/backend/src/pharma_agent/application/account/errors.py b/backend/src/pharma_agent/application/account/errors.py
+index c563c1f..32fb0a4 100644
+--- a/backend/src/pharma_agent/application/account/errors.py
++++ b/backend/src/pharma_agent/application/account/errors.py
+@@ -26,6 +26,14 @@ class InvalidCredentials(ApplicationError):
+     code = "LOGIN_BAD_CREDENTIALS"
+ 
+ 
++class CurrentPasswordIncorrect(ApplicationError):
++    code = "CURRENT_PASSWORD_INCORRECT"
++
++
++class DisplayNameInvalid(InvalidInput):
++    code = "DISPLAY_NAME_INVALID"
++
++
+ class EmailAlreadyUsed(ApplicationError):
+     code = "EMAIL_ALREADY_USED"
+ 
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index 1b91d4f..469d6c8 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -13,7 +13,9 @@ from pydantic import BaseModel
+ from pharma_agent.application.account.errors import (
+     AccountDisabled,
+     AccountNotFound,
++    CurrentPasswordIncorrect,
+     DeliveryFailed,
++    DisplayNameInvalid,
+     EmailAlreadyUsed,
+     InvalidCode,
+     InvalidCredentials,
+@@ -40,6 +42,10 @@ from pharma_agent.domain.account.codes import (
+     code_matches,
+     generate_code,
+ )
++from pharma_agent.domain.account.display_name import (
++    clean_display_name,
++    display_name_problem,
++)
+ from pharma_agent.domain.account.models import (
+     CHANNEL_BY_PURPOSE,
+     AccountConflict,
+@@ -506,6 +512,52 @@ class AccountService:
+             google_sign_in_enabled=self._policy.google_enabled,
+         )
+ 
++    async def update_display_name(self, user_id: uuid.UUID, name: str) -> AccountView:
++        cleaned = clean_display_name(name)
++        problem = display_name_problem(cleaned)
++        if problem is not None:
++            raise DisplayNameInvalid(problem)
++        await self._require(user_id)
++        await self._accounts.set_display_name(user_id, cleaned)
++        return await self.get_account(user_id)
++
++    async def change_password(
++        self,
++        user_id: uuid.UUID,
++        current_password: str | None,
++        new_password: str,
++        *,
++        current_token: str | None,
++    ) -> AccountView:
++        """Set or replace the password of the signed-in user.
++
++        An account that never chose a password (phone sign-up) only sets one; any other
++        must prove the current one. Wrong guesses share the sign-in failure throttle.
++        """
++        user = await self._require(user_id)
++        if user.password_set:
++            key = f"password-change:{user_id}"
++            window = self._policy.login_window_seconds
++            limit = self._policy.login_failures_per_window
++            retry_after = await self._limiter.check(
++                key, limit=limit, window_seconds=window
++            )
++            if retry_after is not None:
++                raise RateLimited(retry_after)
++            hashed = await self._accounts.hashed_password(user_id)
++            if (
++                not current_password
++                or hashed is None
++                or not self._hasher.verify(current_password, hashed)
++            ):
++                await self._limiter.hit(key, limit=limit, window_seconds=window)
++                raise CurrentPasswordIncorrect("the current password is not correct")
++        self._check_password(new_password)
++        await self._accounts.set_password(user_id, self._hasher.hash(new_password))
++        # Other devices may be held by someone who knew the old password.
++        await self._sessions.delete_all(user_id, keep=current_token)
++        return await self.get_account(user_id)
++
+     def _require_sms(self) -> None:
+         if not self._policy.sms_enabled:
+             raise PhoneSignInDisabled("phone sign-in is turned off")
+diff --git a/backend/src/pharma_agent/domain/account/display_name.py b/backend/src/pharma_agent/domain/account/display_name.py
+new file mode 100644
+index 0000000..97b332b
+--- /dev/null
++++ b/backend/src/pharma_agent/domain/account/display_name.py
+@@ -0,0 +1,16 @@
++"""Rule for the name a user shows in the app."""
++
++DISPLAY_NAME_MAX_LENGTH = 100
++
++
++def clean_display_name(raw: str) -> str:
++    return raw.strip()
++
++
++def display_name_problem(name: str) -> str | None:
++    """`name` must already be cleaned with `clean_display_name`."""
++    if not name:
++        return "name must not be empty"
++    if len(name) > DISPLAY_NAME_MAX_LENGTH:
++        return f"name must be at most {DISPLAY_NAME_MAX_LENGTH} characters"
++    return None
+diff --git a/backend/src/pharma_agent/domain/account/ports.py b/backend/src/pharma_agent/domain/account/ports.py
+index b3052e0..9b98f00 100644
+--- a/backend/src/pharma_agent/domain/account/ports.py
++++ b/backend/src/pharma_agent/domain/account/ports.py
+@@ -62,6 +62,10 @@ class AccountRepository(Protocol):
+         """The stored password hash, or None when the account has none."""
+         ...
+ 
++    async def set_display_name(self, user_id: uuid.UUID, name: str) -> None:
++        """Store the account's display name."""
++        ...
++
+     async def unlink_oauth(self, user_id: uuid.UUID, oauth_name: str) -> None:
+         """Delete the account's link to the `oauth_name` provider, if any."""
+         ...
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+index 65c6633..78872a9 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+@@ -150,6 +150,9 @@ class PostgresAccountRepository:
+             user_id, {"hashed_password": hashed_password, "password_set": True}
+         )
+ 
++    async def set_display_name(self, user_id: uuid.UUID, name: str) -> None:
++        await self._update(user_id, {"display_name": name})
++
+     async def hashed_password(self, user_id: uuid.UUID) -> str | None:
+         """The stored password hash, or None if the account does not exist."""
+         async with self._sessions() as session:
+diff --git a/backend/tests/account_fakes.py b/backend/tests/account_fakes.py
+index 691776d..45ab55e 100644
+--- a/backend/tests/account_fakes.py
++++ b/backend/tests/account_fakes.py
+@@ -149,6 +149,10 @@ class InMemoryAccounts(AccountRepository):
+     async def hashed_password(self, user_id: uuid.UUID) -> str | None:
+         return self.passwords.get(user_id)
+ 
++    @override
++    async def set_display_name(self, user_id: uuid.UUID, name: str) -> None:
++        self.users[user_id] = replace(self.users[user_id], display_name=name)
++
+     @override
+     async def unlink_oauth(self, user_id: uuid.UUID, oauth_name: str) -> None:
+         self.users[user_id] = replace(self.users[user_id], google_linked=False)
+diff --git a/backend/tests/api/test_account_api_postgres.py b/backend/tests/api/test_account_api_postgres.py
+index dda4e1c..93ac108 100644
+--- a/backend/tests/api/test_account_api_postgres.py
++++ b/backend/tests/api/test_account_api_postgres.py
+@@ -4,6 +4,7 @@ from sqlalchemy import text
+ from pharma_agent.domain.account.models import session_id_of
+ from tests.api.postgres_app import (
+     PASSWORD,
++    cookie_login,
+     csrf_header,
+     new_email,
+     postgres_app,
+@@ -241,3 +242,99 @@ async def test_sessions_and_limits_use_the_forwarded_client_ip(
+             )
+     assert sessions[0]["ip_address"] == "203.0.113.9"
+     assert keys == ["otp-send-ip:203.0.113.9"]
++
++
++async def test_edit_display_name_persists_across_login(migrated_dsn: str) -> None:
++    email = new_email()
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await verified_register(client, outbox, email)
++        await client.get("/api/v1/users/me")
++        headers = csrf_header(client)
++        saved = await client.patch(
++            "/api/v1/account/profile",
++            json={"display_name": "  Lan Anh  "},
++            headers=headers,
++        )
++        assert saved.status_code == 200 and saved.json()["display_name"] == "Lan Anh"
++        for bad in ("   ", "a" * 101):
++            refused = await client.patch(
++                "/api/v1/account/profile", json={"display_name": bad}, headers=headers
++            )
++            assert refused.status_code == 422
++            assert refused.json()["code"] == "DISPLAY_NAME_INVALID"
++        client.cookies.clear()
++        assert (await cookie_login(client, email)).status_code == 204
++        me = (await client.get("/api/v1/users/me")).json()
++        assert me["display_name"] == "Lan Anh"
++
++
++async def test_change_password_end_to_end(migrated_dsn: str) -> None:
++    email = new_email()
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await verified_register(client, outbox, email)
++        await client.get("/api/v1/users/me")
++        headers = csrf_header(client)
++        wrong = await client.post(
++            "/api/v1/account/password",
++            json={
++                "current_password": "wrong-password",
++                "new_password": "brand-new-pass",
++            },
++            headers=headers,
++        )
++        assert wrong.status_code == 400
++        assert wrong.json()["code"] == "CURRENT_PASSWORD_INCORRECT"
++        missing = await client.post(
++            "/api/v1/account/password",
++            json={"new_password": "brand-new-pass"},
++            headers=headers,
++        )
++        assert missing.status_code == 400
++        ok = await client.post(
++            "/api/v1/account/password",
++            json={"current_password": PASSWORD, "new_password": "brand-new-pass"},
++            headers=headers,
++        )
++        assert ok.status_code == 200
++        # Still signed in on this device.
++        assert (await client.get("/api/v1/users/me")).status_code == 200
++        client.cookies.clear()
++        old = await client.post(
++            "/api/v1/auth/cookie/login", data={"username": email, "password": PASSWORD}
++        )
++        assert old.status_code == 400
++        new = await client.post(
++            "/api/v1/auth/cookie/login",
++            data={"username": email, "password": "brand-new-pass"},
++        )
++        assert new.status_code == 204
++
++
++async def test_profile_and_password_need_a_session(migrated_dsn: str) -> None:
++    async with postgres_app(migrated_dsn) as (client, _, _outbox):
++        profile = await client.patch(
++            "/api/v1/account/profile", json={"display_name": "X"}
++        )
++        password = await client.post(
++            "/api/v1/account/password",
++            json={"current_password": "a", "new_password": "b" * 9},
++        )
++    assert profile.status_code in (401, 403)
++    assert password.status_code in (401, 403)
++
++
++async def test_phone_account_sets_first_password(migrated_dsn: str) -> None:
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await client.post("/api/v1/auth/phone/request", json={"phone": PHONE})
++        code = outbox.sms.last_code(PHONE)
++        login = await client.post(
++            "/api/v1/auth/phone/login", json={"phone": PHONE, "code": code}
++        )
++        assert login.status_code == 204
++        await client.get("/api/v1/users/me")
++        done = await client.post(
++            "/api/v1/account/password",
++            json={"new_password": "first-password"},
++            headers=csrf_header(client),
++        )
++        assert done.status_code == 200 and done.json()["password_set"] is True
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 0466e63..62c567f 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -32,6 +32,8 @@ EXPECTED_OPERATION_IDS = {
+     "auth:phone.request",
+     "auth:phone.login",
+     "account:email.request",
++    "account:profile.update",
++    "account:password.change",
+     "account:email.confirm",
+     "account:phone.request",
+     "account:phone.confirm",
+diff --git a/backend/tests/application/test_account_service.py b/backend/tests/application/test_account_service.py
+index 96046b1..71467ce 100644
+--- a/backend/tests/application/test_account_service.py
++++ b/backend/tests/application/test_account_service.py
+@@ -4,7 +4,9 @@ import pytest
+ 
+ from pharma_agent.application.account.errors import (
+     AccountDisabled,
++    CurrentPasswordIncorrect,
+     DeliveryFailed,
++    DisplayNameInvalid,
+     InvalidCode,
+     InvalidCredentials,
+     PasswordInvalid,
+@@ -290,3 +292,105 @@ async def test_a_refused_send_does_not_count_against_the_other_limits() -> None:
+             )
+     # The cooldown refusals above did not use up the IP's second send.
+     await service.request_password_reset(EMAIL, locale="vi", client_ip="1.1.1.1")
++
++
++async def test_display_name_is_trimmed_saved_and_returned() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    view = await service.update_display_name(user.id, "  Lan Anh \n")
++    assert view.display_name == "Lan Anh"
++    stored = await fakes.accounts.get(user.id)
++    assert stored is not None and stored.display_name == "Lan Anh"
++
++
++@pytest.mark.parametrize("name", ["", "   ", "\t\n", "a" * 101, " " + "a" * 101])
++async def test_display_name_rejects_blank_or_too_long_and_saves_nothing(
++    name: str,
++) -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    await service.update_display_name(user.id, "Old")
++    with pytest.raises(DisplayNameInvalid):
++        await service.update_display_name(user.id, name)
++    stored = await fakes.accounts.get(user.id)
++    assert stored is not None and stored.display_name == "Old"
++
++
++async def test_display_name_accepts_exactly_100_characters() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    view = await service.update_display_name(user.id, " " + "ê" * 100 + " ")
++    assert view.display_name == "ê" * 100
++
++
++async def test_change_password_needs_the_current_one() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email_verified=True)
++    for wrong in ("nope-nope-nope", "", None):
++        with pytest.raises(CurrentPasswordIncorrect):
++            await service.change_password(
++                user.id, wrong, "new-password-1", current_token=None
++            )
++    assert fakes.accounts.passwords[user.id] == "hashed:old-password"
++    view = await service.change_password(
++        user.id, "old-password", "new-password-1", current_token=None
++    )
++    assert view.password_set
++    assert fakes.accounts.passwords[user.id] == "hashed:new-password-1"
++
++
++async def test_change_password_checks_the_new_length() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    for bad in ("short", "x" * 129):
++        with pytest.raises(PasswordInvalid):
++            await service.change_password(
++                user.id, "old-password", bad, current_token=None
++            )
++    assert fakes.accounts.passwords[user.id] == "hashed:old-password"
++
++
++async def test_change_password_with_the_wrong_current_is_checked_before_the_new() -> (
++    None
++):
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    with pytest.raises(CurrentPasswordIncorrect):
++        await service.change_password(user.id, "wrong-one", "short", current_token=None)
++
++
++async def test_a_phone_account_sets_its_first_password_without_the_current() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(
++        email=None, phone=PHONE, phone_verified=True, password_set=False
++    )
++    view = await service.change_password(
++        user.id, None, "first-password", current_token=None
++    )
++    assert view.password_set
++    assert fakes.accounts.passwords[user.id] == "hashed:first-password"
++
++
++async def test_change_password_signs_out_other_devices_only() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    fakes.sessions.add(user.id, "mine")
++    fakes.sessions.add(user.id, "other")
++    await service.change_password(
++        user.id, "old-password", "new-password-1", current_token="mine"
++    )
++    assert [r.token for r in await fakes.sessions.for_user(user.id)] == ["mine"]
++
++
++async def test_wrong_current_passwords_are_throttled() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add()
++    for _ in range(10):
++        with pytest.raises(CurrentPasswordIncorrect):
++            await service.change_password(
++                user.id, "bad", "new-password-1", current_token=None
++            )
++    with pytest.raises(RateLimited):
++        await service.change_password(
++            user.id, "old-password", "new-password-1", current_token=None
++        )
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 6ef60c5..2ce4839 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -151,6 +151,39 @@ export const getAccountGoogleUnlinkResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getAccountPasswordChangeResponseMock = (
++  overrideResponse: Partial<Extract<AccountView, object>> = {}
++): AccountView => ({
++  display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  email: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  email_verified: faker.datatype.boolean(),
++  google_linked: faker.datatype.boolean(),
++  google_sign_in_enabled: faker.datatype.boolean(),
++  id: faker.string.uuid(),
++  is_active: faker.datatype.boolean(),
++  is_superadmin: faker.datatype.boolean(),
++  is_verified: faker.datatype.boolean(),
++  memberships: Array.from(
++    { length: faker.number.int({ min: 1, max: 10 }) },
++    (_, i) => i + 1
++  ).map(() => ({
++    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    organization_id: faker.string.uuid(),
++    role: faker.helpers.arrayElement(Object.values(Role)),
++  })),
++  password_set: faker.datatype.boolean(),
++  phone_number: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  phone_sign_in_enabled: faker.datatype.boolean(),
++  phone_verified: faker.datatype.boolean(),
++  ...overrideResponse,
++})
++
+ export const getAccountPhoneConfirmResponseMock = (
+   overrideResponse: Partial<Extract<AccountView, object>> = {}
+ ): AccountView => ({
+@@ -184,6 +217,39 @@ export const getAccountPhoneConfirmResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getAccountProfileUpdateResponseMock = (
++  overrideResponse: Partial<Extract<AccountView, object>> = {}
++): AccountView => ({
++  display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  email: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  email_verified: faker.datatype.boolean(),
++  google_linked: faker.datatype.boolean(),
++  google_sign_in_enabled: faker.datatype.boolean(),
++  id: faker.string.uuid(),
++  is_active: faker.datatype.boolean(),
++  is_superadmin: faker.datatype.boolean(),
++  is_verified: faker.datatype.boolean(),
++  memberships: Array.from(
++    { length: faker.number.int({ min: 1, max: 10 }) },
++    (_, i) => i + 1
++  ).map(() => ({
++    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    organization_id: faker.string.uuid(),
++    role: faker.helpers.arrayElement(Object.values(Role)),
++  })),
++  password_set: faker.datatype.boolean(),
++  phone_number: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  phone_sign_in_enabled: faker.datatype.boolean(),
++  phone_verified: faker.datatype.boolean(),
++  ...overrideResponse,
++})
++
+ export const getAccountSessionsListResponseMock = (): SessionView[] =>
+   Array.from(
+     { length: faker.number.int({ min: 1, max: 10 }) },
+@@ -1723,6 +1789,30 @@ export const getAccountGoogleUnlinkMockHandler = (
+   )
+ }
+ 
++export const getAccountPasswordChangeMockHandler = (
++  overrideResponse?:
++    | AccountView
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<AccountView> | AccountView),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/account/password",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getAccountPasswordChangeResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
+ export const getAccountPhoneRequestMockHandler = (
+   overrideResponse?:
+     | void
+@@ -1768,6 +1858,30 @@ export const getAccountPhoneConfirmMockHandler = (
+   )
+ }
+ 
++export const getAccountProfileUpdateMockHandler = (
++  overrideResponse?:
++    | AccountView
++    | ((
++        info: Parameters<Parameters<typeof http.patch>[1]>[0]
++      ) => Promise<AccountView> | AccountView),
++  options?: RequestHandlerOptions
++) => {
++  return http.patch(
++    "*/api/v1/account/profile",
++    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getAccountProfileUpdateResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
+ export const getAccountSessionsRevokeOthersMockHandler = (
+   overrideResponse?:
+     | void
+@@ -3565,8 +3679,10 @@ export const getViPharmindAPIMock = () => [
+   getAccountEmailRequestMockHandler(),
+   getAccountEmailConfirmMockHandler(),
+   getAccountGoogleUnlinkMockHandler(),
++  getAccountPasswordChangeMockHandler(),
+   getAccountPhoneRequestMockHandler(),
+   getAccountPhoneConfirmMockHandler(),
++  getAccountProfileUpdateMockHandler(),
+   getAccountSessionsRevokeOthersMockHandler(),
+   getAccountSessionsListMockHandler(),
+   getAccountSessionsRevokeMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 38f7301..1e7471f 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -53,6 +53,7 @@ import type {
+   ConversationView,
+   CreateCollection,
+   DeleteOrganization,
++  DisplayNameBody,
+   DocumentDetail,
+   DocumentInput,
+   DocumentView,
+@@ -78,6 +79,7 @@ import type {
+   OauthGoogleCookieCallbackParams,
+   OrganizationName,
+   OrganizationView,
++  PasswordChangeBody,
+   PasswordResetBody,
+   PharmaDataParts,
+   PhoneBody,
+@@ -783,6 +785,125 @@ export const useAccountGoogleUnlink = <TError = Problem, TContext = unknown>(
+   )
+ }
+ 
++export const getAccountPasswordChangeUrl = () => {
++  return `/api/v1/account/password`
++}
++
++/**
++ * @summary Account:Password.Change
++ */
++export const accountPasswordChange = async (
++  passwordChangeBody: PasswordChangeBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<AccountView> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<AccountView>(getAccountPasswordChangeUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(passwordChangeBody),
++  })
++}
++
++export const getAccountPasswordChangeMutationKey = () =>
++  ["accountPasswordChange"] as const
++
++export const getAccountPasswordChangeMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof accountPasswordChange>>,
++    TError,
++    AccountPasswordChangeMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof accountPasswordChange>>,
++  TError,
++  AccountPasswordChangeMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAccountPasswordChangeMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof accountPasswordChange>>,
++    AccountPasswordChangeMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return accountPasswordChange(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AccountPasswordChangeMutationResult = NonNullable<
++  Awaited<ReturnType<typeof accountPasswordChange>>
++>
++export type AccountPasswordChangeMutationBody = PasswordChangeBody
++export type AccountPasswordChangeMutationError = Problem
++export type AccountPasswordChangeMutationVariables = {
++  data: PasswordChangeBody
++}
++
++/**
++ * @summary Account:Password.Change
++ */
++export const useAccountPasswordChange = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof accountPasswordChange>>,
++      TError,
++      AccountPasswordChangeMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof accountPasswordChange>>,
++  TError,
++  AccountPasswordChangeMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getAccountPasswordChangeMutationOptions(options),
++    queryClient
++  )
++}
++
+ export const getAccountPhoneRequestUrl = () => {
+   return `/api/v1/account/phone`
+ }
+@@ -1017,6 +1138,123 @@ export const useAccountPhoneConfirm = <TError = Problem, TContext = unknown>(
+   )
+ }
+ 
++export const getAccountProfileUpdateUrl = () => {
++  return `/api/v1/account/profile`
++}
++
++/**
++ * @summary Account:Profile.Update
++ */
++export const accountProfileUpdate = async (
++  displayNameBody: DisplayNameBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<AccountView> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<AccountView>(getAccountProfileUpdateUrl(), {
++    ...options,
++    method: "PATCH",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(displayNameBody),
++  })
++}
++
++export const getAccountProfileUpdateMutationKey = () =>
++  ["accountProfileUpdate"] as const
++
++export const getAccountProfileUpdateMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof accountProfileUpdate>>,
++    TError,
++    AccountProfileUpdateMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof accountProfileUpdate>>,
++  TError,
++  AccountProfileUpdateMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAccountProfileUpdateMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof accountProfileUpdate>>,
++    AccountProfileUpdateMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return accountProfileUpdate(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AccountProfileUpdateMutationResult = NonNullable<
++  Awaited<ReturnType<typeof accountProfileUpdate>>
++>
++export type AccountProfileUpdateMutationBody = DisplayNameBody
++export type AccountProfileUpdateMutationError = Problem
++export type AccountProfileUpdateMutationVariables = { data: DisplayNameBody }
++
++/**
++ * @summary Account:Profile.Update
++ */
++export const useAccountProfileUpdate = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof accountProfileUpdate>>,
++      TError,
++      AccountProfileUpdateMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof accountProfileUpdate>>,
++  TError,
++  AccountProfileUpdateMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getAccountProfileUpdateMutationOptions(options),
++    queryClient
++  )
++}
++
+ export const getAccountSessionsRevokeOthersUrl = () => {
+   return `/api/v1/account/sessions`
+ }
+diff --git a/frontend/app/api/gen/schemas/displayNameBody.ts b/frontend/app/api/gen/schemas/displayNameBody.ts
+new file mode 100644
+index 0000000..1794b37
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/displayNameBody.ts
+@@ -0,0 +1,11 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++export interface DisplayNameBody {
++  /** @maxLength 1024 */
++  display_name: string
++}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 1b31b24..5028ab4 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -39,6 +39,7 @@ export * from "./conversationPage"
+ export * from "./conversationView"
+ export * from "./createCollection"
+ export * from "./deleteOrganization"
++export * from "./displayNameBody"
+ export * from "./documentDetail"
+ export * from "./documentInput"
+ export * from "./documentKind"
+@@ -80,6 +81,7 @@ export * from "./oauthGoogleCookieCallbackParams"
+ export * from "./organizationCollections"
+ export * from "./organizationName"
+ export * from "./organizationView"
++export * from "./passwordChangeBody"
+ export * from "./passwordResetBody"
+ export * from "./pharmaDataParts"
+ export * from "./pharmaSourceMetadata"
+diff --git a/frontend/app/api/gen/schemas/passwordChangeBody.ts b/frontend/app/api/gen/schemas/passwordChangeBody.ts
+new file mode 100644
+index 0000000..1a58b51
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/passwordChangeBody.ts
+@@ -0,0 +1,12 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++export interface PasswordChangeBody {
++  current_password?: string | null
++  /** @maxLength 1024 */
++  new_password: string
++}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 22b0376..1f5f72e 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -192,6 +192,66 @@ export const AccountGoogleUnlinkResponse = zod
+   })
+   .describe("The signed-in user's account as returned to the client.")
+ 
++/**
++ * @summary Account:Password.Change
++ */
++export const accountPasswordChangeBodyCurrentPasswordOneMax = 1024
++
++export const accountPasswordChangeBodyNewPasswordMax = 1024
++
++export const AccountPasswordChangeBody = zod.object({
++  current_password: zod
++    .union([
++      zod.string().max(accountPasswordChangeBodyCurrentPasswordOneMax),
++      zod.null(),
++    ])
++    .optional(),
++  new_password: zod.string().max(accountPasswordChangeBodyNewPasswordMax),
++})
++
++export const accountPasswordChangeResponseGoogleSignInEnabledDefault = false
++export const accountPasswordChangeResponseMembershipsDefault = []
++export const accountPasswordChangeResponsePhoneSignInEnabledDefault = true
++
++export const AccountPasswordChangeResponse = zod
++  .object({
++    display_name: zod.string(),
++    email: zod.union([zod.string(), zod.null()]),
++    email_verified: zod.boolean(),
++    google_linked: zod.boolean(),
++    google_sign_in_enabled: zod
++      .boolean()
++      .default(accountPasswordChangeResponseGoogleSignInEnabledDefault),
++    id: zod.uuid(),
++    is_active: zod.boolean(),
++    is_superadmin: zod.boolean(),
++    is_verified: zod.boolean(),
++    memberships: zod
++      .array(
++        zod
++          .object({
++            name: zod.string(),
++            organization_id: zod.uuid(),
++            role: zod
++              .enum(["owner", "editor", "member"])
++              .describe(
++                "A member's role in an organization; ROLE_RANK orders member < editor < owner."
++              ),
++          })
++          .describe(
++            "One organization the user belongs to, with their role in it."
++          )
++      )
++      .default(accountPasswordChangeResponseMembershipsDefault),
++    password_set: zod.boolean(),
++    phone_number: zod.union([zod.string(), zod.null()]),
++    phone_sign_in_enabled: zod
++      .boolean()
++      .default(accountPasswordChangeResponsePhoneSignInEnabledDefault),
++    phone_verified: zod.boolean(),
++  })
++  .describe("The signed-in user's account as returned to the client.")
++
+ /**
+  * @summary Account:Phone.Request
+  */
+@@ -269,6 +329,58 @@ export const AccountPhoneConfirmResponse = zod
+   })
+   .describe("The signed-in user's account as returned to the client.")
+ 
++/**
++ * @summary Account:Profile.Update
++ */
++export const accountProfileUpdateBodyDisplayNameMax = 1024
++
++export const AccountProfileUpdateBody = zod.object({
++  display_name: zod.string().max(accountProfileUpdateBodyDisplayNameMax),
++})
++
++export const accountProfileUpdateResponseGoogleSignInEnabledDefault = false
++export const accountProfileUpdateResponseMembershipsDefault = []
++export const accountProfileUpdateResponsePhoneSignInEnabledDefault = true
++
++export const AccountProfileUpdateResponse = zod
++  .object({
++    display_name: zod.string(),
++    email: zod.union([zod.string(), zod.null()]),
++    email_verified: zod.boolean(),
++    google_linked: zod.boolean(),
++    google_sign_in_enabled: zod
++      .boolean()
++      .default(accountProfileUpdateResponseGoogleSignInEnabledDefault),
++    id: zod.uuid(),
++    is_active: zod.boolean(),
++    is_superadmin: zod.boolean(),
++    is_verified: zod.boolean(),
++    memberships: zod
++      .array(
++        zod
++          .object({
++            name: zod.string(),
++            organization_id: zod.uuid(),
++            role: zod
++              .enum(["owner", "editor", "member"])
++              .describe(
++                "A member's role in an organization; ROLE_RANK orders member < editor < owner."
++              ),
++          })
++          .describe(
++            "One organization the user belongs to, with their role in it."
++          )
++      )
++      .default(accountProfileUpdateResponseMembershipsDefault),
++    password_set: zod.boolean(),
++    phone_number: zod.union([zod.string(), zod.null()]),
++    phone_sign_in_enabled: zod
++      .boolean()
++      .default(accountProfileUpdateResponsePhoneSignInEnabledDefault),
++    phone_verified: zod.boolean(),
++  })
++  .describe("The signed-in user's account as returned to the client.")
++
+ /**
+  * @summary Account:Sessions.Revoke Others
+  */
+diff --git a/frontend/app/features/settings/components/AccountSection.tsx b/frontend/app/features/settings/components/AccountSection.tsx
+index ddc5168..abec624 100644
+--- a/frontend/app/features/settings/components/AccountSection.tsx
++++ b/frontend/app/features/settings/components/AccountSection.tsx
+@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next"
+ import type { AccountView } from "~/api/gen/schemas"
+ import { Separator } from "~/components/ui/separator"
+ 
++import { DisplayNameForm } from "./DisplayNameForm"
+ import { ContactChangeFlow } from "./ContactChangeFlow"
+ import { GoogleSetting } from "./GoogleSetting"
++import { PasswordForm } from "./PasswordForm"
+ import { SessionsList } from "./SessionsList"
+ 
+ /** The sign-in methods of the account: email, phone and Google when available, and sessions. */
+@@ -12,6 +14,10 @@ export function AccountSection({ user }: { user: AccountView }) {
+   const { t } = useTranslation("settings")
+   return (
+     <div className="flex flex-col gap-6">
++      <section className="flex flex-col gap-2">
++        <h3 className="text-sm font-medium">{t("account.name.heading")}</h3>
++        <DisplayNameForm current={user.display_name} />
++      </section>
+       <section className="flex flex-col gap-2">
+         <h3 className="text-sm font-medium">{t("account.email.heading")}</h3>
+         <ContactChangeFlow
+@@ -38,6 +44,10 @@ export function AccountSection({ user }: { user: AccountView }) {
+           <GoogleSetting linked={user.google_linked} />
+         </section>
+       ) : null}
++      <section className="flex flex-col gap-2">
++        <h3 className="text-sm font-medium">{t("account.password.heading")}</h3>
++        <PasswordForm user={user} />
++      </section>
+       <Separator />
+       <section className="flex flex-col gap-2">
+         <h3 className="text-sm font-medium">{t("sessions.heading")}</h3>
+diff --git a/frontend/app/features/settings/components/DisplayNameForm.tsx b/frontend/app/features/settings/components/DisplayNameForm.tsx
+new file mode 100644
+index 0000000..85d265e
+--- /dev/null
++++ b/frontend/app/features/settings/components/DisplayNameForm.tsx
+@@ -0,0 +1,102 @@
++import { zodResolver } from "@hookform/resolvers/zod"
++import { useQueryClient } from "@tanstack/react-query"
++import { useEffect, useMemo } from "react"
++import { Controller, useForm } from "react-hook-form"
++import { useTranslation } from "react-i18next"
++import { z } from "zod"
++
++import {
++  getUsersCurrentUserQueryKey,
++  useAccountProfileUpdate,
++} from "~/api/gen/endpoints"
++import { Button } from "~/components/ui/button"
++import { Field, FieldError, FieldLabel } from "~/components/ui/field"
++import { Input } from "~/components/ui/input"
++import { Spinner } from "~/components/ui/spinner"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
++import { applyApiError } from "~/lib/form-errors"
++
++export const DISPLAY_NAME_MAX_LENGTH = 100
++
++/** Shows the current display name and saves a new one; the server trims it too. */
++export function DisplayNameForm({ current }: { current: string }) {
++  const { t } = useTranslation("settings")
++  const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const update = useAccountProfileUpdate()
++  const schema = useMemo(
++    () =>
++      z.object({
++        name: z
++          .string()
++          .trim()
++          .min(1, t("account.name.required"))
++          .max(DISPLAY_NAME_MAX_LENGTH, t("account.name.tooLong")),
++      }),
++    [t]
++  )
++  const form = useForm({
++    resolver: zodResolver(schema),
++    defaultValues: { name: current },
++  })
++  const { reset } = form
++  useEffect(() => {
++    reset({ name: current })
++  }, [current, reset])
++
++  const onSubmit = form.handleSubmit(async (values) => {
++    try {
++      const updated = await update.mutateAsync({
++        data: { display_name: values.name },
++      })
++      queryClient.setQueryData(getUsersCurrentUserQueryKey(), updated)
++      form.reset({ name: updated.display_name })
++      toast.add({ type: "success", title: t("account.name.saved") })
++    } catch (error) {
++      applyApiError(
++        error,
++        form.setError,
++        ["name"],
++        apiErrorMessage(error, tErrors)
++      )
++    }
++  })
++
++  const serverError = form.formState.errors.root?.server?.message
++  return (
++    <form
++      noValidate
++      onSubmit={(event) => void onSubmit(event)}
++      className="flex flex-col gap-4"
++    >
++      <Controller
++        name="name"
++        control={form.control}
++        render={({ field, fieldState }) => (
++          <Field data-invalid={fieldState.invalid}>
++            <FieldLabel htmlFor="display-name">
++              {t("account.name.label")}
++            </FieldLabel>
++            <Input
++              {...field}
++              id="display-name"
++              autoComplete="name"
++              aria-invalid={fieldState.invalid}
++            />
++            <FieldError errors={[fieldState.error]} />
++          </Field>
++        )}
++      />
++      {serverError === undefined ? null : (
++        <FieldError>{serverError}</FieldError>
++      )}
++      <div>
++        <Button type="submit" disabled={form.formState.isSubmitting}>
++          {form.formState.isSubmitting ? <Spinner /> : null}
++          {t("account.name.save")}
++        </Button>
++      </div>
++    </form>
++  )
++}
+diff --git a/frontend/app/features/settings/components/PasswordForm.tsx b/frontend/app/features/settings/components/PasswordForm.tsx
+new file mode 100644
+index 0000000..e0cd99f
+--- /dev/null
++++ b/frontend/app/features/settings/components/PasswordForm.tsx
+@@ -0,0 +1,142 @@
++import { zodResolver } from "@hookform/resolvers/zod"
++import { useQueryClient } from "@tanstack/react-query"
++import { useMemo } from "react"
++import { Controller, useForm } from "react-hook-form"
++import { useTranslation } from "react-i18next"
++import { z } from "zod"
++
++import {
++  getUsersCurrentUserQueryKey,
++  useAccountPasswordChange,
++} from "~/api/gen/endpoints"
++import type { AccountView } from "~/api/gen/schemas"
++import { Button } from "~/components/ui/button"
++import {
++  Field,
++  FieldError,
++  FieldGroup,
++  FieldLabel,
++} from "~/components/ui/field"
++import { Input } from "~/components/ui/input"
++import { Spinner } from "~/components/ui/spinner"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
++import { applyApiError } from "~/lib/form-errors"
++
++const PASSWORD_MIN_LENGTH = 8
++const PASSWORD_MAX_LENGTH = 128
++const EMPTY = { current: "", next: "", confirm: "" }
++
++/** Sets or changes the password; an account that never had one is not asked for the current. */
++export function PasswordForm({ user }: { user: AccountView }) {
++  const { t } = useTranslation("settings")
++  const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const change = useAccountPasswordChange()
++  const needsCurrent = user.password_set
++  const schema = useMemo(
++    () =>
++      z
++        .object({
++          current: needsCurrent
++            ? z.string().min(1, t("account.password.currentRequired"))
++            : z.string(),
++          next: z
++            .string()
++            .min(PASSWORD_MIN_LENGTH, t("account.password.tooShort"))
++            .max(PASSWORD_MAX_LENGTH, t("account.password.tooShort")),
++          confirm: z.string(),
++        })
++        .refine((values) => values.next === values.confirm, {
++          error: t("account.password.mismatch"),
++          path: ["confirm"],
++        }),
++    [needsCurrent, t]
++  )
++  const form = useForm({
++    resolver: zodResolver(schema),
++    defaultValues: EMPTY,
++  })
++
++  const onSubmit = form.handleSubmit(async (values) => {
++    try {
++      const updated = await change.mutateAsync({
++        data: {
++          current_password: needsCurrent ? values.current : null,
++          new_password: values.next,
++        },
++      })
++      queryClient.setQueryData(getUsersCurrentUserQueryKey(), updated)
++      form.reset(EMPTY)
++      toast.add({
++        type: "success",
++        title: t(
++          needsCurrent
++            ? "account.password.saved"
++            : "account.password.firstSaved"
++        ),
++      })
++    } catch (error) {
++      applyApiError(
++        error,
++        form.setError,
++        ["next"],
++        apiErrorMessage(error, tErrors)
++      )
++    }
++  })
++
++  const fields = [
++    ...(needsCurrent ? ([["current", "current-password"]] as const) : []),
++    ["next", "new-password"],
++    ["confirm", "new-password"],
++  ] as const
++  const serverError = form.formState.errors.root?.server?.message
++  const hasLoginEmail = user.email !== null && user.email_verified
++  return (
++    <form
++      noValidate
++      onSubmit={(event) => void onSubmit(event)}
++      className="flex flex-col gap-4"
++    >
++      {hasLoginEmail ? null : (
++        <p role="note" className="text-sm text-muted-foreground">
++          {t("account.password.needsEmail")}
++        </p>
++      )}
++      <FieldGroup>
++        {fields.map(([name, autoComplete]) => (
++          <Controller
++            key={name}
++            name={name}
++            control={form.control}
++            render={({ field, fieldState }) => (
++              <Field data-invalid={fieldState.invalid}>
++                <FieldLabel htmlFor={`password-${name}`}>
++                  {t(`account.password.${name === "next" ? "new" : name}`)}
++                </FieldLabel>
++                <Input
++                  {...field}
++                  id={`password-${name}`}
++                  type="password"
++                  autoComplete={autoComplete}
++                  aria-invalid={fieldState.invalid}
++                />
++                <FieldError errors={[fieldState.error]} />
++              </Field>
++            )}
++          />
++        ))}
++      </FieldGroup>
++      {serverError === undefined ? null : (
++        <FieldError>{serverError}</FieldError>
++      )}
++      <div>
++        <Button type="submit" disabled={form.formState.isSubmitting}>
++          {form.formState.isSubmitting ? <Spinner /> : null}
++          {t(needsCurrent ? "account.password.change" : "account.password.set")}
++        </Button>
++      </div>
++    </form>
++  )
++}
+diff --git a/frontend/app/features/settings/components/ProfileForms.browser.test.tsx b/frontend/app/features/settings/components/ProfileForms.browser.test.tsx
+new file mode 100644
+index 0000000..569e5c2
+--- /dev/null
++++ b/frontend/app/features/settings/components/ProfileForms.browser.test.tsx
+@@ -0,0 +1,222 @@
++import { http, HttpResponse } from "msw"
++import { describe, expect, test } from "vitest"
++import { page } from "vitest/browser"
++import { render } from "vitest-browser-react"
++
++import { worker } from "../../../../tests/msw/browser"
++import { accountView } from "../../../../tests/utils/account"
++import { TestProviders } from "../../../../tests/utils/providers"
++import { Toaster } from "~/components/ui/toast"
++import { DisplayNameForm } from "./DisplayNameForm"
++import { PasswordForm } from "./PasswordForm"
++
++describe("DisplayNameForm", () => {
++  test("saves the trimmed name and confirms", async () => {
++    const bodies: unknown[] = []
++    worker.use(
++      http.patch("/api/v1/account/profile", async ({ request }) => {
++        const body = await request.json()
++        bodies.push(body)
++        return HttpResponse.json(accountView({ display_name: "Lan Anh" }))
++      })
++    )
++    await render(
++      <TestProviders>
++        <Toaster>
++          <DisplayNameForm current="Cũ" />
++        </Toaster>
++      </TestProviders>
++    )
++    const input = page.getByLabelText("Tên hiển thị")
++    await expect.element(input).toHaveValue("Cũ")
++    await input.fill("  Lan Anh  ")
++    await page.getByRole("button", { name: "Lưu" }).click()
++    await expect.poll(() => bodies).toEqual([{ display_name: "Lan Anh" }])
++    await expect.element(page.getByText("Đã lưu tên hiển thị.")).toBeVisible()
++  })
++
++  test("refuses a blank or too long name without calling the server", async () => {
++    let calls = 0
++    worker.use(
++      http.patch("/api/v1/account/profile", () => {
++        calls += 1
++        return HttpResponse.json(accountView())
++      })
++    )
++    await render(
++      <TestProviders>
++        <Toaster>
++          <DisplayNameForm current="Cũ" />
++        </Toaster>
++      </TestProviders>
++    )
++    const input = page.getByLabelText("Tên hiển thị")
++    await input.fill("   ")
++    await page.getByRole("button", { name: "Lưu" }).click()
++    await expect.element(page.getByText("Hãy nhập tên hiển thị.")).toBeVisible()
++    await input.fill("a".repeat(101))
++    await page.getByRole("button", { name: "Lưu" }).click()
++    await expect
++      .element(page.getByText("Tên hiển thị tối đa 100 ký tự."))
++      .toBeVisible()
++    expect(calls).toBe(0)
++  })
++})
++
++describe("PasswordForm", () => {
++  test("changes the password and clears the fields", async () => {
++    const bodies: unknown[] = []
++    worker.use(
++      http.post("/api/v1/account/password", async ({ request }) => {
++        bodies.push(await request.json())
++        return HttpResponse.json(accountView())
++      })
++    )
++    await render(
++      <TestProviders>
++        <Toaster>
++          <PasswordForm user={accountView()} />
++        </Toaster>
++      </TestProviders>
++    )
++    await page.getByLabelText("Mật khẩu hiện tại").fill("old-password")
++    await page
++      .getByLabelText("Mật khẩu mới", { exact: true })
++      .fill("new-password")
++    await page.getByLabelText("Nhập lại mật khẩu mới").fill("new-password")
++    await page.getByRole("button", { name: "Đổi mật khẩu" }).click()
++    await expect
++      .poll(() => bodies)
++      .toEqual([
++        { current_password: "old-password", new_password: "new-password" },
++      ])
++    await expect.element(page.getByText("Đã đổi mật khẩu.")).toBeVisible()
++    await expect
++      .element(page.getByLabelText("Mật khẩu hiện tại"))
++      .toHaveValue("")
++    await expect
++      .element(page.getByLabelText("Mật khẩu mới", { exact: true }))
++      .toHaveValue("")
++    await expect
++      .element(page.getByLabelText("Nhập lại mật khẩu mới"))
++      .toHaveValue("")
++  })
++
++  test("shows the server message for a wrong current password", async () => {
++    worker.use(
++      http.post("/api/v1/account/password", () =>
++        HttpResponse.json(
++          {
++            type: "about:blank",
++            title: "Bad Request",
++            status: 400,
++            code: "CURRENT_PASSWORD_INCORRECT",
++          },
++          {
++            status: 400,
++            headers: { "content-type": "application/problem+json" },
++          }
++        )
++      )
++    )
++    await render(
++      <TestProviders>
++        <Toaster>
++          <PasswordForm user={accountView()} />
++        </Toaster>
++      </TestProviders>
++    )
++    await page.getByLabelText("Mật khẩu hiện tại").fill("wrong-password")
++    await page
++      .getByLabelText("Mật khẩu mới", { exact: true })
++      .fill("new-password")
++    await page.getByLabelText("Nhập lại mật khẩu mới").fill("new-password")
++    await page.getByRole("button", { name: "Đổi mật khẩu" }).click()
++    await expect
++      .element(page.getByText("Mật khẩu hiện tại không đúng."))
++      .toBeVisible()
++  })
++
++  test("rejects a mismatch, a short password and a missing current one locally", async () => {
++    let calls = 0
++    worker.use(
++      http.post("/api/v1/account/password", () => {
++        calls += 1
++        return HttpResponse.json(accountView())
++      })
++    )
++    await render(
++      <TestProviders>
++        <Toaster>
++          <PasswordForm user={accountView()} />
++        </Toaster>
++      </TestProviders>
++    )
++    await page.getByRole("button", { name: "Đổi mật khẩu" }).click()
++    await expect
++      .element(page.getByText("Hãy nhập mật khẩu hiện tại."))
++      .toBeVisible()
++    await page.getByLabelText("Mật khẩu hiện tại").fill("old-password")
++    await page.getByLabelText("Mật khẩu mới", { exact: true }).fill("short")
++    await page.getByRole("button", { name: "Đổi mật khẩu" }).click()
++    await expect
++      .element(page.getByText("Mật khẩu cần từ 8 đến 128 ký tự."))
++      .toBeVisible()
++    await page
++      .getByLabelText("Mật khẩu mới", { exact: true })
++      .fill("new-password")
++    await page.getByLabelText("Nhập lại mật khẩu mới").fill("other-password")
++    await page.getByRole("button", { name: "Đổi mật khẩu" }).click()
++    await expect
++      .element(page.getByText("Hai mật khẩu không khớp."))
++      .toBeVisible()
++    expect(calls).toBe(0)
++  })
++
++  test("a phone-only account sets a first password and is told about email", async () => {
++    const bodies: unknown[] = []
++    worker.use(
++      http.post("/api/v1/account/password", async ({ request }) => {
++        bodies.push(await request.json())
++        return HttpResponse.json(accountView({ password_set: true }))
++      })
++    )
++    await render(
++      <TestProviders>
++        <PasswordForm
++          user={accountView({
++            email: null,
++            email_verified: false,
++            password_set: false,
++            phone_number: "+84912345678",
++          })}
++        />
++      </TestProviders>
++    )
++    await expect.element(page.getByText(/thêm và xác minh email/)).toBeVisible()
++    await expect
++      .element(page.getByLabelText("Mật khẩu hiện tại"))
++      .not.toBeInTheDocument()
++    await page
++      .getByLabelText("Mật khẩu mới", { exact: true })
++      .fill("first-password")
++    await page.getByLabelText("Nhập lại mật khẩu mới").fill("first-password")
++    await page.getByRole("button", { name: "Đặt mật khẩu" }).click()
++    await expect
++      .poll(() => bodies)
++      .toEqual([{ current_password: null, new_password: "first-password" }])
++  })
++
++  test("has no email reminder when a verified email exists", async () => {
++    await render(
++      <TestProviders>
++        <Toaster>
++          <PasswordForm user={accountView()} />
++        </Toaster>
++      </TestProviders>
++    )
++    await expect
++      .element(page.getByText(/thêm và xác minh email/))
++      .not.toBeInTheDocument()
++  })
++})
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index d56c363..54cf009 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -50,5 +50,7 @@
+   "QUOTA_EXCEEDED": "You have used up your quota.",
+   "PUBLISH_IN_PROGRESS": "The collection is already being published.",
+   "PHONE_SIGN_IN_DISABLED": "Phone sign-in is turned off.",
+-  "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later."
++  "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later.",
++  "CURRENT_PASSWORD_INCORRECT": "The current password is not correct.",
++  "DISPLAY_NAME_INVALID": "The display name needs 1 to 100 characters."
+ }
+diff --git a/frontend/app/i18n/resources/en/settings.json b/frontend/app/i18n/resources/en/settings.json
+index e7528cc..5466664 100644
+--- a/frontend/app/i18n/resources/en/settings.json
++++ b/frontend/app/i18n/resources/en/settings.json
+@@ -47,6 +47,29 @@
+       "unlinkTitle": "Remove Google?",
+       "unlinkDescription": "You will no longer be able to sign in with Google. Your other sign-in methods keep working.",
+       "unlinkConfirm": "Remove Google"
++    },
++    "name": {
++      "heading": "Display name",
++      "label": "Display name",
++      "none": "No name yet",
++      "save": "Save",
++      "saved": "Display name saved.",
++      "required": "Enter a display name.",
++      "tooLong": "The display name can have at most 100 characters."
++    },
++    "password": {
++      "heading": "Password",
++      "current": "Current password",
++      "new": "New password",
++      "confirm": "Repeat the new password",
++      "currentRequired": "Enter your current password.",
++      "tooShort": "Passwords need 8 to 128 characters.",
++      "mismatch": "The passwords do not match.",
++      "set": "Set password",
++      "change": "Change password",
++      "saved": "Password changed.",
++      "firstSaved": "Password set.",
++      "needsEmail": "The password is used to sign in with email. Add and verify an email for it to take effect."
+     }
+   },
+   "sessions": {
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 4ebe2de..b1ff5a0 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -50,5 +50,7 @@
+   "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức.",
+   "PUBLISH_IN_PROGRESS": "Bộ tài liệu đang được xuất bản.",
+   "PHONE_SIGN_IN_DISABLED": "Đăng nhập bằng số điện thoại đang tắt.",
+-  "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau."
++  "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau.",
++  "CURRENT_PASSWORD_INCORRECT": "Mật khẩu hiện tại không đúng.",
++  "DISPLAY_NAME_INVALID": "Tên hiển thị cần từ 1 đến 100 ký tự."
+ }
+diff --git a/frontend/app/i18n/resources/vi/settings.json b/frontend/app/i18n/resources/vi/settings.json
+index 893f3c6..8df35bc 100644
+--- a/frontend/app/i18n/resources/vi/settings.json
++++ b/frontend/app/i18n/resources/vi/settings.json
+@@ -47,6 +47,29 @@
+       "unlinkTitle": "Gỡ liên kết Google?",
+       "unlinkDescription": "Bạn sẽ không thể đăng nhập bằng Google nữa. Bạn vẫn đăng nhập được bằng các cách còn lại.",
+       "unlinkConfirm": "Gỡ liên kết Google"
++    },
++    "name": {
++      "heading": "Tên hiển thị",
++      "label": "Tên hiển thị",
++      "none": "Chưa đặt tên",
++      "save": "Lưu",
++      "saved": "Đã lưu tên hiển thị.",
++      "required": "Hãy nhập tên hiển thị.",
++      "tooLong": "Tên hiển thị tối đa 100 ký tự."
++    },
++    "password": {
++      "heading": "Mật khẩu",
++      "current": "Mật khẩu hiện tại",
++      "new": "Mật khẩu mới",
++      "confirm": "Nhập lại mật khẩu mới",
++      "currentRequired": "Hãy nhập mật khẩu hiện tại.",
++      "tooShort": "Mật khẩu cần từ 8 đến 128 ký tự.",
++      "mismatch": "Hai mật khẩu không khớp.",
++      "set": "Đặt mật khẩu",
++      "change": "Đổi mật khẩu",
++      "saved": "Đã đổi mật khẩu.",
++      "firstSaved": "Đã đặt mật khẩu.",
++      "needsEmail": "Mật khẩu dùng để đăng nhập bằng email. Hãy thêm và xác minh email thì mật khẩu mới có tác dụng."
+     }
+   },
+   "sessions": {
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 25e8d8b..018fbfc 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1130,6 +1130,20 @@
+         "title": "DeleteOrganization",
+         "type": "object"
+       },
++      "DisplayNameBody": {
++        "properties": {
++          "display_name": {
++            "maxLength": 1024,
++            "title": "Display Name",
++            "type": "string"
++          }
++        },
++        "required": [
++          "display_name"
++        ],
++        "title": "DisplayNameBody",
++        "type": "object"
++      },
+       "DocumentDetail": {
+         "properties": {
+           "char_count": {
+@@ -2200,6 +2214,32 @@
+         "title": "OrganizationView",
+         "type": "object"
+       },
++      "PasswordChangeBody": {
++        "properties": {
++          "current_password": {
++            "anyOf": [
++              {
++                "maxLength": 1024,
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Current Password"
++          },
++          "new_password": {
++            "maxLength": 1024,
++            "title": "New Password",
++            "type": "string"
++          }
++        },
++        "required": [
++          "new_password"
++        ],
++        "title": "PasswordChangeBody",
++        "type": "object"
++      },
+       "PasswordResetBody": {
+         "description": "Email reset code and the new password.",
+         "properties": {
+@@ -3338,6 +3378,82 @@
+         ]
+       }
+     },
++    "/api/v1/account/password": {
++      "post": {
++        "operationId": "account:password.change",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/PasswordChangeBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/AccountView"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "400": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Bad Request"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "429": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Too Many Requests"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Account:Password.Change",
++        "tags": [
++          "account"
++        ]
++      }
++    },
+     "/api/v1/account/phone": {
+       "post": {
+         "operationId": "account:phone.request",
+@@ -3493,6 +3609,62 @@
+         ]
+       }
+     },
++    "/api/v1/account/profile": {
++      "patch": {
++        "operationId": "account:profile.update",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/DisplayNameBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/AccountView"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Account:Profile.Update",
++        "tags": [
++          "account"
++        ]
++      }
++    },
+     "/api/v1/account/sessions": {
+       "delete": {
+         "operationId": "account:sessions.revoke_others",

@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/settings/components/LanguageSelect.tsx b/frontend/app/features/settings/components/LanguageSelect.tsx
+index b3a2a0b..f47e21a 100644
+--- a/frontend/app/features/settings/components/LanguageSelect.tsx
++++ b/frontend/app/features/settings/components/LanguageSelect.tsx
+@@ -46,7 +46,7 @@ export function LanguageSelect() {
+             return
+           }
+           // P8's locale action stores the choice in the `lng` cookie for SSR and later visits.
+-          void fetcher.submit(
++          if (value !== FALLBACK_LANGUAGE) void fetcher.submit(
+             { locale: value },
+             { method: "post", action: "/actions/locale" }
+           )

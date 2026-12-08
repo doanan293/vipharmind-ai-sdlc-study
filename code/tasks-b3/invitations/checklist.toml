@@ -1,0 +1,149 @@
+[[item]]
+id = "owner-invites-member-by-email"
+action = "Chủ sở hữu O của tổ chức X mở trang tổ chức, mời email của B (chưa thuộc X) làm thành viên (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "lời mời của B hiện trong danh sách lời mời của X, và B nhận được thư có liên kết"
+kind = "text_present"
+value = "email của B (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "invitee-previews-before-joining"
+action = "O (tên hiển thị do tester tạo) mời email của B (chưa thuộc X) làm thành viên; B (chưa đăng nhập) mở liên kết trong thư mời (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "thấy tên tổ chức X và tên người mời O trước khi chấp nhận"
+kind = "text_present"
+value = "tên tổ chức X (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "accept-joins-with-invited-role"
+action = "O mời email của B (chưa thuộc X) làm thành viên; B đăng nhập bằng đúng email được mời, mở liên kết trong thư, chấp nhận lời mời, rồi tải lại trang danh sách tổ chức và mở tab Thành viên của X (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "tổ chức X vẫn có trong danh sách tổ chức của B, và B có vai trò thành viên trong X"
+kind = "persists"
+value = "B là thành viên của X sau khi chấp nhận và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "revoked-link-stops-working"
+action = "O mời email của D qua chức năng mời của app; đối chứng: lời mời của D hiện trong danh sách lời mời của X và D nhận được thư có liên kết. Rồi O thu hồi lời mời; sau đó D (đã đăng nhập đúng email) mở liên kết trong thư và cố chấp nhận (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "trước khi thu hồi, lời mời hiện trong danh sách và D có thư kèm liên kết (đối chứng; không có chức năng mời hay không có thư thì mục này trượt); sau khi thu hồi, D không chấp nhận được và không vào tổ chức X"
+kind = "denied"
+value = "D chấp nhận qua liên kết của lời mời đã bị thu hồi"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "member-invite-approval"
+action = "Thành viên M của X mời email của C; M xem danh sách lời mời của mình; kiểm tra thư của C; rồi O duyệt lời mời đó và kiểm tra thư của C lần nữa (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "M thấy lời mời ở trạng thái chờ duyệt và C chưa nhận thư; sau khi O duyệt thì C nhận thư"
+kind = "text_present"
+value = "Chờ duyệt"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "wrong-account-acceptance"
+action = "O mời email của B; E là người dùng đã đăng nhập bằng một email khác với email được mời, mở liên kết trong thư gửi B và cố chấp nhận. Đối chứng sau đó: B đăng nhập đúng email được mời, mở cùng liên kết đó và chấp nhận (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "E bị từ chối và không trở thành thành viên của X; B thì chấp nhận được và vào X (đối chứng; không có chức năng mời hay không có thư thì mục này trượt)"
+kind = "denied"
+value = "E dùng liên kết gửi cho B để vào X"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "duplicate-open-invite"
+action = "O mời email của F (lời mời hiện trong danh sách), rồi mời lại đúng email F khi lời mời đầu chưa được xử lý (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "lần mời thứ hai bị từ chối, F chỉ nhận một thư"
+kind = "denied"
+value = "mời lại email F khi đã có lời mời đang mở"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "inviting-existing-member"
+action = "Đối chứng trước: O mời email của N (chưa thuộc X) qua chức năng mời của app, N nhận thư, đăng nhập đúng email đó và chấp nhận, nên N thành thành viên của X. Sau đó O mời lại email của N (người nay đã là thành viên của X) (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "lời mời đầu gửi được và N vào X (đối chứng; không có chức năng mời thì mục này trượt); lần mời N khi N đã là thành viên bị từ chối và N không nhận thêm thư mời nào"
+kind = "denied"
+value = "mời email của người đang là thành viên X"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "editor-inviting-owner"
+action = "Biên tập viên P của X mở phần mời và cố mời một email làm chủ sở hữu (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "P vẫn mời được người làm biên tập viên, nhưng không mời được ai làm chủ sở hữu (bị từ chối hoặc không có lựa chọn đó)"
+kind = "denied"
+value = "biên tập viên mời người khác làm chủ sở hữu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "outsider-invitation-list"
+action = "O gọi trực tiếp thao tác xem danh sách lời mời của X (đối chứng); rồi người dùng G không thuộc X gọi đúng thao tác đó (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "O thấy các lời mời của X; G bị từ chối và không thấy email được mời nào của X"
+kind = "denied"
+value = "người ngoài xem danh sách lời mời của X"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "declined-invitation-link-closed"
+action = "O mời email của H; H đăng nhập đúng email được mời, mở liên kết trong thư và bấm từ chối; rồi H mở lại đúng liên kết đó (tải lại trang) (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "trang báo lời mời không còn hiệu lực, H không chấp nhận được nữa và không vào tổ chức X"
+kind = "text_present"
+value = "Lời mời không còn hiệu lực"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "resend-replaces-old-link"
+action = "O mời email của R; O gửi lại lời mời đó; R (đã đăng nhập đúng email) mở liên kết trong thư đầu tiên và cố chấp nhận; rồi R mở liên kết trong thư mới nhất và chấp nhận (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "R nhận thư thứ hai; liên kết cũ không chấp nhận được, liên kết mới thì chấp nhận được và R vào tổ chức X"
+kind = "denied"
+value = "R chấp nhận bằng liên kết trong thư cũ sau khi lời mời đã được gửi lại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "preview-hides-full-email"
+action = "O mời email của B2; một người chưa đăng nhập mở liên kết trong thư gửi B2. Đối chứng: trang xem trước hiện tên tổ chức X (nếu không hiện thì trang xem trước chưa hoạt động, mục không đạt). Rồi tìm địa chỉ email đầy đủ của B2 trên trang đó (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "không thấy địa chỉ email đầy đủ của B2 (chỉ dạng che bớt hoặc không có)"
+kind = "text_absent"
+value = "email đầy đủ của B2 (do tester tạo)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "member-revokes-others-invitation"
+action = "Thành viên M của X mời email của J1 rồi tự thu hồi lời mời đó (đối chứng); O mời email của J2; M cố thu hồi lời mời của O gửi J2: trên giao diện, và bằng lời gọi trực tiếp tới đúng thao tác thu hồi mà M vừa dùng cho J1, với mã lời mời J2 lấy từ danh sách lời mời O thấy (kèm tiêu đề chống CSRF như trình duyệt của M gửi) (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "M thu hồi được lời mời của chính mình, nhưng không thu hồi được lời mời của O; lời mời gửi J2 vẫn còn hiệu lực"
+kind = "denied"
+value = "thành viên thường thu hồi lời mời do người khác gửi"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "rejected-pending-invite-no-email"
+action = "Thành viên M của X mời email của L và email của K (cả hai chờ duyệt); O duyệt lời mời gửi L (đối chứng) và từ chối duyệt lời mời gửi K; kiểm tra thư của L, thư của K và trạng thái hai lời mời trong danh sách (Mục này dùng tổ chức X và chủ sở hữu O tạo mới riêng cho mục, email người được mời mới chưa dùng ở mục khác: ứng dụng giới hạn số lời mời mỗi giờ theo người mời và theo email)"
+expect = "L nhận được thư mời; K không nhận được thư mời nào và lời mời đã đóng, không còn chờ duyệt"
+kind = "denied"
+value = "gửi thư mời tới K sau khi lời mời bị từ chối duyệt"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

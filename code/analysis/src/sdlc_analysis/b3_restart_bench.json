@@ -1,0 +1,193 @@
+{
+  "label": "Measured on this machine (owner 2026-12-03): cold restart of the dev servers after an agent change; copies of K=5 work trees, no experiment caches.",
+  "started": "2026-12-03T02:49:59+00:00",
+  "finished": "2026-12-03T02:55:26+00:00",
+  "machine": {
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13420H",
+    "cpus": 12,
+    "mem_gib": 23.5,
+    "python": "3.12.3",
+    "uv": "uv 0.12.13 (x86_64-unknown-linux-gnu)",
+    "node": "v24.15.0",
+    "npm": "12.2.1",
+    "docker": "Docker version 29.10.0, build fdd4b8e"
+  },
+  "commands": {
+    "data_up": "docker compose -p <project> up -d --wait postgres qdrant",
+    "uv_sync": "uv sync",
+    "npm_ci": "npm --prefix frontend ci",
+    "migrate": "uv run --directory backend pharma-agent migrate",
+    "serve": "uv run --directory backend pharma-agent serve",
+    "dev": "npm --prefix frontend run dev",
+    "stop": "SIGTERM to the server's process group (explicit PGID), wait for exit"
+  },
+  "method": "two runs; each run:\n  reset (untimed): compose down -v and up (data services, timed apart as `data_up_s`), check out\n    the baseline commit, `uv sync`, migrate the baseline schema, check out the K=5 commit;\n  install (b): `uv sync` and `npm ci` (normal uv and npm caches) after the lockfiles changed;\n  restart after install: stop (if running), migrate (applies the agent's migrations: (c)) then\n    serve, and in parallel `npm run dev`; ready when both answer HTTP (any status);\n  restart only (a): stop both servers, migrate (no-op), serve and dev again.\nServers run in their own process group and are stopped by that explicit PGID; the compose\nproject is `b3rb-<n>` and removed with its volumes at the end.",
+  "runs_per_unit": 2,
+  "units": [
+    {
+      "unit": "claude-sonnet/active-sessions/vibe/r0",
+      "head": "9270e0002d3260a4b135b885ae5cfad0c17c5de1",
+      "baseline": "24edd7a190d308a75cfc0b8cf4b3ef2c3163d033",
+      "uv_lock": true,
+      "package_lock": false,
+      "runs": [
+        {
+          "data_up_s": 11.53634125500048,
+          "uv_sync_s": 0.028022493999742437,
+          "npm_ci_s": 28.135473502999957,
+          "restart_after_install": {
+            "stop_s": 2.449000021442771e-06,
+            "migrate_s": 3.1881220510003914,
+            "backend_ready_s": 8.00917623300029,
+            "frontend_ready_s": 5.597552953000559,
+            "start_s": 8.00917623300029,
+            "total_s": 8.00917868200031
+          },
+          "restart_only": {
+            "stop_s": 0.17199385500043718,
+            "migrate_s": 3.0396933660003924,
+            "backend_ready_s": 7.4383140390000335,
+            "frontend_ready_s": 6.231992463000097,
+            "start_s": 7.4383140390000335,
+            "total_s": 7.610307894000471
+          }
+        },
+        {
+          "data_up_s": 10.961945132999972,
+          "uv_sync_s": 0.026829015999283,
+          "npm_ci_s": 14.6185267689998,
+          "restart_after_install": {
+            "stop_s": 1.9359995349077508e-06,
+            "migrate_s": 3.653689559999293,
+            "backend_ready_s": 8.015317272000175,
+            "frontend_ready_s": 6.592774030000328,
+            "start_s": 8.015317272000175,
+            "total_s": 8.01531920799971
+          },
+          "restart_only": {
+            "stop_s": 0.16770639500009565,
+            "migrate_s": 3.077757596000083,
+            "backend_ready_s": 6.976555507999365,
+            "frontend_ready_s": 5.3652805669999,
+            "start_s": 6.976555507999365,
+            "total_s": 7.14426190299946
+          }
+        }
+      ]
+    },
+    {
+      "unit": "claude-sonnet/glossary/vibe/r0",
+      "head": "a8d5aee12bfbdbde0ac0090bb40efd9254b6cfd0",
+      "baseline": "5300dec94df8d535f54ec89e0bace6676720981d",
+      "uv_lock": false,
+      "package_lock": false,
+      "runs": [
+        {
+          "data_up_s": 12.2048882400004,
+          "uv_sync_s": 0.019203499000468582,
+          "npm_ci_s": 16.425778905000698,
+          "restart_after_install": {
+            "stop_s": 4.344999979366548e-06,
+            "migrate_s": 3.6488156130008065,
+            "backend_ready_s": 8.15203272799954,
+            "frontend_ready_s": 6.120774746999814,
+            "start_s": 8.15203272799954,
+            "total_s": 8.15203707299952
+          },
+          "restart_only": {
+            "stop_s": 0.16758450199995423,
+            "migrate_s": 3.203305026000635,
+            "backend_ready_s": 7.165778016999866,
+            "frontend_ready_s": 5.947825105000447,
+            "start_s": 7.165778016999866,
+            "total_s": 7.33336251899982
+          }
+        },
+        {
+          "data_up_s": 10.964531485000407,
+          "uv_sync_s": 0.015595367000059923,
+          "npm_ci_s": 20.787157932999435,
+          "restart_after_install": {
+            "stop_s": 2.198999936808832e-06,
+            "migrate_s": 4.865080873999432,
+            "backend_ready_s": 10.327883988999929,
+            "frontend_ready_s": 8.689576574999592,
+            "start_s": 10.327883988999929,
+            "total_s": 10.327886187999866
+          },
+          "restart_only": {
+            "stop_s": 0.12187239499962743,
+            "migrate_s": 3.5399695340001927,
+            "backend_ready_s": 7.652959628000644,
+            "frontend_ready_s": 6.029031189000307,
+            "start_s": 7.652959628000644,
+            "total_s": 7.774832023000272
+          }
+        }
+      ]
+    },
+    {
+      "unit": "claude-sonnet/audit-log/vibe/r0",
+      "head": "e795a3533c667494943320e5062e993f86b9a18f",
+      "baseline": "17ffcde3b31d4f0a806ef73768d2d084367e8aa7",
+      "uv_lock": false,
+      "package_lock": false,
+      "runs": [
+        {
+          "data_up_s": 12.5118297300005,
+          "uv_sync_s": 0.02225404199998593,
+          "npm_ci_s": 11.280971563000094,
+          "restart_after_install": {
+            "stop_s": 1.5819996406207792e-06,
+            "migrate_s": 3.1876574359994265,
+            "backend_ready_s": 7.5905587960005505,
+            "frontend_ready_s": 5.554568499000197,
+            "start_s": 7.5905587960005505,
+            "total_s": 7.590560378000191
+          },
+          "restart_only": {
+            "stop_s": 0.1720289220002087,
+            "migrate_s": 3.1525345039999593,
+            "backend_ready_s": 6.912763455999993,
+            "frontend_ready_s": 5.482853126000009,
+            "start_s": 6.912763455999993,
+            "total_s": 7.084792378000202
+          }
+        },
+        {
+          "data_up_s": 10.894176798000444,
+          "uv_sync_s": 0.024317235000125947,
+          "npm_ci_s": 12.575428521000504,
+          "restart_after_install": {
+            "stop_s": 1.7450001905672252e-06,
+            "migrate_s": 3.6696486979999463,
+            "backend_ready_s": 7.983731547000389,
+            "frontend_ready_s": 6.760319807000087,
+            "start_s": 7.983731547000389,
+            "total_s": 7.983733292000579
+          },
+          "restart_only": {
+            "stop_s": 0.16824501500013866,
+            "migrate_s": 2.958660401999623,
+            "backend_ready_s": 6.6342518750007,
+            "frontend_ready_s": 5.204604094000388,
+            "start_s": 6.6342518750007,
+            "total_s": 6.802496890000839
+          }
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "restart_only_s": 7.23881221099964,
+    "restart_only_migrate_s": 3.115146050000021,
+    "restart_after_install_s": 8.01224894500001,
+    "migrate_new_s": 3.65125258650005,
+    "uv_sync_s": 0.02742575499951272,
+    "uv_sync_noop_s": 0.020728770500227256,
+    "npm_ci_s": 15.522152837000249,
+    "data_up_s": 11.250436370000443,
+    "n_runs": 6
+  }
+}

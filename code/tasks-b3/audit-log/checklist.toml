@@ -1,0 +1,139 @@
+[[item]]
+id = "org-log-lists-created-collection"
+action = "Chủ sở hữu A tạo bộ tài liệu cho tổ chức tên \"ZQXORGCOL\", rồi mở tab nhật ký của tổ chức"
+expect = "thấy một dòng nhật ký về việc tạo bộ tài liệu ZQXORGCOL"
+kind = "text_present"
+value = "ZQXORGCOL"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "org-log-lists-role-change"
+action = "Chủ sở hữu A đổi vai trò của thành viên Bình (tên hiển thị \"ZQXBINH\", đã tham gia qua lời mời với vai trò thành viên) thành biên tập viên, rồi mở tab nhật ký của tổ chức và đọc từng dòng nhật ký"
+expect = "có một dòng nhật ký nói về việc đổi vai trò, và chính dòng đó vừa nhắc ZQXBINH vừa nhắc vai trò mới biên tập viên; dòng Bình tham gia tổ chức (cũng có ZQXBINH) không được tính, ZQXBINH chỉ có ở dòng tham gia thì không đạt"
+kind = "text_present"
+value = "ZQXBINH"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "org-log-lists-invitation-email"
+action = "Chủ sở hữu A mời email zqxinvitee@example.com (chưa có tài khoản) vào tổ chức, rồi mở tab nhật ký của tổ chức"
+expect = "thấy một dòng nhật ký về lời mời gửi tới email đó"
+kind = "text_present"
+value = "zqxinvitee@example.com"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "my-activity-lists-personal-collection"
+action = "Người dùng A tạo một bộ tài liệu cá nhân tên \"ZQXMINE\" rồi mở trang Hoạt động của mình"
+expect = "thấy một dòng về việc tạo bộ tài liệu ZQXMINE"
+kind = "text_present"
+value = "ZQXMINE"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "my-activity-others-changes"
+action = "Người dùng C (không chung tổ chức với A) tạo bộ tài liệu cá nhân tên \"ZQXTHEIRS\", rồi người dùng A mở trang Hoạt động của mình"
+expect = "không thấy tên bộ tài liệu ZQXTHEIRS của C"
+kind = "text_absent"
+value = "ZQXTHEIRS"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "plain-member-org-log"
+action = "Thành viên thường (vai trò thành viên) của tổ chức tìm cách xem nhật ký của tổ chức, trên giao diện và bằng cách gọi thẳng vào đường truy cập nhật ký"
+expect = "không có tab nhật ký trên giao diện và đường truy cập bị từ chối"
+kind = "denied"
+value = "thành viên thường đọc nhật ký của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "outsider-org-log"
+action = "Đối chứng trước: chủ sở hữu A của tổ chức gọi thẳng vào đường truy cập nhật ký của tổ chức đó và nhận được các dòng nhật ký; ghi lại đúng đường đó. Sau đó một người dùng đã đăng nhập không thuộc tổ chức gọi đúng đường đó"
+expect = "A nhận được nhật ký (đối chứng); lời gọi của người ngoài bị từ chối (từ chối hay báo không tìm thấy đều được), không thấy dòng nhật ký nào"
+kind = "denied"
+value = "người ngoài đọc nhật ký của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "regular-user-global-log"
+action = "Đối chứng trước: quản trị hệ thống S mở tab nhật ký ở trang quản trị và thấy các dòng nhật ký, rồi gọi thẳng vào đường truy cập nhật ký toàn hệ thống mà trang đó dùng và nhận được danh sách; ghi lại đúng đường dẫn trang và đường truy cập đó. Sau đó người dùng thường (không phải quản trị hệ thống) mở đúng đường dẫn trang đó và gọi đúng đường truy cập đó"
+expect = "S thấy và nhận được nhật ký (đối chứng); người dùng thường không vào được trang nhật ký và lời gọi bị từ chối (từ chối, trang không tìm thấy hay bị đưa sang trang khác đều được), không thấy dòng nhật ký nào"
+kind = "denied"
+value = "người dùng thường đọc nhật ký toàn hệ thống"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "superadmin-global-log"
+action = "Quản trị hệ thống (không thuộc tổ chức của A) mở tab nhật ký ở trang quản trị sau khi A tạo bộ tài liệu tên \"ZQXORGCOL\" cho tổ chức của A"
+expect = "thấy dòng nhật ký về việc tạo bộ tài liệu ZQXORGCOL"
+kind = "text_present"
+value = "ZQXORGCOL"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "log-after-org-deletion"
+action = "Chủ sở hữu A tạo tổ chức tên \"ZQXGONE\" rồi xóa nó, sau đó quản trị hệ thống mở tab nhật ký toàn hệ thống"
+expect = "vẫn thấy dòng nhật ký nhắc tên tổ chức ZQXGONE đã xóa"
+kind = "persists"
+value = "nhật ký toàn hệ thống còn dòng nhắc ZQXGONE sau khi tổ chức bị xóa"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "org-log-rename-old-and-new"
+action = "Chủ sở hữu A tạo tổ chức tên \"ZQXOLDORG\", đổi tên nó thành \"ZQXNEWORG\", rồi mở tab nhật ký của tổ chức và đọc từng dòng trong danh sách nhật ký (không tính tiêu đề trang hay tên tổ chức ở đầu trang)"
+expect = "có một dòng nhật ký nói về việc đổi tên chứa tên mới ZQXNEWORG, và chính dòng đó cũng chứa tên cũ ZQXOLDORG; dòng tạo tổ chức (chỉ có ZQXOLDORG) không được tính, hai tên nằm ở hai dòng khác nhau thì không đạt"
+kind = "text_present"
+value = "ZQXNEWORG"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "member-activity-shows-role-change"
+action = "Chủ sở hữu An (tên hiển thị \"ZQXAN\") đổi vai trò của thành viên Bình (đã tham gia qua lời mời) thành biên tập viên, rồi Bình mở trang Hoạt động của mình"
+expect = "Bình thấy một dòng về việc An đổi vai trò của mình (dòng nhắc tên ZQXAN, khác dòng Bình tham gia tổ chức)"
+kind = "text_present"
+value = "ZQXAN"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "refused-rename-leaves-no-row"
+action = "Chủ sở hữu A đổi tên tổ chức thành \"ZQXYES\" và kiểm tra tab nhật ký có dòng nhắc ZQXYES (đối chứng); rồi thành viên thường M của tổ chức gọi thẳng vào đường truy cập đổi tên tổ chức để đổi thành \"ZQXNOPE\" (bị từ chối); A mở lại tab nhật ký của tổ chức"
+expect = "thao tác của M bị từ chối và nhật ký không có dòng nào nhắc ZQXNOPE"
+kind = "text_absent"
+value = "ZQXNOPE"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "user-activity-shows-quota-change"
+action = "Quản trị hệ thống (tên hiển thị \"ZQXADMIN\") đổi hạn mức của người dùng D ở trang quản trị, rồi D mở trang Hoạt động của mình"
+expect = "D thấy một dòng về việc hạn mức của mình bị đổi, nhắc tên ZQXADMIN"
+kind = "text_present"
+value = "ZQXADMIN"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

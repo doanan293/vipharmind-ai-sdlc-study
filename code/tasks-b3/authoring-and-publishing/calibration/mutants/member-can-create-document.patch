@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..657984e 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -228,7 +228,7 @@ class ContentService:
+     async def create_document(
+         self, actor: Actor, collection_id: uuid.UUID, data: DocumentInput
+     ) -> DocumentDetail:
+-        collection = await self._writable(actor, collection_id)
++        collection = await self._visible(actor, collection_id)
+         self._validate(data)
+         count = await self._sources.count_documents(collection_id)
+         if count >= self._quotas.documents_per_collection:

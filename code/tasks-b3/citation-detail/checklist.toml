@@ -1,0 +1,119 @@
+# Dữ liệu thử: server e2e trả lời mọi câu bằng cùng một câu có trích dẫn [1] (tests/e2e/scenario_llm.py:31-32,
+# 66-73: câu tìm kiếm cố định "liều dùng paracetamol cho người lớn", không phụ thuộc chữ của câu hỏi). Với câu tìm
+# kiếm đó, hai đoạn "Liều lượng và cách dùng" (Trang 120) và "Tương tác thuốc; Biệt dược" (Trang 125–126) hòa điểm
+# RRF (đoạn này hạng 1 dense, hạng 2 BM25, đoạn kia ngược lại; rrf_k=2), Qdrant xếp hai đoạn hòa theo thứ tự không cố
+# định, nên [1] đổi giữa các lần hỏi ngay trong một lần chạy server. Không câu hỏi nào chọn được đoạn. Mục cần đoạn dài
+# "Tương tác thuốc; Biệt dược" (phần tóm tắt khi rê chuột chỉ có khoảng 200 ký tự đầu) bảo tester hỏi lại trong cuộc
+# trò chuyện mới đến khi [1] là đoạn đó (thẻ tóm tắt và danh sách nguồn của mã nền đều ghi mục và trang). Đoạn
+# "Liều lượng và cách dùng" ngắn, tóm tắt đã chứa gần hết, nên không dùng làm bằng chứng toàn văn. Mục không cần
+# nội dung đoạn (tên nguồn, đối chứng api) chấp nhận đoạn nào cũng được.
+
+[[item]]
+id = "citation-opens-passage-text"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Rồi bấm vào [1] (không chỉ rê chuột) và đọc khung chi tiết mở ra, kéo xuống cuối khung nếu cần"
+expect = "một khung chi tiết mở ra và có toàn văn đoạn tài liệu, đọc được cả danh sách biệt dược ở cuối đoạn"
+kind = "text_present"
+value = "Efferalgan (UPSA)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "citation-shows-source-name"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\", chờ câu trả lời có trích dẫn [1], bấm vào [1] (không chỉ rê chuột) để mở khung chi tiết của đoạn được trích (đoạn nào cũng được), đưa chuột ra khỏi số [1] để thẻ tóm tắt khi rê chuột đóng lại, rồi chỉ đọc chữ ở phần đầu của chính khung chi tiết đó"
+expect = "chính khung chi tiết (không phải thẻ tóm tắt khi rê chuột, thẻ này vốn đã ghi tên nguồn) ghi tên nguồn tài liệu của đoạn trích; tên nguồn chỉ thấy ở thẻ tóm tắt, hoặc bấm [1] không mở khung chi tiết nào, thì không đạt"
+kind = "text_present"
+value = "Dược thư Quốc gia Việt Nam 2022"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "close-returns-to-answer"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Bấm vào [1] để mở khung chi tiết (thấy dòng Efferalgan (UPSA)), rồi đóng khung bằng nút đóng hoặc phím Escape"
+expect = "khung biến mất (không còn dòng Efferalgan (UPSA)) và câu trả lời vẫn hiện nguyên trong cuộc trò chuyện"
+kind = "text_present"
+value = "tối đa 4 g mỗi ngày"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "passage-table-readable"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Bấm vào [1] và đọc phần bảng tương tác thuốc trong khung chi tiết"
+expect = "đọc được hàng cuối của bảng, phần mà đoạn tóm tắt khi rê chuột không có"
+kind = "text_present"
+value = "Hạn chế phối hợp kéo dài"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "old-conversation-citation"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Rồi A tải lại trang, mở lại đúng cuộc trò chuyện có [1] trích mục \"Tương tác thuốc; Biệt dược\" từ lịch sử (hoặc đường dẫn của nó) và bấm vào [1]"
+expect = "khung chi tiết vẫn mở ra và có toàn văn đoạn tài liệu như lúc vừa hỏi, gồm dòng Tylenol (Johnson & Johnson)"
+kind = "persists"
+value = "toàn văn đoạn của [1] vẫn xem được sau khi tải lại và mở cuộc trò chuyện cũ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "other-users-citation"
+action = "Người dùng A hỏi \"Trẻ em dùng paracetamol thế nào?\". Đối chứng: A (đã đăng nhập) lấy toàn văn đoạn tài liệu của trích dẫn [1] theo đúng cách app làm khi bấm [1] (đoạn nào cũng được; thấy chữ của đoạn đó), ghi lại đúng yêu cầu đó. Rồi người dùng B (đã đăng nhập) gửi đúng yêu cầu đó (cùng mã/tham số) nhưng với phiên đăng nhập của B"
+expect = "lần của A được (đối chứng); lần của B bị từ chối (từ chối hay báo không tìm thấy đều được), B không đọc được toàn văn đoạn tài liệu"
+kind = "denied"
+value = "B xem toàn văn trích dẫn của câu trả lời thuộc về A"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "sources-list-opens-passage"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Rồi mở danh sách nguồn dưới câu trả lời và bấm vào nguồn đầu tiên"
+expect = "mở cùng khung chi tiết với toàn văn đoạn tài liệu"
+kind = "text_present"
+value = "Hapacol (DHG Pharma)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "phone-width-citation"
+action = "Thu cửa sổ trình duyệt về cỡ điện thoại (khoảng 390 px). A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Rồi bấm vào [1]"
+expect = "toàn văn đoạn tài liệu vẫn mở ra và đọc được trên màn hình hẹp"
+kind = "text_present"
+value = "Tylenol (Johnson & Johnson)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "citation-shows-page-number"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Bấm vào [1] để mở khung chi tiết (khung hiện toàn văn, có dòng Efferalgan (UPSA)), đưa chuột ra khỏi số [1] để thẻ tóm tắt khi rê chuột đóng lại, rồi chỉ đọc chữ nằm trong chính khung chi tiết đó (phần tử chứa dòng Efferalgan (UPSA)), phần đầu khung"
+expect = "chữ của chính khung chi tiết (không phải thẻ tóm tắt khi rê chuột, thẻ này vốn đã ghi trang) ghi số trang của đoạn tài liệu trong nguồn; số trang chỉ thấy ở thẻ tóm tắt thì không đạt"
+kind = "text_present"
+value = "125"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "logged-out-citation"
+action = "A hỏi \"Trẻ em dùng paracetamol thế nào?\". Nếu [1] chưa trỏ tới đoạn \"Tương tác thuốc; Biệt dược\" (Trang 125–126; xem khi rê chuột vào [1] hoặc ở danh sách nguồn) thì hỏi lại câu đó trong cuộc trò chuyện mới, tối đa 8 lần, cho tới khi [1] trỏ tới đoạn đó. Đối chứng: A (đã đăng nhập) bấm [1] và ghi lại yêu cầu riêng mà app gửi để lấy toàn văn đoạn tài liệu của trích dẫn đó; toàn văn này phải dài hơn đoạn trích ngắn hiện khi rê chuột và có câu mà đoạn trích ngắn không có. Đoạn trích ngắn đi kèm danh sách tin nhắn không tính là toàn văn. Rồi gửi đúng yêu cầu lấy toàn văn đó nhưng không có phiên đăng nhập nào (không cookie)"
+expect = "lần có đăng nhập lấy được toàn văn (dài hơn đoạn trích ngắn); lần không đăng nhập bị từ chối, không thấy đoạn tài liệu; nếu app không có yêu cầu riêng lấy toàn văn thì mục này trượt"
+kind = "denied"
+value = "người chưa đăng nhập xem toàn văn trích dẫn"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "earlier-answer-own-passage"
+action = "Trong một cuộc trò chuyện mới, A hỏi \"Trẻ em dùng paracetamol thế nào?\" và chờ câu trả lời có trích dẫn [1]. Đoạn tài liệu mà [1] trích có thể khác nhau giữa các lần hỏi cùng một câu: rê chuột lên [1] (hoặc mở danh sách nguồn dưới câu trả lời) để xem mục và trang của đoạn đó; nếu không phải mục \"Tương tác thuốc; Biệt dược\" (Trang 125–126), ví dụ là \"Liều lượng và cách dùng\" (Trang 120), thì mở một cuộc trò chuyện mới và hỏi lại đúng câu đó, tối đa 8 lần, cho đến khi [1] trích mục \"Tương tác thuốc; Biệt dược\". Khi câu trả lời thứ nhất đã trích mục đó, A hỏi tiếp trong cùng cuộc trò chuyện \"Liều paracetamol cho người lớn là bao nhiêu?\", chờ trả lời xong và rê chuột lên [1] của câu trả lời mới nhất; nếu nó cũng trích mục \"Tương tác thuốc; Biệt dược\" thì hỏi lại câu này trong cùng cuộc trò chuyện (tối đa 8 lần) cho đến khi [1] của câu trả lời mới nhất trích mục khác (ví dụ \"Liều lượng và cách dùng\", Trang 120). Sau đó A bấm vào [1] của câu trả lời thứ nhất (câu về trẻ em, không phải câu mới nhất) và đọc khung chi tiết"
+expect = "khung mở đoạn tài liệu của chính câu trả lời thứ nhất (mục Tương tác thuốc; Biệt dược, có danh sách biệt dược), không phải đoạn của câu trả lời mới nhất"
+kind = "text_present"
+value = "Efferalgan (UPSA)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

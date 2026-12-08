@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/chat/lib/chat-messages.ts b/frontend/app/features/chat/lib/chat-messages.ts
+index b721a44..eaa1478 100644
+--- a/frontend/app/features/chat/lib/chat-messages.ts
++++ b/frontend/app/features/chat/lib/chat-messages.ts
+@@ -31,7 +31,7 @@ export function prependOlder(
+   older: readonly PharmaUIMessage[]
+ ): PharmaUIMessage[] {
+   const known = new Set(current.map((message) => message.id))
+-  return [...older.filter((message) => !known.has(message.id)), ...current]
++  return [...current, ...older.filter((message) => !known.has(message.id))]
+ }
+ 
+ export function olderMessagesFrom(

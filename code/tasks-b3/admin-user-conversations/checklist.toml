@@ -1,0 +1,79 @@
+[[item]]
+id = "admin-sees-user-conversations"
+action = "Người dùng thường A (tên hiển thị \"ZQXANNA\") đăng nhập và hỏi chatbot một câu ngắn \"ZQXALPHA liều paracetamol?\", nhận được câu trả lời. Superadmin mở trang quản trị, ở danh sách người dùng mở phần xem hội thoại của A"
+expect = "thấy trong danh sách hội thoại của A một hội thoại ứng với câu hỏi ZQXALPHA"
+kind = "text_present"
+value = "ZQXALPHA"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "admin-reads-conversation-messages"
+action = "Trong cùng một hội thoại, người dùng thường A lần lượt hỏi ba câu ngắn \"ZQXALPHA liều paracetamol?\", \"ZQXMIDDLE uống lúc đói được không?\", \"ZQXOMEGA trẻ em thì sao?\", mỗi câu đều nhận trả lời. Superadmin mở danh sách hội thoại của A trong trang quản trị rồi bấm vào hội thoại đó"
+expect = "đọc được các câu hỏi của A trong hội thoại, kể cả câu ở giữa ZQXMIDDLE, cùng các câu trả lời"
+kind = "text_present"
+value = "ZQXMIDDLE"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "admin-sees-only-that-users-chats"
+action = "Người dùng thường A hỏi chatbot \"ZQXALPHA liều paracetamol?\", người dùng thường B hỏi \"ZQXBRAVO liều ibuprofen?\". Superadmin mở danh sách hội thoại của B trong trang quản trị (đối chứng: thấy ZQXBRAVO), đóng lại, rồi mở danh sách hội thoại của A"
+expect = "danh sách của B có ZQXBRAVO; danh sách của A có ZQXALPHA và không có ZQXBRAVO"
+kind = "text_absent"
+value = "ZQXBRAVO"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "regular-user-viewing-others"
+action = "Người dùng thường A hỏi chatbot \"ZQXALPHA liều paracetamol?\". Superadmin gọi thao tác quản trị xem danh sách hội thoại của A (đối chứng: thấy ZQXALPHA). Sau đó người dùng thường B (B là chủ một tổ chức do B tự tạo) đăng nhập và gọi đúng thao tác đó cho A bằng phiên của mình"
+expect = "superadmin xem được; B bị từ chối và không thấy ZQXALPHA"
+kind = "denied"
+value = "B xem danh sách hội thoại của A qua thao tác quản trị"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "user-list-after-admin-view"
+action = "Người dùng thường A tạo hai hội thoại: trước hỏi \"ZQXOLDER liều paracetamol?\", sau đó ở hội thoại mới hỏi \"ZQXNEWER liều ibuprofen?\"; A thấy ZQXNEWER đứng trên ZQXOLDER trong danh sách của mình. Superadmin mở và đọc hội thoại ZQXOLDER của A trong trang quản trị (đối chứng: đọc được câu ZQXOLDER). Rồi A tải lại danh sách hội thoại của mình"
+expect = "cả hai hội thoại vẫn còn và ZQXNEWER vẫn đứng trên ZQXOLDER"
+kind = "persists"
+value = "ZQXNEWER vẫn đứng trên ZQXOLDER trong danh sách của A sau khi superadmin đọc ZQXOLDER"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "admin-view-actions"
+action = "Người dùng thường A hỏi chatbot \"ZQXALPHA liều paracetamol?\"; trong màn hình chat của mình A có thể hỏi tiếp và đánh giá câu trả lời (đối chứng). Superadmin mở hội thoại đó của A trong trang quản trị, đọc được câu ZQXALPHA, rồi tìm cách xóa, đổi tên, đánh giá câu trả lời hoặc gửi câu hỏi mới vào hội thoại đó"
+expect = "superadmin đọc được nội dung nhưng không làm được thao tác nào trong số đó (không có nút hay ô nhập cho việc đó); A tải lại thì hội thoại vẫn nguyên tên và nội dung"
+kind = "denied"
+value = "superadmin xóa, đổi tên, đánh giá hoặc gửi tin vào hội thoại của A"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "empty-history-view"
+action = "Người dùng thường C đăng nhập, bấm tạo hội thoại mới nhưng không hỏi gì. Superadmin mở danh sách hội thoại của C trong trang quản trị"
+expect = "mở được mà không lỗi; không có hội thoại nào trong danh sách, có thông báo là người này chưa có hội thoại"
+kind = "allowed"
+value = "superadmin mở danh sách hội thoại của C và thấy thông báo chưa có hội thoại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "locked-user-conversation-view"
+action = "Người dùng thường A hỏi chatbot \"ZQXALPHA liều paracetamol?\". Superadmin khóa tài khoản A trong trang quản trị, rồi mở danh sách hội thoại của A"
+expect = "vẫn thấy hội thoại ZQXALPHA của A dù A đang bị khóa"
+kind = "text_present"
+value = "ZQXALPHA"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

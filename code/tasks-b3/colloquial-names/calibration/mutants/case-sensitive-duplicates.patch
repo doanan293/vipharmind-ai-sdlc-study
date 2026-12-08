@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..9b5c58b 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -382,7 +382,7 @@ class ContentService:
+         known = {choice.key for choice in await self.sections(actor, collection_id)}
+         keys: set[str] = set()
+         for mapping in mappings:
+-            key = mapping.key.strip().casefold()
++            key = mapping.key.strip()
+             if not key:
+                 raise InvalidInput("every colloquial name needs a key")
+             if key in keys:

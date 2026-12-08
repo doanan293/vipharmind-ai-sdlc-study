@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+index 6b869c6..d973cfa 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+@@ -141,7 +141,7 @@ class PostgresAccountRepository:
+         """
+         await self._update(
+             user_id,
+-            {"phone_number": phone, "phone_verified_at": now, "is_verified": True},
++            {"phone_verified_at": now, "is_verified": True},
+         )
+ 
+     async def set_password(self, user_id: uuid.UUID, hashed_password: str) -> None:

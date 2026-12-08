@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/collections.py b/backend/src/pharma_agent/application/corpus/collections.py
+index 8625d4c..ba85921 100644
+--- a/backend/src/pharma_agent/application/corpus/collections.py
++++ b/backend/src/pharma_agent/application/corpus/collections.py
+@@ -236,6 +236,8 @@ class CollectionService:
+             raise ForbiddenRole("only superadmins see the overview")
+         stats = []
+         for collection in await self._collections.visible_for(actor):
++            if collection.visibility is Visibility.PRIVATE:
++                continue
+             points = (
+                 0
+                 if collection.current_release_id is None

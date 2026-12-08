@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..a1a958b 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -390,9 +390,6 @@ class AccountService:
+         if not user.is_active:
+             raise AccountDisabled("this account is disabled")
+         await self._accounts.set_password(user.id, self._hasher.hash(new_password))
+-        if not user.email_verified:
+-            # The code reached this inbox, which proves the address.
+-            await self._accounts.mark_email_verified(user.id, self._clock.now())
+         await self._sessions.delete_all(user.id)
+ 
+     # Phone sign-in -----------------------------------------------------------------

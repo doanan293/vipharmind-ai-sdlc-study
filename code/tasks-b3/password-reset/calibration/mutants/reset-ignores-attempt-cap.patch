@@ -1,0 +1,19 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..20ba752 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -383,7 +383,13 @@ class AccountService:
+         """
+         self._check_password(new_password)
+         address = normalize_email(email)
+-        record = await self._consume(OtpPurpose.RESET_PASSWORD, address, code)
++        record = await self._codes.find_active(
++            OtpPurpose.RESET_PASSWORD, address, self._clock.now()
++        )
++        if record is None or not code_matches(self._policy.otp_secret, record, code):
++            raise InvalidCode("the code is invalid or has expired")
++        if not await self._codes.consume(record.id, self._clock.now()):
++            raise InvalidCode("the code is invalid or has expired")
+         user = await self._accounts.get_by_email(address)
+         if user is None or user.id != record.user_id:
+             raise InvalidCode("the code is invalid or has expired")

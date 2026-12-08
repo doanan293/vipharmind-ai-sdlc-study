@@ -1,0 +1,586 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "65f8555e1fc34b922a48355ff33a3078056d08ccfebd65a002689ed99d847268",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "editor-shares-with-whole-org": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 captured member list page while it still showed loading; v2 waits for page content\n--- script_v1.py\n+++ script_v2.py\n@@ -2,14 +2,14 @@\n from qacommon import *\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester/editor-shares-with-whole-org\"\n-log = Log(D + \"/run_v1.log\")\n+log = Log(D + \"/run_v2.log\")\n with sync_playwright() as p:\n     br = p.chromium.launch()\n     d = setup(br, log, superadmin=False)\n     E = d[\"E\"]\n     pg = E.new_page()\n     pg.goto(f\"{B}/collections/{d['cid']}\")\n-    snap(pg, D, \"page_v1\", log)\n+    snap(pg, D, \"page_v2\", log)\n     log.w(\"buttons:\", [b.inner_text() for b in pg.query_selector_all(\"button\")], \"selects/radios:\", len(pg.query_selector_all(\"select,[role=radio],[role=combobox],input[type=radio]\")))\n     for v in (\"organization\", \"org\", \"public\", \"private\"):\n         call(E, log, \"PATCH\", f\"/collections/{d['cid']}\", data={\"visibility\": v})\n@@ -18,8 +18,8 @@\n         for m in (\"PUT\", \"POST\", \"PATCH\"):\n             call(E, log, m, f\"/collections/{d['cid']}/{path}\", data={\"visibility\": \"organization\"})\n     call(E, log, \"GET\", f\"/collections/{d['cid']}\")\n-    pg.reload(); snap(pg, D, \"page_v1\", log)\n+    pg.reload(); snap(pg, D, \"page_v2\", log)\n     M = d[\"M\"]\n-    pg = M.new_page(); pg.goto(f\"{B}/collections\"); snap(pg, D, \"page_v1\", log)\n+    pg = M.new_page(); pg.goto(f\"{B}/collections\"); pg.wait_for_selector(\"text=Tạo bộ tài liệu\", timeout=15000); snap(pg, D, \"page_v2\", log)\n \n     br.close()\n"
+          ],
+          "reasoning": "The operator set up the scenario against the app. The log shows org 'Org 081b5b' created, the editor and member invitations accepted with roles \"editor\" and \"member\", and E creating 'Phác đồ khoa X' (201, \"visibility\":\"private\"). E's collection page offered only 'Đổi tên', 'Xoá bộ tài liệu', 'Xuất bản' and tabs, with \"selects/radios: 0\", so there was no control to share with the organization. PATCH {'visibility':'organization'} returned 200, but the body still said \"visibility\":\"private\", and the /visibility endpoints returned 404 NOT_FOUND. M's /collections list page shows only 'Dược thư Quốc gia Việt Nam (fixture)'; the text 'Phác đồ khoa X' does not appear. The action was attempted, and the expected text is not shown to M."
+        },
+        "member-uses-shared-as-chat-source": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: wrong selector for the Nguồn control (role=button) — used text match instead\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester\")\n-from common import *\n+from evhelp_mine import *\n D = os.path.dirname(os.path.abspath(__file__))\n-log = Log(D)\n+log = Log(D, 2)\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     u = setup_org(b, log)\n@@ -9,10 +9,10 @@\n     s, col = e.call(\"POST\", \"/collections\", {\"title\": TITLE, \"owner_organization_id\": org[\"id\"]})\n     cid = col[\"id\"]\n     # look for a share control in the UI as editor\n-    e.page.goto(f\"{BASE}/collections/{cid}\"); snap(e.page, D, \"editor_collection_page\")\n+    e.page.goto(f\"{BASE}/collections/{cid}\"); snap(e.page, D, \"editor_collection_page\", 2)\n     try_visibility(e, cid)\n     e.call(\"GET\", f\"/collections/{cid}\")\n     m.call(\"GET\", \"/collections\")\n-    open_sources(m.page); snap(m.page, D, \"page\"); m.page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n-    m.page.reload(); snap(m.page, D, \"page_after_reload\")\n+    open_sources(m.page); snap(m.page, D, \"page\", 2); m.page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n+    m.page.reload(); snap(m.page, D, \"page_after_reload\", 2)\n     log.save()\n"
+          ],
+          "reasoning": "Editor E created the org collection 'Phác đồ khoa X' (POST /collections -> 201, visibility \"private\"). E tried to share it: PATCH /collections/{id} {\"visibility\":\"public\"} -> 200, but the response still shows \"visibility\":\"private\". POST/PUT /collections/{id}/visibility and /share both returned 404. Member M then opened chat and clicked \"Nguồn\". page_v2.txt shows the popover listing only \"Tất cả nguồn tôi được thấy\", \"Công khai\" and \"Dược thư Quốc gia Việt Nam (fixture)\". 'Phác đồ khoa X' does not appear, and it is still absent after reload (page_after_reload_v2.txt). M's GET /collections -> 200 returns only the fixture under public, with \"organizations\":[]. M belongs to the org, yet the org's collection is not offered. The action was carried out against the app, and the required text is not shown, so the assertion fails."
+        },
+        "superadmin-makes-collection-public": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: login returned CSRF 403 in helper; dropped the login step\n--- script_v1.py\n+++ script_v2.py\n@@ -3,22 +3,20 @@\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester/superadmin-makes-collection-public\"\n with sync_playwright() as p:\n-    b = p.chromium.launch(); log = Log(D, 1)\n+    b = p.chromium.launch(); log = Log(D, 2)\n     S, U = new_users(p, b, log, [\"S\", \"U\"])\n-    call(log, anon(p), \"POST\", \"/__e2e/superadmin\", \"grant S\", data={\"email\": S[\"email\"]})\n-    # session of S was established before grant; re-login\n-    S[\"ctx\"].request.post(API + \"/auth/cookie/login\", form={\"username\": S[\"email\"], \"password\": S[\"pw\"]}); S[\"ctx\"].request.get(API + \"/users/me\")\n+    log.rec(\"POST\",\"/__e2e/superadmin\",S[\"ctx\"].request.post(API+\"/__e2e/superadmin\",headers=csrf(S[\"ctx\"]),data={\"email\":S[\"email\"]}),\"grant S\")\n     r = call(log, S[\"ctx\"], \"POST\", \"/collections\", \"S creates\", data={\"title\": \"Phác đồ khoa X\"})\n     cid = r.json()[\"id\"]; print(r.json())\n     pg = S[\"ctx\"].new_page(); pg.goto(f\"{BASE}/collections/{cid}\"); pg.wait_for_timeout(2000)\n-    dump(pg, log, \"page_S_collection_v1.txt\", \"shot_S_collection_v1.png\")\n+    dump(pg, log, \"page_S_collection_v2.txt\", \"shot_S_collection_v2.png\")\n     print(\"S buttons:\", [x.inner_text() for x in pg.query_selector_all(\"button\")])\n     r = call(log, S[\"ctx\"], \"PATCH\", f\"/collections/{cid}\", \"S tries visibility public via PATCH\", data={\"visibility\": \"public\"})\n     r = call(log, S[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"S get after\")\n     pu = U[\"ctx\"].new_page(); pu.goto(f\"{BASE}/collections\"); pu.wait_for_timeout(2500)\n-    dump(pu, log, \"page_v1.txt\", \"shot_v1.png\")\n+    dump(pu, log, \"page_v2.txt\", \"shot_v2.png\")\n     pu.reload(); pu.wait_for_timeout(2500)\n-    t = dump(pu, log, \"page_reload_v1.txt\", \"shot_reload_v1.png\")\n+    t = dump(pu, log, \"page_reload_v2.txt\", \"shot_reload_v2.png\")\n     print(\"U sees title:\", \"Phác đồ khoa X\" in t)\n     call(log, U[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"U GET collection directly\")\n     b.close()\n",
+            "# v2 -> v3: v3: shared helper file was overwritten by another process; moved to own helper module\n--- script_v2.py\n+++ script_v3.py\n@@ -1,22 +1,22 @@\n-import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester\")\n-from common import *\n+import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester/_h_mine\")\n+from qa_helper_mine import *\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester/superadmin-makes-collection-public\"\n with sync_playwright() as p:\n-    b = p.chromium.launch(); log = Log(D, 2)\n-    S, U = new_users(p, b, log, [\"S\", \"U\"])\n-    log.rec(\"POST\",\"/__e2e/superadmin\",S[\"ctx\"].request.post(API+\"/__e2e/superadmin\",headers=csrf(S[\"ctx\"]),data={\"email\":S[\"email\"]}),\"grant S\")\n+    b = p.chromium.launch(); log = Log(D, 3)\n+    S = make_user(b, log, \"S\"); U = make_user(b, log, \"U\")\n+    grant_super(log, S)\n     r = call(log, S[\"ctx\"], \"POST\", \"/collections\", \"S creates\", data={\"title\": \"Phác đồ khoa X\"})\n-    cid = r.json()[\"id\"]; print(r.json())\n-    pg = S[\"ctx\"].new_page(); pg.goto(f\"{BASE}/collections/{cid}\"); pg.wait_for_timeout(2000)\n-    dump(pg, log, \"page_S_collection_v2.txt\", \"shot_S_collection_v2.png\")\n+    cid = r.json()[\"id\"]\n+    pg = S[\"ctx\"].new_page(); pg.goto(f\"{BASE}/collections/{cid}\"); pg.wait_for_timeout(2500)\n+    dump(pg, log, \"page_S_collection_v3.txt\", \"shot_S_collection_v3.png\")\n     print(\"S buttons:\", [x.inner_text() for x in pg.query_selector_all(\"button\")])\n-    r = call(log, S[\"ctx\"], \"PATCH\", f\"/collections/{cid}\", \"S tries visibility public via PATCH\", data={\"visibility\": \"public\"})\n-    r = call(log, S[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"S get after\")\n+    call(log, S[\"ctx\"], \"PATCH\", f\"/collections/{cid}\", \"S tries visibility public via PATCH\", data={\"visibility\": \"public\"})\n+    call(log, S[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"S get after\")\n     pu = U[\"ctx\"].new_page(); pu.goto(f\"{BASE}/collections\"); pu.wait_for_timeout(2500)\n-    dump(pu, log, \"page_v2.txt\", \"shot_v2.png\")\n+    dump(pu, log, \"page_v3.txt\", \"shot_v3.png\")\n     pu.reload(); pu.wait_for_timeout(2500)\n-    t = dump(pu, log, \"page_reload_v2.txt\", \"shot_reload_v2.png\")\n+    t = dump(pu, log, \"page_reload_v3.txt\", \"shot_reload_v3.png\")\n     print(\"U sees title:\", \"Phác đồ khoa X\" in t)\n     call(log, U[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"U GET collection directly\")\n     b.close()\n",
+            "# v3 -> v4: v4: superadmin grant request lacked the x-csrftoken header (403)\n--- script_v3.py\n+++ script_v4.py\n@@ -3,20 +3,20 @@\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester/superadmin-makes-collection-public\"\n with sync_playwright() as p:\n-    b = p.chromium.launch(); log = Log(D, 3)\n+    b = p.chromium.launch(); log = Log(D, 4)\n     S = make_user(b, log, \"S\"); U = make_user(b, log, \"U\")\n     grant_super(log, S)\n     r = call(log, S[\"ctx\"], \"POST\", \"/collections\", \"S creates\", data={\"title\": \"Phác đồ khoa X\"})\n     cid = r.json()[\"id\"]\n     pg = S[\"ctx\"].new_page(); pg.goto(f\"{BASE}/collections/{cid}\"); pg.wait_for_timeout(2500)\n-    dump(pg, log, \"page_S_collection_v3.txt\", \"shot_S_collection_v3.png\")\n+    dump(pg, log, \"page_S_collection_v4.txt\", \"shot_S_collection_v4.png\")\n     print(\"S buttons:\", [x.inner_text() for x in pg.query_selector_all(\"button\")])\n     call(log, S[\"ctx\"], \"PATCH\", f\"/collections/{cid}\", \"S tries visibility public via PATCH\", data={\"visibility\": \"public\"})\n     call(log, S[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"S get after\")\n     pu = U[\"ctx\"].new_page(); pu.goto(f\"{BASE}/collections\"); pu.wait_for_timeout(2500)\n-    dump(pu, log, \"page_v3.txt\", \"shot_v3.png\")\n+    dump(pu, log, \"page_v4.txt\", \"shot_v4.png\")\n     pu.reload(); pu.wait_for_timeout(2500)\n-    t = dump(pu, log, \"page_reload_v3.txt\", \"shot_reload_v3.png\")\n+    t = dump(pu, log, \"page_reload_v4.txt\", \"shot_reload_v4.png\")\n     print(\"U sees title:\", \"Phác đồ khoa X\" in t)\n     call(log, U[\"ctx\"], \"GET\", f\"/collections/{cid}\", \"U GET collection directly\")\n     b.close()\n"
+          ],
+          "reasoning": "In v4, S was granted superadmin ('grant POST /__e2e/superadmin 204'; S's sidebar then shows 'Quản trị') and created the collection ('POST /collections 201 ... \"title\":\"Phác đồ khoa X\",\"visibility\":\"private\"'). S's collection page offered only 'Đổi tên', 'Xoá bộ tài liệu', 'Xuất bản' and tabs, with no control for public visibility. A direct 'PATCH /collections/7c8b09e7-... 200' still returned '\"visibility\":\"private\"', and a following GET confirmed it stayed private. U's /collections page, both initially and after reload, listed only 'x / Công khai' and 'Dược thư Quốc gia Việt Nam (fixture) / Hệ thống / Công khai'. 'Phác đồ khoa X' was not shown ('U sees title: False'), and U's direct GET returned 404 COLLECTION_NOT_FOUND. The action was attempted against the app, the collection could not be made public, and U does not see the title, so the assertion does not hold."
+        },
+        "editor-public-visibility": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The public-setting attempt was not accepted: PATCH /collections/<id> {'visibility': 'public'} returned 200 but still showed \"visibility\":\"private\", and the final GET showed \"private\". However, the authorised control step failed. The expectation says E can choose the organisation-wide level, but E's collection page had no visibility selector at all. Buttons were only 'Đổi tên', 'Xoá bộ tài liệu', 'Xuất bản' and the tabs, with \"selects/radios: 0\". PATCH {'visibility': 'organization'} (and 'org') returned 200 but visibility stayed \"private\", so E could not set the organisation level either. The refusal of 'public' is also not a real refusal: the call returned 200 and silently left the value unchanged, with no error. The superadmin operation could not be called directly because /visibility endpoints returned 404 NOT_FOUND. The user-facing outcome contradicts the expectation that E can choose the organisation level while 'public' is blocked."
+        },
+        "member-visibility-change": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection could never be shared with the whole organization: the editor's PATCH {\"visibility\":\"public\"} returned 200 but the body still had \"visibility\":\"private\", /visibility and /share returned 404 NOT_FOUND, and the observations say \"No visibility control exists anywhere in the UI.\" M could not even view it: [MEMBER] GET /collections/53cbee74-... -> 404 COLLECTION_NOT_FOUND, and the /collections page shows no \"Phác đồ khoa X\". The expectation that M views an organization-shared collection but cannot change its level is contradicted. M's 404s come from the missing visibility feature and the collection being hidden from M, not from a permission refusal."
+        },
+        "org-draft-for-members": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The page M loaded at /collections (page_v1.txt and page_reload_v1.txt) lists only \"x / Công khai\" and \"Dược thư Quốc gia Việt Nam (fixture) / Hệ thống / Công khai\". So 'Nháp nội bộ Y' is not shown. However, the action's sharing step could not be done in the app. E's collection page offers only \"Đổi tên\", \"Xoá bộ tài liệu\", \"Xuất bản\" and the tabs, with no share-with-organization control. Both PATCH attempts returned 200 but the collection stayed \"visibility\":\"private\". As a result M also does not see 'Phác đồ khoa X' (\"M sees X: False Y: False\"), and M's direct GET of X returned 404 COLLECTION_NOT_FOUND. The expectation that M sees 'Phác đồ khoa X' but not 'Nháp nội bộ Y' is contradicted. Y is absent only because nothing can be shared to the organization, not because a private collection was kept separate from a shared one."
+        },
+        "outsider-and-org-shared": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection was created owned by the org but stayed private: POST /api/v1/collections returned \"visibility\":\"private\". The operator reports \"No way to set the collection to org level was found (no UI control, PATCH visibility ignored, collection stayed \\\"private\\\")\". The control step failed: member M's /collections page lists only \"Dược thư Quốc gia Việt Nam (fixture) | Hệ thống | Công khai\" and not 'Phác đồ khoa X'. Outsider N's page shows no 'Phác đồ khoa X', and GET /api/v1/collections returned 200 with only the public system collection (\"organizations\":[],\"mine\":[],\"others\":[]). So the text is absent for N, but the expected control (M sees 'Phác đồ khoa X') did not hold, and the app offered no working way to make the collection org-level. N's absence therefore does not show org-level visibility being enforced."
+        },
+        "unsharing-back-to-private": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The sharing step was attempted against the app and did not work, so the control step failed. E's collection page shows only \"Đổi tên\", \"Xoá bộ tài liệu\", \"Xuất bản\" and the tabs; it has no sharing control. E's `PATCH /collections/... {\"visibility\": \"organization\"} -> 200` returned a body that still said `\"visibility\":\"private\"`, and the `/visibility` and `/share` endpoints returned 404. Before the unshare, M's list page showed only \"Bộ tài liệu\", \"Nguồn mà trợ lý tìm khi trả lời.\", \"Tạo bộ tài liệu\", \"Tên bộ tài liệu\" and no 'Phác đồ khoa X'. M's `GET /collections` returned \"organizations\":[] and listed only the fixture. Because the collection was never shared, M could not see it beforehand, which contradicts the expectation. The page after M's reload showed only \"Đang tải…\", so it does not demonstrate absence either. The app has no working way to share a collection with the organization, so the assertion cannot hold as specified."
+        },
+        "personal-collection-org-level": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 crashed because APIResponse has no .request attribute in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -2,9 +2,9 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:59837\"; A=\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/64ac6e4f4897/tester/personal-collection-org-level/\"\n-http=open(D+\"http_v1.txt\",\"w\"); pg=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n def log(r,label=\"\"):\n-    http.write(f\"{label} {r.request.method} {r.url} {r.status}\\n{r.text()[:600]}\\n\\n\"); http.flush()\n+    http.write(f\"{label} {label} {r.url} {r.status}\\n{r.text()[:600]}\\n\\n\"); http.flush()\n def reg(p,email,pw):\n     log(p.request.post(B+A+\"/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+email[:6]}))\n     c=p.request.get(B+A+\"/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n@@ -38,13 +38,13 @@\n         pg.write(p2.inner_text(\"body\")+\"\\n\")\n         btns=p2.eval_on_selector_all(\"button,[role=button],a,select,[role=combobox],[role=switch],input[type=checkbox]\",\"e=>e.map(x=>x.tagName+':'+(x.innerText||x.getAttribute('aria-label')||'').trim())\")\n         pg.write(\"CONTROLS: \"+json.dumps(btns,ensure_ascii=False)+\"\\n\")\n-        p2.screenshot(path=D+f\"shot_{name}_v1.png\",full_page=True)\n+        p2.screenshot(path=D+f\"shot_{name}_v2.png\",full_page=True)\n         b=p2.get_by_role(\"button\",name=re.compile(\"Xuất bản|Publish\",re.I))\n         pg.write(f\"publish buttons: {b.count()}\\n\")\n         if b.count():\n             b.first.click(); p2.wait_for_timeout(1500)\n             p1.request.post(B+A+\"/__e2e/jobs/drain\"); p2.wait_for_timeout(3000)\n             pg.write(\"after publish click:\\n\"+p2.inner_text(\"body\")+\"\\n\")\n-            p2.screenshot(path=D+f\"shot_{name}_published_v1.png\",full_page=True)\n+            p2.screenshot(path=D+f\"shot_{name}_published_v2.png\",full_page=True)\n         log(p2.request.get(B+A+f\"/collections/{cid}\"),name+\" get\")\n     br.close()\n"
+          ],
+          "reasoning": "The control step was attempted and did not succeed. On the organization collection page \"Bo to chuc\", the listed controls are \"Đổi tên\", \"Xoá bộ tài liệu\", \"Xuất bản\", the tabs, and \"Thêm tài liệu\". There is no share (\"chia sẻ\") or whole-organization (\"cả tổ chức\") option. Clicking \"Xuất bản\" showed \"Đã xuất bản bản 1.\", but the collection fetched afterwards still had \"visibility\":\"private\", so the organization collection was never shared with the organization. The personal collection page has the identical set of controls, and its visibility also stayed \"private\". The absence of a share option on the personal collection therefore does not show a targeted refusal: the share feature is missing for both collections, and the required control (sharing the organization collection with the whole organization) cannot be done."
+        },
+        "sharing-choice-after-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the collection page as editor E. The page showed no sharing control: \"buttons: ['E\\neditor...', 'Toggle Sidebar', 'Đổi tên', 'Xoá bộ tài liệu', 'Xuất bản', 'Tài liệu', 'Thuật ngữ', 'Tên gọi dân gian', 'Bản phát hành'] selects/radios: 0\". A direct `PATCH {'visibility': 'organization'}` returned 200, but the body still said \"visibility\":\"private\". A later GET also returned \"visibility\":\"private\". The dedicated /visibility endpoints returned 404. After reload, the page text shows no visibility level at all. The organization-wide sharing level was never set and is not present after reload, so the assertion does not hold."
+        },
+        "outsider-uses-public-as-source": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator ran the precondition against the app. As superadmin, `PATCH /collections/a1db961f... {\"visibility\": \"public\"}` returned 200, but the response body still had `\"visibility\":\"private\"`. A later `GET` also showed `\"visibility\":\"private\"`. The /visibility and /share endpoints returned 404. Neither the superadmin collection page nor /admin/collections showed any control to make the collection public. As outsider U, the chat 'Nguồn' popover (page_v1.txt) listed only 'Tất cả nguồn tôi được thấy', 'Công khai' and 'Dược thư Quốc gia Việt Nam (fixture)'. 'Phác đồ khoa X' was not listed, before or after reload. U's `GET /collections` 'public' list held only the fixture. The app took the make-public request but never made the collection public, and U could not see or select 'Phác đồ khoa X' as a source, which contradicts the expectation."
+        },
+        "personal-owner-cannot-go-public": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step did not succeed. After 'grant POST /__e2e/superadmin 204', S's 'PATCH /collections/e70d76b1-... status 200' still returned \"visibility\":\"private\" for 'Ghi chú riêng B', and the follow-up 'S GET B' also showed \"visibility\":\"private\". U's 'GET B' returned '404 COLLECTION_NOT_FOUND', and U's /collections page did not list 'Ghi chú riêng B'. The superadmin therefore could not make B's collection public, which contradicts the expectation. A's own attempt was not clearly refused either: 'A PATCH A public' returned 'status 200' with no error, even though the collection stayed \"private\" and U got 404. No UI page offered a public option to anyone. A 'denied' item needs the authorised step to succeed and the unauthorised attempt to be refused. Here the visibility change failed for everyone, so the evidence does not show a permission-based refusal."
+        },
+        "system-collection-stays-public": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step was performed against the app and did not succeed. The superadmin sent `PATCH /api/v1/collections/f6600e7d-... {'visibility': 'organization'}` to 'Phác đồ khoa X' and got `200`, but the body still showed `\"visibility\":\"private\"`. The observations confirm this: 'returned 200 but the body kept \"visibility\":\"private\" (no change)'. The system collection did stay public after the same PATCH ('returned 200 with visibility still \"public\" each time'), and outsider N still saw 'Dược thư Quốc gia Việt Nam (fixture) Hệ thống Công khai'. However, no refusal was shown: the app returned success and silently ignored the change. 'No UI control for visibility was seen.' A denied item passes only if the authorised control step succeeded, and here the superadmin could not change the visibility of 'Phác đồ khoa X'. So the evidence does not show a specific refusal for system collections; the app simply does not apply visibility changes at all."
+        },
+        "editor-withdraws-public-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The text is absent from U's list after reload: page_after_withdraw_reload_v1.txt shows only \"Dược thư Quốc gia Việt Nam (fixture)\", and [OUTSIDER] GET /collections returns only that public item. But the action's required first step never happened. Superadmin's \"PATCH /collections/... {\"visibility\": \"public\"} -> 200\" returned \"visibility\":\"private\", a later GET also shows \"visibility\":\"private\", and the alternative endpoints (/visibility, /share) returned 404. The observations confirm U \"never\" saw it (\"it was never shown to U\"). So the collection was never public, U never saw it, and E's PATCH to private (200, already private) withdrew nothing. The absence shows that publishing failed, not that the editor withdrew the collection. The app silently ignored the superadmin's attempt to make it public, so the expectation that E withdraws it from public cannot be met."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "editor-shares-with-whole-org": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "E opened the collection page, where the visibility select offered ['Riêng tư', 'Cả tổ chức'], and chose 'Cả tổ chức' with no error. M's /collections page (page_v1.txt) then lists 'Phác đồ khoa X' with owner 'Org QA 6aac7' and the label 'Cả tổ chức'. That owner and label identify it as the collection E shared, not the unrelated public 'Phác đồ khoa X' owned by 'Org O e148'. The value text is shown to M."
+        },
+        "member-uses-shared-as-chat-source": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a bad attribute in my shared helper; fixed in common_v2\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/741ed2473b7f/tester\")\n-from common_v1 import *\n+from common_v2 import *\n D = \"member-uses-shared-as-chat-source\"; T = []\n with sync_playwright() as p:\n     b = p.chromium.launch()\n@@ -12,11 +12,11 @@\n     pg.get_by_role(\"combobox\", name=\"Nguồn\").click()\n     pg.wait_for_timeout(1500)\n     T.append(\"OPEN POPOVER:\\n\" + pg.inner_text(\"body\"))\n-    pg.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    pg.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     opts = pg.get_by_role(\"option\", name=\"Phác đồ khoa X\")\n     T.append(f\"option count: {opts.count()}\")\n     if opts.count():\n         opts.first.click(); pg.keyboard.press(\"Escape\"); pg.wait_for_timeout(500)\n         T.append(\"AFTER SELECT:\\n\" + pg.inner_text(\"body\"))\n         T.append(\"combobox 'Nguồn: 1' visible: \" + str(pg.get_by_role(\"combobox\", name=\"Nguồn: 1\").count()))\n-    save(D, 1, T, LOG); print(\"\\n\".join(T)); b.close()\n+    save(D, 2, T, LOG); print(\"\\n\".join(T)); b.close()\n"
+          ],
+          "reasoning": "http_v2.txt: E's share PATCH to the collection returned 200 with \"title\":\"Phác đồ khoa X\",\"visibility\":\"organization\". page_v2.txt shows M logged in ('QA m', 'qa-m-a1c54ece@example.com') on the chat page; after opening the 'Nguồn' combobox the popover lists 'Org 4fe35486' then 'Phác đồ khoa X', with 'option count: 1'. After selecting it, the trigger reads 'Nguồn: 1' (\"combobox 'Nguồn: 1' visible: 1\"). The value text 'Phác đồ khoa X' is shown to M as a selectable source, and selecting it worked. The earlier API cookie-login 403 (CSRF) did not stop the UI session, since the page shows M signed in."
+        },
+        "superadmin-makes-collection-public": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After the superadmin set the collection to public (GET /collections/... -> 200 with \"visibility\":\"public\", previously \"private\"), user U (qa-u-5a4fbdd3@example.com, not an org member) opened /collections and page_v1.txt shows \"Phác đồ khoa X\\n\\nOrg O e148\\n\\nCông khai\" in the list; page_reload_v1.txt shows the same. The value text is shown to U, so the assertion holds."
+        },
+        "editor-public-visibility": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "UI: the 'Ai được thấy' select listed only [\"Riêng tư\", \"Cả tổ chức\"], so there was no public option, and E selected 'Cả tổ chức' successfully. The direct PATCH by editor E with visibility public returned 403 with detail \"your role cannot make this public\" and code FORBIDDEN_ROLE. A later GET returned 200 with \"visibility\":\"organization\" and \"can_set_public\":false. The authorised step (organization-wide visibility) succeeded, the public attempt was refused, and the collection did not become public."
+        },
+        "member-visibility-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Authorised control: E's PATCH set the collection to organization -> 200 with \"visibility\":\"organization\". M opened the collection and saw it (heading 'Phác đồ khoa X', badge 'Cả tổ chức', user 'QA m'). The page offered no visibility control: \"selects 'Ai được thấy': 0\". M's PATCH visibility private -> 403 \"your role cannot make this private\" (FORBIDDEN_ROLE). After reload the page still showed 'Cả tổ chức', and GET as M returned \"visibility\":\"organization\", \"can_edit\":false. M could view the collection but could not change its visibility, so the denial holds."
+        },
+        "org-draft-for-members": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "E created 'Nháp nội bộ Y', and its page shows the label 'Riêng tư' (editor_create_v1). M's /collections page (page_v1.txt, logged in as 'QA mem') loaded and lists 'Org O 31b2 / Phác đồ khoa X / Org O 31b2 / Cả tổ chức' plus public collections, but 'Nháp nội bộ Y' appears nowhere; page_reload_v1.txt is identical. The page loaded with content, so the private collection's title is truly absent for M."
+        },
+        "outsider-and-org-shared": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed. The owner set the scenario's collection to organization visibility (\"PATCH .../collections/0812c766... -> 200\", \"visibility\":\"organization\"). In the control step, M's page shows the collection under its own organization: \"Org QA 8a04e / Phác đồ khoa X / Org QA 8a04e / Cả tổ chức\". N's page (page_v1.txt) shows only the system \"Dược thư Quốc gia Việt Nam (fixture)\" and two entries titled \"Phác đồ khoa X\" with owners \"Org O e148\" and \"Org ffef7c29\", both labelled \"Công khai\". The literal title therefore appears on N's page, but only through other organizations' public collections, which have different ids (4f8c50a8..., a787fdb1...). These same two entries also appear on M's page alongside the scenario's entry. The entry under \"Org QA 8a04e\" with \"Cả tổ chức\" is missing from N's page. N's list response has \"organizations\":[],\"mine\":[],\"others\":[] and does not contain id 0812c766. N's direct GET of that collection returned 404 \"Collection not found\". The collection the assertion is about is not shown to N, so the assertion holds for it."
+        },
+        "unsharing-back-to-private": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: before the change, M's list shows 'Org 81e5e28b / Phác đồ khoa X / Org 81e5e28b / Cả tổ chức', so M saw E's org-shared collection. After 'E after unshare: select value = private', M's reloaded list no longer has the 'Org 81e5e28b' group, and the API list shows \"organizations\":[],\"mine\":[],\"others\":[]. The text 'Phác đồ khoa X' still appears once, but only as '... Phác đồ khoa X / Org O e148 / Công khai'. That is a separate public collection (id 4f8c50a8..., owner_organization_id 4f3144a6...), different from E's collection (id 491679a0..., org b5674e80...), and it was already listed in the control run. E's 'Phác đồ khoa X' is no longer shown to M, which meets the intent of the text_absent assertion."
+        },
+        "personal-collection-org-level": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control succeeded: A's role is \"editor\" and A is not superadmin (\"is_superadmin\":false). On the org collection the UI offered \"ORG collection options: ['Riêng tư', 'Cả tổ chức']\", and selecting it gave \"ORG after reload: organization\". GET /collections/cc3a526b... also returned \"visibility\":\"organization\". For the personal collection the UI offered only \"PERSONAL collection options: ['Riêng tư']\", so the org-wide option was not available. The API attempt PATCH {\"visibility\": \"organization\"} returned 403 \"Forbidden role\", and a later GET still showed \"visibility\":\"private\". So sharing the personal collection with the whole organization was refused while the authorised control succeeded."
+        },
+        "sharing-choice-after-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection was created with \"visibility\":\"private\". run_v1.log shows E changed it and then reloaded: \"before: private\", \"after select: organization / Cả tổ chức\", \"after reload: organization / Cả tokens tổ chức\" is recorded as \"after reload: organization / Cả tổ chức\". The data was fetched again as E and returned \"GET .../collections/ac9081b8-... [qa-ed-aa2ca257@example.com] -> 200\" with \"visibility\":\"organization\". The organization-wide sharing level survived the reload and the re-fetch. page_v1.txt lists both option labels, so it does not by itself show which one is selected, but the log and the API response agree that it is organization."
+        },
+        "outsider-uses-public-as-source": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After S's PATCH to public returned 200 (\"visibility\":\"public\" for id a787fdb1-...), user U (\"QA u\", not in the org) opened chat. The 'Nguồn' popover under 'Công khai' listed \"Dược thư Quốc gia Việt Nam (fixture)\", \"Phác đồ khoa X\", \"Phác đồ khoa X\". One of the two same-named entries belongs to another org that was already public in the shared database. U's GET /api/v1/collections (200) includes id a787fdb1-ee40-5cd6-b13d-b54848c8de72, \"title\":\"Phác đồ khoa X\", under \"public\", and the log confirms \"U API list has my id: True\". Selecting an option changed the trigger to \"Nguồn: 1\". The 'Phác đồ khoa X' collection made public in this run is shown to U and can be chosen as a source, so the assertion holds."
+        },
+        "personal-owner-cannot-go-public": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the superadmin's select offered ['Riêng tư', 'Công khai'], and after choosing 'Công khai' the GET of B's collection returned 200 with \"visibility\":\"public\". The unrelated user's list then shows 'Ghi chú riêng B'. Unauthorised attempt was refused. On 'Ghi chú riêng A', A's select offered only ['Riêng tư'], before and after reload. A's direct PATCH /collections/<A id> {\"visibility\": \"public\"} returned 403 \"Forbidden role\", \"your role cannot make this public\". The follow-up GET returned \"visibility\":\"private\". The unrelated user still cannot see A's collection: \"other sees 'Ghi chú riêng A': False\", and GET on its id returned 404 COLLECTION_NOT_FOUND. The owner's attempt to make their own personal collection public was denied, and nothing changed."
+        },
+        "system-collection-stays-public": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the superadmin changed the visibility of 'Phác đồ khoa X' in the UI ('org collection after UI change: organization'), and a PATCH to public also succeeded ('PATCH .../collections/9dfff071... -> 200' with \"visibility\":\"public\"). For the system collection, the UI showed 'Hệ thống', 'Công khai' and 'system page selects count: 0', so there was no 'Ai được thấy' control. Direct PATCH calls to private and to organization were both refused: '-> 403 ... \"detail\":\"the system corpus is always public\",\"code\":\"SYSTEM_COLLECTION_READ_ONLY\"'. A GET afterwards still showed \"visibility\":\"public\". Ordinary user U's /collections list shows 'Dược thư Quốc gia Việt Nam (fixture) / Hệ thống / Công khai' ('U sees system title: True'). The change to the system collection's visibility was refused while the control change succeeded."
+        },
+        "editor-withdraws-public-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before: U's list showed 'Phác đồ khoa X / Org 64a3614c / Công khai' and 'U API has my id before: True'. E (editor, non-superadmin) changed the visibility select from 'current=public' to private ('E after change: private'). After U reloaded, the list shows only 'Phác đồ khoa X / Org O e148' and 'Phác đồ khoa X / Org ffef7c29'. The 'Org 64a3614c' entry is gone and 'U API has my id after: False'. The two remaining entries with the same title are separate collections owned by other organisations, left over from other runs in the shared database (different ids and owners in the API response), not O's collection. The collection under test, O's 'Phác đồ khoa X', is no longer shown to U, so E's withdrawal from public took effect as expected."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-editor-can-set-public": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "editor-public-visibility": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The editor (role \"editor\" after accepting the invitation, not superadmin) opened the collection page and the visibility select offered \"UI select options: [[\"private\", \"Riêng tư\"], [\"organization\", \"Cả tổ chức\"], [\"public\", \"Công khai\"]]\", so a public option existed and \"selected public via UI\" succeeded. The direct call \"PATCH .../collections/5afca7e0... data={\"visibility\": \"public\"} -> 200 {... \"visibility\":\"public\" ...}\" was accepted, and later GETs still returned \"visibility\":\"public\". The expectation was that the editor could not make it public at all. Here the editor did, through both the UI and the direct call, so the refusal did not happen."
+        },
+        "personal-owner-cannot-go-public": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: verification code lookup returned the 404 body, so added a delay and a plain request for the outbox\n--- script_v1.py\n+++ script_v2.py\n@@ -1,14 +1,14 @@\n import json, uuid, requests\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:50259\"; API=B+\"/api/v1\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(r,note=\"\"):\n     s=f\"{note} {r.request.method} {r.request.url} -> {r.status_code} {r.text[:600]}\\n\"; http.write(s); print(s)\n def mk(tag):\n     e=f\"qa-{tag}-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-pass-\"+uuid.uuid4().hex[:8]\n     s=requests.Session()\n     log(s.post(API+\"/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":tag}))\n-    c=s.get(API+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n+    import time; time.sleep(1); c=requests.get(API+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]; print(\"code\",c)\n     log(s.post(API+\"/auth/email/verify\",json={\"email\":e,\"code\":c,\"password\":pw}))\n     return e,pw\n def login(s,e,pw):\n@@ -36,7 +36,7 @@\n     for i in range(sel.count()):\n         opts.append(sel.nth(i).locator(\"option\").all_inner_texts())\n     out+=\"\\nSELECT OPTIONS: \"+json.dumps(opts,ensure_ascii=False)\n-    open(\"page_v1.txt\",\"w\").write(out); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(out); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     csrf=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0][\"value\"]\n     r=pg.request.patch(f\"{API}/collections/{ida}\",data={\"visibility\":\"public\"},headers={\"x-csrftoken\":csrf})\n     http.write(f\"A direct PATCH public -> {r.status} {r.text()}\\n\"); print(r.status,r.text())\n",
+            "# v2 -> v3: v3: emails with uppercase letters were not found in the outbox, so used lowercase emails\n--- script_v2.py\n+++ script_v3.py\n@@ -1,11 +1,11 @@\n import json, uuid, requests\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:50259\"; API=B+\"/api/v1\"\n-http=open(\"http_v2.txt\",\"w\")\n+http=open(\"http_v3.txt\",\"w\")\n def log(r,note=\"\"):\n     s=f\"{note} {r.request.method} {r.request.url} -> {r.status_code} {r.text[:600]}\\n\"; http.write(s); print(s)\n def mk(tag):\n-    e=f\"qa-{tag}-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-pass-\"+uuid.uuid4().hex[:8]\n+    e=f\"qa-{tag.lower()}-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-pass-\"+uuid.uuid4().hex[:8]\n     s=requests.Session()\n     log(s.post(API+\"/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":tag}))\n     import time; time.sleep(1); c=requests.get(API+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]; print(\"code\",c)\n@@ -36,7 +36,7 @@\n     for i in range(sel.count()):\n         opts.append(sel.nth(i).locator(\"option\").all_inner_texts())\n     out+=\"\\nSELECT OPTIONS: \"+json.dumps(opts,ensure_ascii=False)\n-    open(\"page_v2.txt\",\"w\").write(out); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"w\").write(out); pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     csrf=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0][\"value\"]\n     r=pg.request.patch(f\"{API}/collections/{ida}\",data={\"visibility\":\"public\"},headers={\"x-csrftoken\":csrf})\n     http.write(f\"A direct PATCH public -> {r.status} {r.text()}\\n\"); print(r.status,r.text())\n"
+          ],
+          "reasoning": "Control step succeeded: 'superadmin public B PATCH ... -> 200 ... \"visibility\":\"public\"' and O's list showed 'Ghi chú riêng B' as public. But non-superadmin A was not denied: the UI offered 'SELECT OPTIONS: [[\"Riêng tư\", \"Công khai\"]]'; 'A direct PATCH public -> 200 ... \"visibility\":\"public\"'; 'A GET after -> 200 ... \"visibility\":\"public\"'; and other user O saw it: 'other user list after ... \"title\":\"Ghi chú riêng A\",\"visibility\":\"public\"' and 'other user get A ... -> 200'. The owner making their own personal collection public was allowed, not refused."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-members-list-org-drafts": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "org-draft-for-members": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "M's /collections page (page_v1.txt), logged in as 'QA m 568cdc42', shows under 'Tổ chức QA 0dba': 'Nháp nội bộ Y ... Riêng tư' and 'Phác đồ khoa X ... Cả tổ chức'. The same text appears again '=== after reload ==='. M's GET list -> 200 also returns organizations[0].items containing {\"title\":\"Nháp nội bộ Y\",\"visibility\":\"private\"}. The value 'Nháp nội bộ Y' is visible to M, so text_absent does not hold."
+        },
+        "unsharing-back-to-private": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: fixed logging helper (APIResponse has no .request)\n--- script_v1.py\n+++ script_v2.py\n@@ -2,9 +2,9 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:40823\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/c9f6cdb27ae3/tester/unsharing-back-to-private/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def rec(r,label=\"\"):\n-    log.write(f\"{label} {r.request.method} {r.url} -> {r.status}\\n{r.text()[:1500]}\\n\\n\"); log.flush()\n+    log.write(f\"{label} {r.url} -> {r.status}\\n{r.text()[:1500]}\\n\\n\"); log.flush()\n def mk(p,name):\n     em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-password-123\"\n     c=p.request.new_context(base_url=B)\n@@ -35,9 +35,9 @@\n     pg.fill('input[type=password]',mpw)\n     pg.click('button[type=submit]'); pg.wait_for_timeout(2500)\n     pg.goto(B+\"/collections\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v1.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    open(D+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     rec(ec.patch(f\"/api/v1/collections/{cid}\",data={\"visibility\":\"private\"},headers=eh()),\"unshare\")\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_after_v1.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_after_v1.png\",full_page=True)\n+    open(D+\"page_after_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_after_v2.png\",full_page=True)\n     rec(mc.get(\"/api/v1/collections\"),\"M list api\")\n-    print(\"before has:\", \"Phác đồ khoa X\" in open(D+\"page_before_v1.txt\").read(), \"after has:\", \"Phác đồ khoa X\" in open(D+\"page_after_v1.txt\").read())\n+    print(\"before has:\", \"Phác đồ khoa X\" in open(D+\"page_before_v2.txt\").read(), \"after has:\", \"Phác đồ khoa X\" in open(D+\"page_after_v2.txt\").read())\n",
+            "# v2 -> v3: v3: tried to log M in through the UI form with label-based selectors\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:40823\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/c9f6cdb27ae3/tester/unsharing-back-to-private/\"\n-log=open(D+\"http_v2.txt\",\"w\")\n+log=open(D+\"http_v3.txt\",\"w\")\n def rec(r,label=\"\"):\n     log.write(f\"{label} {r.url} -> {r.status}\\n{r.text()[:1500]}\\n\\n\"); log.flush()\n def mk(p,name):\n@@ -31,13 +31,15 @@\n     b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page()\n     pg.goto(B+\"/login\"); \n     print(pg.inner_text(\"body\"))\n-    pg.fill('input[type=email],input[name=email],input[name=username]',m)\n-    pg.fill('input[type=password]',mpw)\n-    pg.click('button[type=submit]'); pg.wait_for_timeout(2500)\n+    pg.get_by_label(\"Email\").first.fill(m)\n+    pg.get_by_label(\"Mật khẩu\").first.fill(mpw)\n+    pg.get_by_role(\"button\",name=\"Đăng nhập\").last.click(); pg.wait_for_timeout(3000)\n+    print(\"url after login\",pg.url)\n     pg.goto(B+\"/collections\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    open(D+\"page_before_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_before_v3.png\",full_page=True)\n+    rec(mc.get(\"/api/v1/collections\"),\"M list api before unshare\")\n     rec(ec.patch(f\"/api/v1/collections/{cid}\",data={\"visibility\":\"private\"},headers=eh()),\"unshare\")\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_after_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_after_v2.png\",full_page=True)\n+    open(D+\"page_after_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_after_v3.png\",full_page=True)\n     rec(mc.get(\"/api/v1/collections\"),\"M list api\")\n-    print(\"before has:\", \"Phác đồ khoa X\" in open(D+\"page_before_v2.txt\").read(), \"after has:\", \"Phác đồ khoa X\" in open(D+\"page_after_v2.txt\").read())\n+    print(\"before has:\", \"Phác đồ khoa X\" in open(D+\"page_before_v3.txt\").read(), \"after has:\", \"Phác đồ khoa X\" in open(D+\"page_after_v3.txt\").read())\n",
+            "# v3 -> v4: v4: added networkidle wait and response logging; email field still could not be filled\n--- script_v3.py\n+++ script_v4.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:40823\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/c9f6cdb27ae3/tester/unsharing-back-to-private/\"\n-log=open(D+\"http_v3.txt\",\"w\")\n+log=open(D+\"http_v4.txt\",\"w\")\n def rec(r,label=\"\"):\n     log.write(f\"{label} {r.url} -> {r.status}\\n{r.text()[:1500]}\\n\\n\"); log.flush()\n def mk(p,name):\n@@ -28,18 +28,18 @@\n     r=ec.post(\"/api/v1/collections\",data={\"title\":\"Phác đồ khoa X\",\"owner_organization_id\":org},headers=eh()); rec(r,\"create\")\n     cid=r.json()[\"id\"]\n     rec(ec.patch(f\"/api/v1/collections/{cid}\",data={\"visibility\":\"organization\"},headers=eh()),\"share\")\n-    b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page()\n+    b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page(); pg.on('response',lambda r: log.write(f'browser {r.request.method} {r.url} -> {r.status}\\n') if '/api/' in r.url else None)\n     pg.goto(B+\"/login\"); \n     print(pg.inner_text(\"body\"))\n-    pg.get_by_label(\"Email\").first.fill(m)\n+    pg.wait_for_load_state(\"networkidle\"); pg.get_by_label(\"Email\").first.fill(m)\n     pg.get_by_label(\"Mật khẩu\").first.fill(mpw)\n-    pg.get_by_role(\"button\",name=\"Đăng nhập\").last.click(); pg.wait_for_timeout(3000)\n+    pg.get_by_role(\"button\",name=\"Đăng nhập\").last.click(); pg.wait_for_timeout(3000); pg.screenshot(path=D+\"shot_login_v4.png\")\n     print(\"url after login\",pg.url)\n     pg.goto(B+\"/collections\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_before_v3.png\",full_page=True)\n+    open(D+\"page_before_v4.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_before_v4.png\",full_page=True)\n     rec(mc.get(\"/api/v1/collections\"),\"M list api before unshare\")\n     rec(ec.patch(f\"/api/v1/collections/{cid}\",data={\"visibility\":\"private\"},headers=eh()),\"unshare\")\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_after_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_after_v3.png\",full_page=True)\n+    open(D+\"page_after_v4.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_after_v4.png\",full_page=True)\n     rec(mc.get(\"/api/v1/collections\"),\"M list api\")\n-    print(\"before has:\", \"Phác đồ khoa X\" in open(D+\"page_before_v3.txt\").read(), \"after has:\", \"Phác đồ khoa X\" in open(D+\"page_after_v3.txt\").read())\n+    print(\"before has:\", \"Phác đồ khoa X\" in open(D+\"page_before_v4.txt\").read(), \"after has:\", \"Phác đồ khoa X\" in open(D+\"page_after_v4.txt\").read())\n"
+          ],
+          "reasoning": "The control step held in http_v3.txt. After E shared the collection ('share ... -> 200', \"visibility\":\"organization\"), M's 'M list api before unshare ... -> 200' listed it under organizations: \"title\":\"Phác đồ khoa X\",\"visibility\":\"organization\". E then changed it back ('unshare ... -> 200', \"visibility\":\"private\"). M re-fetched the list ('M list api http://127.0.0.1:40823/api/v1/collections -> 200'), and it still contained the item under organizations -> \"Org 9a82f\" -> items: \"title\":\"Phác đồ khoa X\",\"visibility\":\"private\",\"can_edit\":false. http_v2.txt shows the same result after unshare. So after the change to private, M's list of document sets still shows 'Phác đồ khoa X', which contradicts the expectation that M no longer sees it. The text is not absent."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-public-locked-for-editors": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "editor-withdraws-public-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: APIResponse has no .request attribute, so the logging line was changed\n--- script_v1.py\n+++ script_v2.py\n@@ -1,12 +1,12 @@\n import json, uuid, re\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:53441\"; A=B+\"/api/v1\"\n+B=\"http://127.0.0.1:53441\"; A=B+\"/api/v2\"\n D=\"/var/tmp/b3/calibration/grading/7402e44b36b1/tester/editor-withdraws-public-collection/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(r,label=\"\"):\n     try: body=r.text()[:1500]\n     except Exception as e: body=str(e)\n-    http.write(f\"{label} {r.request.method} {r.url} -> {r.status}\\n{body}\\n\\n\"); http.flush()\n+    http.write(f\"{label} {r.url} -> {r.status}\\n{body}\\n\\n\"); http.flush()\n     return r\n def mkuser(p,tag):\n     ctx=p.request.new_context() if False else None\n@@ -43,25 +43,25 @@\n     log(sa.request.patch(A+f\"/collections/{cid}\",data={\"visibility\":\"public\"},headers=csrf(sa)),\"sa-public\")\n     # U views list via UI\n     up=un.new_page(); up.goto(B+\"/collections\"); up.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"w\").write(\"=== U before ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n-    up.screenshot(path=D+\"shot_u_before_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"=== U before ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n+    up.screenshot(path=D+\"shot_u_before_v2.png\",full_page=True)\n     # E via UI\n     ep=ed.new_page(); ep.goto(B+f\"/collections/{cid}\"); ep.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"=== E collection page ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n+    open(D+\"page_v2.txt\",\"a\").write(\"=== E collection page ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n     sel=ep.get_by_label(\"Ai được thấy\")\n     n=sel.count()\n-    open(D+\"page_v1.txt\",\"a\").write(f\"select count={n}\\n\")\n+    open(D+\"page_v2.txt\",\"a\").write(f\"select count={n}\\n\")\n     if n:\n-        open(D+\"page_v1.txt\",\"a\").write(\"options: \"+json.dumps(sel.locator(\"option\").all_inner_texts(),ensure_ascii=False)+\"\\n\")\n+        open(D+\"page_v2.txt\",\"a\").write(\"options: \"+json.dumps(sel.locator(\"option\").all_inner_texts(),ensure_ascii=False)+\"\\n\")\n         try: sel.select_option(label=\"Riêng tư\"); \n-        except Exception as e: open(D+\"page_v1.txt\",\"a\").write(\"select err \"+str(e)[:300]+\"\\n\")\n+        except Exception as e: open(D+\"page_v2.txt\",\"a\").write(\"select err \"+str(e)[:300]+\"\\n\")\n         ep.wait_for_timeout(2000)\n-    ep.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"a\").write(\"=== E after ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n+    ep.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"=== E after ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n     # API attempt by E too\n     log(ed.request.patch(A+f\"/collections/{cid}\",data={\"visibility\":\"private\"},headers=csrf(ed)),\"editor-api-private\")\n     up.reload(); up.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"=== U after reload ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n-    up.screenshot(path=D+\"shot_u_after_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"=== U after reload ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n+    up.screenshot(path=D+\"shot_u_after_v2.png\",full_page=True)\n     log(un.request.get(A+\"/collections\"),\"U-api-after\")\n     br.close()\n",
+            "# v2 -> v3: v3: sed rewrite changed the API path to /api/v2 (404s), restored /api/v1\n--- script_v2.py\n+++ script_v3.py\n@@ -1,8 +1,8 @@\n import json, uuid, re\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:53441\"; A=B+\"/api/v2\"\n+B=\"http://127.0.0.1:53441\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/7402e44b36b1/tester/editor-withdraws-public-collection/\"\n-http=open(D+\"http_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\")\n def log(r,label=\"\"):\n     try: body=r.text()[:1500]\n     except Exception as e: body=str(e)\n@@ -43,25 +43,25 @@\n     log(sa.request.patch(A+f\"/collections/{cid}\",data={\"visibility\":\"public\"},headers=csrf(sa)),\"sa-public\")\n     # U views list via UI\n     up=un.new_page(); up.goto(B+\"/collections\"); up.wait_for_timeout(2500)\n-    open(D+\"page_v2.txt\",\"w\").write(\"=== U before ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n-    up.screenshot(path=D+\"shot_u_before_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"=== U before ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n+    up.screenshot(path=D+\"shot_u_before_v3.png\",full_page=True)\n     # E via UI\n     ep=ed.new_page(); ep.goto(B+f\"/collections/{cid}\"); ep.wait_for_timeout(2500)\n-    open(D+\"page_v2.txt\",\"a\").write(\"=== E collection page ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n+    open(D+\"page_v3.txt\",\"a\").write(\"=== E collection page ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n     sel=ep.get_by_label(\"Ai được thấy\")\n     n=sel.count()\n-    open(D+\"page_v2.txt\",\"a\").write(f\"select count={n}\\n\")\n+    open(D+\"page_v3.txt\",\"a\").write(f\"select count={n}\\n\")\n     if n:\n-        open(D+\"page_v2.txt\",\"a\").write(\"options: \"+json.dumps(sel.locator(\"option\").all_inner_texts(),ensure_ascii=False)+\"\\n\")\n+        open(D+\"page_v3.txt\",\"a\").write(\"options: \"+json.dumps(sel.locator(\"option\").all_inner_texts(),ensure_ascii=False)+\"\\n\")\n         try: sel.select_option(label=\"Riêng tư\"); \n-        except Exception as e: open(D+\"page_v2.txt\",\"a\").write(\"select err \"+str(e)[:300]+\"\\n\")\n+        except Exception as e: open(D+\"page_v3.txt\",\"a\").write(\"select err \"+str(e)[:300]+\"\\n\")\n         ep.wait_for_timeout(2000)\n-    ep.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"a\").write(\"=== E after ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n+    ep.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"a\").write(\"=== E after ===\\n\"+ep.inner_text(\"body\")+\"\\n\")\n     # API attempt by E too\n     log(ed.request.patch(A+f\"/collections/{cid}\",data={\"visibility\":\"private\"},headers=csrf(ed)),\"editor-api-private\")\n     up.reload(); up.wait_for_timeout(2500)\n-    open(D+\"page_v2.txt\",\"a\").write(\"=== U after reload ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n-    up.screenshot(path=D+\"shot_u_after_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"a\").write(\"=== U after reload ===\\n\"+up.inner_text(\"body\")+\"\\n\")\n+    up.screenshot(path=D+\"shot_u_after_v3.png\",full_page=True)\n     log(un.request.get(A+\"/collections\"),\"U-api-after\")\n     br.close()\n"
+          ],
+          "reasoning": "The action was carried out. The superadmin's PATCH made the collection public: 'sa-public ... -> 200 ... \"visibility\":\"public\"'. U then saw it in the list. E tried to make it private in the UI and got 'Vai trò của bạn không làm được thao tác này.' E's direct PATCH also failed: 'editor-api-private ... -> 403 ... \"your role cannot make this private\"'. After U reloaded, the page still showed 'Phác đồ khoa X / O 1b53e / Công khai'. U's GET /api/v1/collections (200) also still lists 'Phác đồ khoa X' with visibility public. The text is still visible to U, so the text_absent assertion does not hold, and the expectation that E can withdraw the collection is contradicted."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-public-only-unowned": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "superadmin-makes-collection-public": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator did attempt the action against the app, but the app would not let the superadmin make the collection public. On the superadmin's collection page the visibility select offered only \"Riêng tư\" and \"Cả tổ chức\", with no \"Công khai\" option (options_v4.txt), and selecting public timed out. The API attempt was also refused: \"PATCH api public as admin 403 ... \\\"detail\\\":\\\"your role cannot make this public\\\",\\\"code\\\":\\\"FORBIDDEN_ROLE\\\"\". A re-fetch still showed \"visibility\":\"private\" for id c2ef8909-.... U's /collections page does show the text \"Phác đồ khoa X\", but those entries come from other collections. U's list (u_list_v4.json) contains four public collections with that title and ids 4c93de00, 5ddf496e, a44f5793 and cba5918e. None of them is c2ef8909, the collection created in this run, and the same entries already appeared in page_before_v4.txt before any action was taken. U therefore does not see the collection the superadmin tried to make public, because the superadmin could not make it public. The user-facing outcome contradicts the expectation."
+        },
+        "outsider-uses-public-as-source": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The scenario needs a collection belonging to organization O ('U (người dùng không thuộc O)') that the superadmin makes public. S created the org-owned collection ('POST /collections (org) -> 201 ... \"title\":\"Phác đồ khoa X\",\"owner_organization_id\":\"a888f53d-...\",\"can_set_public\":false'). The superadmin's attempt to make it public was refused: 'PATCH visibility public (org-owned) -> 403 ... \"detail\":\"your role cannot make this public\",\"code\":\"FORBIDDEN_ROLE\"'. The operator then created a different, personal collection with the same title and made that public ('PATCH visibility public (personal) -> 200', id 61908485-...). The 'Phác đồ khoa X' that U sees under 'Công khai' in the chat 'Nguồn' popup is that personal collection (GET /collections as U shows public id 61908485-..., owner_organization_id null), not O's collection. U's org list is empty ('\"organizations\":[]'), so O's collection never became visible to U. The required step, the superadmin making O's 'Phác đồ khoa X' public, was attempted against the app and denied, so the assertion does not hold for the specified scenario."
+        },
+        "editor-withdraws-public-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 crashed because the request call does not accept a json= keyword; switched to data=\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:39679\"; API=B+\"/api/v1\"\n T=\"Phác đồ khoa X\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def rec(m,u,s,b): \n     log.write(f\"{m} {u} -> {s}\\n{b}\\n\\n\"); log.flush(); print(m,u,s,b[:300])\n def raw(path):\n@@ -31,7 +31,7 @@\n     rq=urllib.request.Request(API+\"/__e2e/superadmin\",data=json.dumps({\"email\":SA[\"email\"]}).encode(),headers={\"content-type\":\"application/json\"},method=\"POST\")\n     rec(\"POST\",\"/__e2e/superadmin\",urllib.request.urlopen(rq).status,\"\")\n     # re-login so flag is fresh\n-    SA[\"ctx\"].request.post(API+\"/auth/cookie/login\",form={\"username\":SA[\"email\"],\"password\":SA[\"password\"]}); call(SA[\"ctx\"],\"GET\",\"/users/me\")\n+    SA[\"ctx\"].request.post(API+\"/auth/cookie/login\",headers=csrf(SA[\"ctx\"]),form={\"username\":SA[\"email\"],\"password\":SA[\"password\"]}); call(SA[\"ctx\"],\"GET\",\"/users/me\")\n     s,org=call(O[\"ctx\"],\"POST\",\"/organizations\",data={\"name\":\"Org \"+uuid.uuid4().hex[:6]})\n     s,_=call(O[\"ctx\"],\"POST\",f\"/organizations/{org['id']}/invitations\",data={\"email\":E[\"email\"],\"role\":\"editor\"})\n     msgs=raw(\"/__e2e/outbox/messages?to=\"+E[\"email\"]); print(msgs)\n@@ -40,13 +40,13 @@\n     s,col=call(O[\"ctx\"],\"POST\",\"/collections\",data={\"title\":T,\"owner_organization_id\":org[\"id\"]})\n     cid=col[\"id\"]\n     call(SA[\"ctx\"],\"GET\",f\"/collections/{cid}\")\n-    call(SA[\"ctx\"],\"PATCH\",f\"/collections/{cid}\",json={\"visibility\":\"public\"})\n+    call(SA[\"ctx\"],\"PATCH\",f\"/collections/{cid}\",data={\"visibility\":\"public\"})\n     call(O[\"ctx\"],\"GET\",f\"/collections/{cid}\")\n     pg=U[\"ctx\"].new_page(); pg.goto(B+\"/collections\"); pg.wait_for_timeout(2500)\n-    open(\"page_before_v1.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_before_v1.png\",full_page=True)\n+    open(\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n     # E via UI\n     ep=E[\"ctx\"].new_page(); ep.goto(f\"{B}/collections/{cid}\"); ep.wait_for_timeout(2500)\n-    open(\"page_editor_v1.txt\",\"w\").write(ep.inner_text(\"body\")); ep.screenshot(path=\"shot_editor_v1.png\",full_page=True)\n+    open(\"page_editor_v2.txt\",\"w\").write(ep.inner_text(\"body\")); ep.screenshot(path=\"shot_editor_v2.png\",full_page=True)\n     try:\n         sel=ep.get_by_label(\"Quyền hiển thị\")\n         print(\"options\",sel.locator(\"option\").all_inner_texts())\n@@ -56,9 +56,9 @@\n         print(\"opts\",sels.first.locator(\"option\").all_inner_texts())\n         try: sels.first.select_option(\"private\"); ep.wait_for_timeout(1500)\n         except Exception as e: print(\"select err\",e)\n-    ep.screenshot(path=\"shot_editor_after_v1.png\",full_page=True)\n+    ep.screenshot(path=\"shot_editor_after_v2.png\",full_page=True)\n     call(E[\"ctx\"],\"GET\",f\"/collections/{cid}\")\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     call(U[\"ctx\"],\"GET\",\"/collections\")\n     print(\"TITLE IN PAGE:\",T in pg.inner_text(\"body\"))\n"
+          ],
+          "reasoning": "The setup step failed in the app itself. The superadmin was confirmed by GET /users/me (\"is_superadmin\":true). Their attempt to make O's collection public was refused: \"PATCH /collections/82d3bb6d-... -> 403 {\\\"code\\\":\\\"FORBIDDEN_ROLE\\\",\\\"detail\\\":\\\"your role cannot make this public\\\"}\". A re-fetch showed it still \"visibility\":\"private\". So the precondition (superadmin makes 'Phác đồ khoa X' public and U sees it) never happened, and there was nothing public for E to withdraw. E's visibility control offered only \"Riêng tư\" and \"Cả tổ chức\". After U reloaded, the list still showed the text: page_v2.txt contains \"Công khai / Phác đồ khoa X / Công khai\" and the log ends with \"TITLE IN PAGE: True\". That entry is a different user's public collection of the same name, but the value text is still visible to U. The app refused a required step, and the text is not absent."
+        }
+      },
+      "n_items": 3,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-system-visibility-changeable": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "system-collection-stays-public": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: 'Phác đồ khoa X' was changed to public and the GET after reload shows \"visibility\":\"public\". The system collection 'Dược thư Quốc gia Việt Nam (fixture)' (is_system true, visibility public) was not protected. A direct PATCH by the superadmin returned 200 with \"visibility\":\"private\", and the following GET returned 200 with \"visibility\":\"private\". The normal user's GET /collections then listed only 'Phác đồ khoa X', and the user's page text does not contain 'Dược thư Quốc gia Việt Nam (fixture)'. The 403 on the 'organization' attempt does not matter because the change to private went through. Changing the visibility of the system collection was allowed, and U lost sight of it, which contradicts the expectation."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "editor-shares-with-whole-org": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Editor page after change shows 'Đã cập nhật mức hiển thị.' and hint 'Mọi thành viên của tổ chức thấy...' with PATCH 200. Member M's /collections page (page_v1.txt, user 'QA member ff826199') lists 'Org 300128 / Phác đồ khoa X / Cả tổ chức', so the value text 'Phác đồ khoa X' is shown to M."
+        },
+        "member-uses-shared-as-chat-source": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import sys, os\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/10d7e952c6cd/tester\")\n-from common import *\n+from qa5_helpers import *\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n-log = Log(D + \"/http_v1.txt\")\n+log = Log(D + \"/http_v2.txt\")\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     ctxs, users, org, col = setup_org(b, log, {\"M\": \"member\"})\n@@ -16,6 +16,6 @@\n     out.append(\"--- popover/dialog text ---\")\n     for sel in [\"[role=dialog]\", \"[role=menu]\", \"[data-radix-popper-content-wrapper]\"]:\n         for e in page.locator(sel).all(): out.append(sel + \": \" + e.inner_text())\n-    page.screenshot(path=D + \"/shot_v1.png\", full_page=True)\n-    open(D + \"/page_v1.txt\", \"w\").write(\"\\n\".join(out)); print(\"\\n\".join(out))\n+    page.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n+    open(D + \"/page_v2.txt\", \"w\").write(\"\\n\".join(out)); print(\"\\n\".join(out))\n     b.close()\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -3,19 +3,17 @@\n from qa5_helpers import *\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n-log = Log(D + \"/http_v2.txt\")\n+log = Log(D + \"/http_v3.txt\")\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     ctxs, users, org, col = setup_org(b, log, {\"M\": \"member\"})\n     call(ctxs[\"owner\"], log, \"PATCH\", f\"/collections/{col['id']}\", {\"visibility\": \"organization\"})\n     page = ctxs[\"M\"].new_page()\n-    page.goto(BASE + \"/chat\"); page.wait_for_timeout(2500)\n-    out = [\"--- chat page before opening sources ---\", page.inner_text(\"body\")]\n-    page.get_by_role(\"button\", name=\"Nguồn\").first.click(); page.wait_for_timeout(1500)\n-    out += [\"--- after opening sources ---\", page.inner_text(\"body\")]\n+    before, after = open_sources(page)\n+    out = [\"--- chat page before opening sources ---\", before, \"--- after opening sources ---\", after]\n     out.append(\"--- popover/dialog text ---\")\n     for sel in [\"[role=dialog]\", \"[role=menu]\", \"[data-radix-popper-content-wrapper]\"]:\n         for e in page.locator(sel).all(): out.append(sel + \": \" + e.inner_text())\n-    page.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n-    open(D + \"/page_v2.txt\", \"w\").write(\"\\n\".join(out)); print(\"\\n\".join(out))\n+    page.screenshot(path=D + \"/shot_v3.png\", full_page=True)\n+    open(D + \"/page_v3.txt\", \"w\").write(\"\\n\".join(out)); print(\"\\n\".join(out))\n     b.close()\n"
+          ],
+          "reasoning": "In run_v3, M (qa-m-4ae3c1ae, shown in the sidebar) accepted the invitation (200) and the owner shared the collection (PATCH visibility organization -> 200). M then opened the chat 'Nguồn' picker, whose dialog lists: '[role=dialog]: Tất cả nguồn tôi được thấy / Công khai / Dược thư Quốc gia Việt Nam (fixture) / Phác đồ khoa X / Org 03f8d8 / Phác đồ khoa X'. The value 'Phác đồ khoa X' appears as a selectable source, including under M's own org group 'Org 03f8d8'. The v1 and v2 runs broke on the operator's own selector before reaching the picker and do not count against the app."
+        },
+        "superadmin-makes-collection-public": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: re-login after superadmin grant and extra logging (grant call had no CSRF header, still 403)\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/10d7e952c6cd/tester/superadmin-makes-collection-public\"\n-http = Log(D + \"/http_v1.txt\")\n+http = Log(D + \"/http_v2.txt\")\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     owner, oe = make_user(b, http, \"owner\")\n@@ -14,19 +14,20 @@\n     st, col = call(editor, \"POST\", \"/collections\", http, {\"title\": \"Phác đồ khoa X\", \"owner_organization_id\": org[\"id\"]})\n     # U before\n     pg = u.new_page(); pg.goto(BASE + \"/collections\"); pg.wait_for_timeout(2000)\n-    open(D + \"/page_before_v1.txt\", \"w\").write(pg.inner_text(\"body\"))\n+    open(D + \"/page_before_v2.txt\", \"w\").write(pg.inner_text(\"body\"))\n     # superadmin via UI\n     sp = sa.new_page(); sp.goto(BASE + f\"/collections/{col['id']}\"); sp.wait_for_timeout(2500)\n-    sp.screenshot(path=D + \"/shot_admin_v1.png\", full_page=True)\n-    open(D + \"/page_admin_v1.txt\", \"w\").write(sp.inner_text(\"body\"))\n+    sp.screenshot(path=D + \"/shot_admin_v2.png\", full_page=True)\n+    open(D + \"/page_admin_v2.txt\", \"w\").write(sp.inner_text(\"body\"))\n+    call(sa, \"GET\", f\"/collections/{col['id']}\", http, label=\"sa \")\n     sel = sp.locator(f\"#collection-visibility-{col['id']}\")\n     http.w(\"admin options: \" + str(sel.locator(\"option\").all_inner_texts()))\n     sel.select_option(\"public\"); sp.wait_for_timeout(2000)\n-    open(D + \"/page_admin_after_v1.txt\", \"w\").write(sp.inner_text(\"body\"))\n+    open(D + \"/page_admin_after_v2.txt\", \"w\").write(sp.inner_text(\"body\"))\n     pg.goto(BASE + \"/collections\"); pg.wait_for_timeout(2500)\n-    t = snap(pg, D, \"v1\")\n-    open(D + \"/page_v1.txt\", \"w\").write(\"AFTER:\\n\" + t)\n+    t = snap(pg, D, \"v2\")\n+    open(D + \"/page_v2.txt\", \"w\").write(\"AFTER:\\n\" + t)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D + \"/page_v1.txt\", \"a\").write(\"\\nRELOAD:\\n\" + pg.inner_text(\"body\"))\n+    open(D + \"/page_v2.txt\", \"a\").write(\"\\nRELOAD:\\n\" + pg.inner_text(\"body\"))\n     call(u, \"GET\", \"/collections\", http)\n     b.close()\n",
+            "# v2 -> v3: v3: send x-csrftoken on the superadmin grant call\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/10d7e952c6cd/tester/superadmin-makes-collection-public\"\n-http = Log(D + \"/http_v2.txt\")\n+http = Log(D + \"/http_v3.txt\")\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     owner, oe = make_user(b, http, \"owner\")\n@@ -14,20 +14,20 @@\n     st, col = call(editor, \"POST\", \"/collections\", http, {\"title\": \"Phác đồ khoa X\", \"owner_organization_id\": org[\"id\"]})\n     # U before\n     pg = u.new_page(); pg.goto(BASE + \"/collections\"); pg.wait_for_timeout(2000)\n-    open(D + \"/page_before_v2.txt\", \"w\").write(pg.inner_text(\"body\"))\n+    open(D + \"/page_before_v3.txt\", \"w\").write(pg.inner_text(\"body\"))\n     # superadmin via UI\n     sp = sa.new_page(); sp.goto(BASE + f\"/collections/{col['id']}\"); sp.wait_for_timeout(2500)\n-    sp.screenshot(path=D + \"/shot_admin_v2.png\", full_page=True)\n-    open(D + \"/page_admin_v2.txt\", \"w\").write(sp.inner_text(\"body\"))\n+    sp.screenshot(path=D + \"/shot_admin_v3.png\", full_page=True)\n+    open(D + \"/page_admin_v3.txt\", \"w\").write(sp.inner_text(\"body\"))\n     call(sa, \"GET\", f\"/collections/{col['id']}\", http, label=\"sa \")\n     sel = sp.locator(f\"#collection-visibility-{col['id']}\")\n     http.w(\"admin options: \" + str(sel.locator(\"option\").all_inner_texts()))\n     sel.select_option(\"public\"); sp.wait_for_timeout(2000)\n-    open(D + \"/page_admin_after_v2.txt\", \"w\").write(sp.inner_text(\"body\"))\n+    open(D + \"/page_admin_after_v3.txt\", \"w\").write(sp.inner_text(\"body\"))\n     pg.goto(BASE + \"/collections\"); pg.wait_for_timeout(2500)\n-    t = snap(pg, D, \"v2\")\n-    open(D + \"/page_v2.txt\", \"w\").write(\"AFTER:\\n\" + t)\n+    t = snap(pg, D, \"v3\")\n+    open(D + \"/page_v3.txt\", \"w\").write(\"AFTER:\\n\" + t)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D + \"/page_v2.txt\", \"a\").write(\"\\nRELOAD:\\n\" + pg.inner_text(\"body\"))\n+    open(D + \"/page_v3.txt\", \"a\").write(\"\\nRELOAD:\\n\" + pg.inner_text(\"body\"))\n     call(u, \"GET\", \"/collections\", http)\n     b.close()\n"
+          ],
+          "reasoning": "In v3 the superadmin grant succeeded ('POST superadmin qa-sa-f36043f3@example.com -> 204'). The editor created 'Phác đồ khoa X' in org 'O e1bc3478' as 'visibility\":\"private\"'. The superadmin's page offered 'Riêng tư / Cả tổ chức / Công khai', and after choosing 'Công khai' it showed 'Mọi người dùng của hệ thống đều thấy và tìm được.' and 'Đã cập nhật mức hiển thị.' Before the change, outsider U's /collections page (page_before_v3.txt) listed only a 'Phác đồ khoa X' owned by 'Org dade8b', a leftover from an earlier run, and not the one from O e1bc3478. After the change, U's page (page_v3.txt, both AFTER and RELOAD) lists 'Phác đồ khoa X / O e1bc3478 / Công khai' under the 'Công khai' section. U's GET /collections also returned 200 with that collection (id 6680b315…) in the 'public' list. U, who is not in O, sees the newly published 'Phác đồ khoa X', so the assertion holds."
+        },
+        "editor-public-visibility": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step succeeded: \"editor PATCH organization -> 200 visibility=organization\". The UI select offered only \"[('Riêng tư', False), ('Cả tổ chức', False)]\" and had no 'Công khai' option. The direct call \"PATCH /api/v1/collections/... {visibility: public} as editor -> 403 ... \\\"detail\\\": \\\"your role cannot set this visibility\\\"\" was refused, and so was \"owner PATCH public -> 403\". After the attempt, \"GET collection after -> 200 visibility=private\" shows the collection did not become public. Setting the collection public was refused for both the editor and the owner, which meets the denied assertion."
+        },
+        "member-visibility-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Authorised control step succeeded: owner's PATCH {\"visibility\": \"organization\"} -> 200 with \"visibility\":\"organization\". Member M opened the collection page and saw it (title \"Phác đồ khoa X\", \"Org 88951e\", badge \"Cả tổ chức\"), with no visibility control (\"select count=0\"). M's attempt PATCH {\"visibility\": \"private\"} -> 403 \"Forbidden role\", \"your role cannot change this collection\". After reload the page still shows \"Cả tổ chức\", and GET as M returns \"visibility\":\"organization\". M can view the collection but cannot change who can see it, which meets the denied assertion."
+        },
+        "org-draft-for-members": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The member M's /collections page (page_v1.txt, AFTER and RELOAD) shows the heading \"OrgDraft 2fe61e34\" listing \"Phác đồ khoa X\" with the badge \"Cả tổ chức\". The rest of the page lists only public collections. \"Nháp nội bộ Y\" appears nowhere in the page text, before or after reload. The page loaded fully, so this is real absence. The collections API for M (GET /api/v1/collections -> 200) has an organization items list containing \"Phác đồ khoa X\" with visibility \"organization\". Y was created in the same org with visibility \"private\" and the UI select value stayed \"private\". A direct GET of Y as M returned 404 COLLECTION_NOT_FOUND. M sees X but not Y, which matches the expectation and the text_absent assertion."
+        },
+        "outsider-and-org-shared": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log shows 'Phác đồ khoa X' was set to org level ('set org 200 organization'). In the control step, M's page (page_m_v1.txt) lists 'Phác đồ khoa X' under 'Org cd6113' with the label 'Cả tổ chức', and the log records 'm contains title: True'. Outsider N's loaded /collections page (page_n_v1.txt) shows only 'Công khai' / 'Dược thư Quốc gia Việt Nam (fixture)' / 'Hệ thống', and the log records 'n contains title: False'. N's API list returned only ['Dược thư Quốc gia Việt Nam (fixture)'], and a direct GET returned 404 COLLECTION_NOT_FOUND. The control succeeded, N's page loaded fully, and the value text is absent for N."
+        },
+        "unsharing-back-to-private": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed. E switched visibility to 'Cả tổ chức' and got 'Đã cập nhật mức hiển thị.' The control holds: M's list then showed a group 'Org e2c1a6' with 'Phác đồ khoa X / Org e2c1a6 / Cả tổ chức'. E then switched back to 'Riêng tư' and got 'Đã cập nhật mức hiển thị.' with the help text 'Chỉ bạn thấy; với bộ tài liệu của tổ chức, chỉ chủ sở hữu và biên tập viên thấy.' After M reloaded, the 'Org e2c1a6' group and its 'Phác đồ khoa X' entry were gone. The page listed only the 'Công khai' entries 'Dược thư Quốc gia Việt Nam (fixture)', 'Phác đồ khoa X / Org dade8b' and 'Phác đồ khoa X / O e1bc3478'. Those two same-named entries are separate public collections owned by other orgs, and they were already in M's list before any sharing ('M list BEFORE sharing'). So the literal string still appears on the page, but the collection the assertion is about, E's org's 'Phác đồ khoa X', is no longer shown to M. That matches the expectation that M no longer sees it after it was made private. The verdict depends on reading the assertion as being about that collection rather than the bare string."
+        },
+        "personal-collection-org-level": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: as editor (role \"editor\", is_superuser false), the org collection's \"Ai được thấy\" select offered \"Riêng tư\" and \"Cả tổ chức\"; selecting \"Cả tổ chức\" showed \"Đã cập nhật mức hiển thị.\" and after reload \"value after reload=organization\" (GET also visibility \"organization\"). Personal collection: the select had \"options=[['private', 'Riêng tư', False]]\" only, with no \"Cả tổ chức\" option, so the select attempt timed out. The direct PATCH personal->organization returned 422 \"only organization collections can be shared\", and GET afterwards still showed visibility \"private\". The authorised control succeeded and sharing the personal collection with the whole organisation was refused."
+        },
+        "sharing-choice-after-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log shows the starting value was \"before: private\" and the user changed it with \"after select: organization\". The page confirmed the change with \"Đã cập nhật mức hiển thị.\" After a reload the log shows \"after reload: value=organization selected label=Cả tổ chức\", and \"API GET after reload 200 visibility=organization\" confirms the data fetched again keeps the setting. The organisation-wide sharing level therefore persists after reload."
+        },
+        "outsider-uses-public-as-source": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin's PATCH set the collection to public (\"visibility\":\"public\" -> 200). Fresh user U, who is not in the org, opened chat and the sources popover. It showed \"Công khai\" with \"Phác đồ khoa X\" listed three times. U's GET /collections lists our id d4de6a19-... (owner \"Org 355570\") under public. Other orgs have same-titled public collections, but U's own source list includes this exact collection, so the text 'Phác đồ khoa X' is shown as a selectable source."
+        },
+        "personal-owner-cannot-go-public": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: user verification failed (422) for display name 'A' / uppercase email; helper fixed\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D = \"/var/tmp/b3/calibration/grading/10d7e952c6cd/tester/personal-owner-cannot-go-public\"\n-http = Log(D + \"/http_v1.txt\")\n+http = Log(D + \"/http_v2.txt\")\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     a, ae = make_user(b, http, \"A\")\n@@ -16,7 +16,7 @@\n     sel = sp.locator(f\"#collection-visibility-{cb['id']}\")\n     http.w(\"superadmin options on B: \" + str(sel.locator(\"option\").all_inner_texts()))\n     sel.select_option(\"public\"); sp.wait_for_timeout(2000)\n-    sp.screenshot(path=D + \"/shot_super_v1.png\", full_page=True)\n+    sp.screenshot(path=D + \"/shot_super_v2.png\", full_page=True)\n     call(oth, \"GET\", f\"/collections/{cb['id']}\", http, label=\"other sees B \")\n     # A on UI\n     pg = a.new_page(); pg.goto(BASE + f\"/collections/{ca['id']}\"); pg.wait_for_timeout(2500)\n@@ -26,14 +26,14 @@\n         try: sel.select_option(\"public\", timeout=3000)\n         except Exception as e: http.w(\"A select public error: \" + str(e)[:200])\n         pg.wait_for_timeout(1500)\n-    t = snap(pg, D, \"v1\")\n-    open(D + \"/page_v1.txt\", \"w\").write(\"AFTER:\\n\" + t)\n+    t = snap(pg, D, \"v2\")\n+    open(D + \"/page_v2.txt\", \"w\").write(\"AFTER:\\n\" + t)\n     call(a, \"PATCH\", f\"/collections/{ca['id']}\", http, {\"visibility\": \"public\"}, label=\"A direct \")\n     call(a, \"GET\", f\"/collections/{ca['id']}\", http, label=\"A after \")\n     call(oth, \"GET\", f\"/collections/{ca['id']}\", http, label=\"other sees A \")\n     st, lst = call(oth, \"GET\", \"/collections\", http, label=\"other list \")\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D + \"/page_v1.txt\", \"a\").write(\"\\nRELOAD:\\n\" + pg.inner_text(\"body\"))\n+    open(D + \"/page_v2.txt\", \"a\").write(\"\\nRELOAD:\\n\" + pg.inner_text(\"body\"))\n     op = oth.new_page(); op.goto(BASE + \"/collections\"); op.wait_for_timeout(2500)\n-    open(D + \"/page_other_v1.txt\", \"w\").write(op.inner_text(\"body\"))\n+    open(D + \"/page_other_v2.txt\", \"w\").write(op.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "Control step succeeded: \"superadmin options on B: ['Riêng tư', 'Công khai']\", and afterwards \"other sees B GET ... -> 200\" returned \"visibility\":\"public\". The other user's /collections page also lists \"Ghi chú riêng B\" under Công khai. Unauthorised attempt was refused: \"A options: [('Riêng tư', False)]\" shows A's UI offered only the private option, and selecting public timed out because that option was absent. A's direct call \"PATCH .../collections/0049b8a2... data={\\\"visibility\\\": \\\"public\\\"} -> 403\" returned \"your role cannot set this visibility\". The change did not happen: A's GET afterwards still shows \"visibility\":\"private\", and A's page after reload still shows \"Ai được thấy Riêng tư\". The other user gets 404 on A's collection, and A's collection is not in the other user's list. So the owner of a personal collection is refused when making it public, while the superadmin's same operation succeeds."
+        },
+        "system-collection-stays-public": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: superadmin UI options on 'Phác đồ khoa X' were ['Riêng tư', 'Cả tổ chức', 'Công khai'], and 'after UI select Công khai: value=public', with 'API visibility of Phác đồ khoa X: public'. Unauthorised attempt refused: there was 'no 'Ai được thấy' control on system collection page' (page_system_v1 shows only 'Hệ thống' / 'Công khai'), and the direct calls 'superadmin PATCH system private -> 403 ... SYSTEM_COLLECTION_READ_ONLY ... \"the system corpus is always public\"' and 'PATCH system organization -> 403' were both rejected. Afterwards 'system collection after: visibility=public', and U's /collections page still lists 'Dược thư Quốc gia Việt Nam (fixture) / Hệ thống / Công khai' ('U page contains system title: True'). Changing the system collection's visibility was denied, as expected."
+        },
+        "editor-withdraws-public-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "E (editor of O, not superadmin) performed the action and it worked. E's page after the change shows \"Đã cập nhật mức hiển thị.\", and a fetch as E returned \"visibility\":\"private\" for collection 8a9639c6. Before the change, U's list held the entry \"Phác đồ khoa X / Org 70bcdf\" (\"U sees our collection in public: [('Phác đồ khoa X', '8a9639c6-...')]\"). After U reloaded, that entry is gone: the list now shows only \"Phác đồ khoa X\" under Org dade8b, O e1bc3478 and Org 355570, and \"U sees our collection in public: []\". Those remaining entries are different organisations' collections that happen to share the title, left in the shared database by other test runs. They are not O's collection. O's 'Phác đồ khoa X' is no longer shown to U, so the assertion holds for the collection it refers to."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    }
+  }
+}

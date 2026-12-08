@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..ed67ad2 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -292,7 +292,6 @@ class InvitationService:
+ 
+     async def _limit(self, inviter: uuid.UUID, email: str) -> None:
+         limits = [
+-            (f"invite-by:{inviter}", self._policy.invites_per_inviter_per_hour),
+             (f"invite-to:{email}", self._policy.invites_per_email_per_hour),
+         ]
+         taken: list[str] = []

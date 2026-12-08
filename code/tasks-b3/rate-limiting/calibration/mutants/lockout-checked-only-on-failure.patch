@@ -1,0 +1,17 @@
+diff --git a/backend/src/pharma_agent/infrastructure/auth/users.py b/backend/src/pharma_agent/infrastructure/auth/users.py
+index 9373a4f..fda6a2d 100644
+--- a/backend/src/pharma_agent/infrastructure/auth/users.py
++++ b/backend/src/pharma_agent/infrastructure/auth/users.py
+@@ -126,11 +126,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[UserTable, uuid.UUID]):
+             RateLimited: When the AccountService refuses further attempts.
+         """
+         ip = _client_ip(self._request)
+-        if self._account is not None:
+-            await self._account.check_login_allowed(credentials.username, ip)
+         user = await super().authenticate(credentials)
+         if user is None:
+             if self._account is not None:
++                await self._account.check_login_allowed(credentials.username, ip)
+                 await self._account.record_login_failure(credentials.username, ip)
+             return None
+         if user.email_verified_at is None:

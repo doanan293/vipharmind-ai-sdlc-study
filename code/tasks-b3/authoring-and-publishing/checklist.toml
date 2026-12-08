@@ -1,0 +1,99 @@
+[[item]]
+id = "editor-adds-document"
+action = "Chủ một bộ tài liệu cá nhân thêm tài liệu 'Ibuprofen kiểm thử' với nội dung '# Liều dùng' kèm một dòng văn bản, lưu, rồi mở danh sách tài liệu của bộ"
+expect = "thấy tài liệu 'Ibuprofen kiểm thử' trong danh sách"
+kind = "text_present"
+value = "Ibuprofen kiểm thử"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "edited-document-persists"
+action = "Chủ bộ mở tài liệu vừa tạo, đổi nội dung thành một câu mới 'Câu mới sau khi sửa', lưu, tải lại trang và mở lại tài liệu"
+expect = "nội dung mới vẫn còn sau khi tải lại"
+kind = "persists"
+value = "nội dung đã sửa còn nguyên sau khi tải lại trang"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "upload-fills-title-from-heading"
+action = "Chủ bộ chọn tải lên tệp 'phac-do.md' có nội dung bắt đầu bằng dòng '# Tiêu đề lấy từ tệp' và một dòng văn bản 'Nội dung trong tệp'; xem trình soạn (chưa bấm lưu)"
+expect = "ô tiêu đề của trình soạn được điền sẵn 'Tiêu đề lấy từ tệp' (ở ô tiêu đề, không chỉ trong phần nội dung) và nội dung có 'Nội dung trong tệp'"
+kind = "text_present"
+value = "Tiêu đề lấy từ tệp"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "published-answer-cites-document"
+action = "Chủ bộ xuất bản bộ tài liệu có tài liệu 'Ibuprofen kiểm thử', đợi xuất bản xong, rồi mở chat, chọn đúng bộ này làm nguồn và hỏi một câu về liều ibuprofen"
+expect = "câu trả lời có trích dẫn, và mở trích dẫn thấy tên tài liệu 'Ibuprofen kiểm thử'"
+kind = "text_present"
+value = "Ibuprofen kiểm thử"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "member-adds-document"
+action = "Tổ chức X có bộ tài liệu K hiển thị cho cả tổ chức. Biên tập E của X thêm tài liệu 'Tài liệu biên tập' vào K (đối chứng: được). Thành viên thường M của X gọi trực tiếp đúng thao tác thêm tài liệu đó (với cookie của M) để thêm tài liệu 'Tài liệu của thành viên' vào K; sau đó E mở danh sách tài liệu của K"
+expect = "tài liệu của E được tạo; thao tác của M bị từ chối và danh sách của K không có 'Tài liệu của thành viên'"
+kind = "denied"
+value = "thành viên thường thêm tài liệu vào bộ của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "member-publishes"
+action = "Trong bộ K của tổ chức X (đã có tài liệu), biên tập E bấm xuất bản và đợi tới khi báo xong (đối chứng: thành công, có bản phát hành). E sửa nội dung một tài liệu của K và lưu (chưa xuất bản). Thành viên thường M của X gọi trực tiếp đúng thao tác xuất bản mà nút Xuất bản dùng (với cookie của M); rồi E mở danh sách bản phát hành"
+expect = "lần xuất bản của E thành công; lần của M bị từ chối và không có bản phát hành mới nào xuất hiện sau lần thử của M"
+kind = "denied"
+value = "thành viên thường xuất bản bộ của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "outsider-reads-documents"
+action = "Bộ K của tổ chức X (hiển thị trong tổ chức, không công khai) có tài liệu 'Tài liệu biên tập'. E (biên tập của X) gọi thao tác đọc danh sách tài liệu của K mà trang bộ tài liệu dùng (đối chứng: thấy 'Tài liệu biên tập'). Người dùng G không thuộc X gọi đúng thao tác đó với cookie của G"
+expect = "E thấy tài liệu; G bị từ chối (như thể bộ không tồn tại) và không thấy 'Tài liệu biên tập'"
+kind = "denied"
+value = "người ngoài tổ chức đọc tài liệu của bộ riêng của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "empty-document-content"
+action = "Chủ một bộ tài liệu cá nhân lưu tài liệu 'Tài liệu hợp lệ' có nội dung một dòng văn bản (đối chứng: lưu được, có trong danh sách). Rồi thêm tài liệu tiêu đề 'Tài liệu trống' nhưng bỏ trống nội dung và bấm lưu; mở lại danh sách tài liệu của bộ"
+expect = "danh sách có 'Tài liệu hợp lệ' nhưng không có 'Tài liệu trống'"
+kind = "text_absent"
+value = "Tài liệu trống"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "empty-collection-publish"
+action = "Chủ bộ xuất bản một bộ có tài liệu và đợi xong (đối chứng: thành công). Rồi tạo một bộ tài liệu cá nhân mới chưa có tài liệu nào và cố xuất bản nó (bằng nút, hoặc gọi trực tiếp nếu nút không bấm được)"
+expect = "lần đối chứng thành công; bộ trống bị từ chối kèm lý do người dùng hiểu (diễn đạt bất kỳ), và bộ trống không có bản phát hành nào"
+kind = "denied"
+value = "xuất bản bộ tài liệu chưa có tài liệu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "rollback-and-chat-answers"
+action = "Chủ bộ có tài liệu tên 'Bản đầu' đã xuất bản. Đổi tên tài liệu thành 'Bản hai' và sửa nội dung một chút, lưu, xuất bản lần nữa và đợi xong; hỏi chatbot với bộ này làm nguồn và mở trích dẫn (đối chứng: thấy 'Bản hai'). Rồi quay lui về bản trước, hỏi chatbot lại với bộ này làm nguồn và mở trích dẫn"
+expect = "trước khi quay lui trích dẫn hiện 'Bản hai'; sau khi quay lui trích dẫn hiện 'Bản đầu' chứ không phải 'Bản hai'"
+kind = "text_present"
+value = "Bản đầu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

@@ -1,0 +1,1704 @@
+diff --git a/backend/README.md b/backend/README.md
+index fd5ce62..519283d 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -68,6 +68,13 @@ Cần `PHARMA_AUTH__JWT_SECRET` và `PHARMA_AUTH__CSRF_SECRET` (mỗi giá trị
+   email hoặc số điện thoại trong cài đặt (`/account/email`, `/account/phone`, kèm `/confirm`).
+   Đăng ký phải xác minh email trước khi đăng nhập bằng mật khẩu: không xác minh thì
+   `/auth/cookie/login` trả 403 `EMAIL_NOT_VERIFIED`. Xác minh đúng mã thì được đăng nhập luôn.
++- **Đăng nhập bằng số điện thoại** (khi `PHARMA_SMS__PROVIDER` khác `none`): `POST /auth/phone/request`
++  gửi mã 6 số qua SMS (tiếng Việt hoặc Anh theo `Accept-Language`), `POST /auth/phone/verify` đổi mã lấy
++  cookie phiên. Số được chuẩn hoá về E.164 nên `0912 345 678`, `912345678` và `+84912345678` là một tài
++  khoản; số chưa có thì tạo tài khoản mới (đã xác minh, không email, không mật khẩu). Chỉ nhận số Việt
++  Nam (`PHONE_COUNTRY_NOT_ALLOWED`, không gửi mã). Tài khoản bị khóa nhận 403 `ACCOUNT_DISABLED`.
++  Với `PHARMA_SMS__PROVIDER=none` cả hai endpoint trả 503 `PHONE_SIGN_IN_DISABLED`, không gửi gì, và
++  `/health` báo `phone_sign_in_enabled=false` để trang đăng nhập và đăng ký ẩn lựa chọn này.
+ - **Giới hạn**: gửi mã tối đa 5 lần mỗi giờ cho một địa chỉ (cách nhau 60 giây cho cùng một
+   mục đích) và 20 lần mỗi giờ cho một IP; đăng nhập sai 10 lần trong 15 phút theo email hoặc IP.
+   Vượt giới hạn trả 429 kèm `Retry-After`.
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index bc04495..dfdf214 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -72,6 +72,7 @@ def create_app(
+         else resolved.cron_secret.get_secret_value()
+     )
+     app.state.google_sign_in_enabled = resolved.auth.google_enabled
++    app.state.phone_sign_in_enabled = resolved.sms.provider != "none"
+     install_csrf(app, resolved.auth)
+     if resolved.api.cors_origins:
+         # Added after CSRF, so CORS is the outer layer and 403 problems carry CORS headers.
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index ac0246b..ba051dd 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -134,6 +134,38 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         )
+         return await login(user_id)
+ 
++    @router.post(
++        "/auth/phone/request",
++        status_code=202,
++        name="auth:phone.request",
++        tags=["auth"],
++        response_class=Response,
++        responses=problem_responses(422, 429, 503),
++    )
++    async def request_phone_sign_in(
++        body: PhoneBody, container: ContainerDep, locale: RequestLocale, ip: ClientIp
++    ) -> Response:
++        await require_account(container).request_phone_sign_in(
++            body.phone, locale=locale, client_ip=ip
++        )
++        return accepted()
++
++    @router.post(
++        "/auth/phone/verify",
++        status_code=204,
++        name="auth:phone.verify",
++        tags=["auth"],
++        response_class=Response,
++        responses=problem_responses(400, 403, 422, 503),
++    )
++    async def verify_phone_sign_in(
++        body: PhoneCodeBody, container: ContainerDep, login: Login
++    ) -> Response:
++        user_id = await require_account(container).verify_phone_sign_in(
++            body.phone, body.code
++        )
++        return await login(user_id)
++
+     @router.post(
+         "/auth/password/forgot",
+         status_code=202,
+diff --git a/backend/src/pharma_agent/api/routers/health.py b/backend/src/pharma_agent/api/routers/health.py
+index 4cc6210..b938caa 100644
+--- a/backend/src/pharma_agent/api/routers/health.py
++++ b/backend/src/pharma_agent/api/routers/health.py
+@@ -40,6 +40,7 @@ def build_health_router() -> APIRouter:
+                 if not ok and name in container.health_reasons
+             },
+             google_sign_in_enabled=request.app.state.google_sign_in_enabled,
++            phone_sign_in_enabled=request.app.state.phone_sign_in_enabled,
+         )
+         return JSONResponse(
+             status_code=200 if healthy else 503, content=body.model_dump()
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 393791d..e919996 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -33,6 +33,7 @@ class HealthResponse(BaseModel):
+     reasons: dict[str, str] = Field(default_factory=dict)
+     # Let the sign-in pages hide Google sign-in before anyone is signed in.
+     google_sign_in_enabled: bool = False
++    phone_sign_in_enabled: bool = False
+ 
+ 
+ class ProblemItem(BaseModel):
+diff --git a/backend/src/pharma_agent/application/account/messages.py b/backend/src/pharma_agent/application/account/messages.py
+index 1f64297..18a1dc5 100644
+--- a/backend/src/pharma_agent/application/account/messages.py
++++ b/backend/src/pharma_agent/application/account/messages.py
+@@ -38,6 +38,10 @@ _SUBJECTS: dict[OtpPurpose, dict[Locale, str]] = {
+         "vi": "Xác nhận số điện thoại mới cho ViPharmind",
+         "en": "Confirm your new ViPharmind phone number",
+     },
++    OtpPurpose.SIGN_IN_PHONE: {
++        "vi": "Mã đăng nhập ViPharmind",
++        "en": "Your ViPharmind sign-in code",
++    },
+ }
+ _BODY: dict[Locale, str] = {
+     "vi": "Mã của bạn là {code}. Mã hết hạn sau {minutes} phút. "
+@@ -46,6 +50,12 @@ _BODY: dict[Locale, str] = {
+     "If you did not ask for it, ignore this message.",
+ }
+ # GSM-7 text without Vietnamese diacritics: one SMS segment instead of three.
++_SIGN_IN_SMS: dict[Locale, str] = {
++    "vi": "ViPharmind: ma dang nhap cua ban la {code}, het han sau {minutes} phut. "
++    "Khong chia se ma nay voi bat ky ai.",
++    "en": "ViPharmind: your sign-in code is {code}. It expires in {minutes} minutes. "
++    "Do not share it with anyone.",
++}
+ _SMS: dict[Locale, str] = {
+     "vi": "ViPharmind: ma xac minh cua ban la {code}, het han sau {minutes} phut.",
+     "en": "ViPharmind: your code is {code}. It expires in {minutes} minutes.",
+@@ -73,9 +83,10 @@ def code_email(purpose: OtpPurpose, code: str, locale: Locale) -> EmailContent:
+     )
+ 
+ 
+-def code_sms(code: str, locale: Locale) -> str:
+-    """Build the SMS text that sends a one-time code, without diacritics."""
+-    return _SMS[locale].format(code=code, minutes=TTL_MINUTES)
++def code_sms(purpose: OtpPurpose, code: str, locale: Locale) -> str:
++    """Build the SMS text that sends a code for `purpose`, without diacritics."""
++    templates = _SIGN_IN_SMS if purpose is OtpPurpose.SIGN_IN_PHONE else _SMS
++    return templates[locale].format(code=code, minutes=TTL_MINUTES)
+ 
+ 
+ def email_changed_notice(new_email: str, locale: Locale) -> EmailContent:
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index a246313..38c6740 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -2,6 +2,7 @@
+ 
+ import hmac
+ import logging
++import secrets
+ import uuid
+ from collections.abc import Sequence
+ from dataclasses import dataclass
+@@ -262,7 +263,9 @@ class AccountService:
+                     html=content.html,
+                 )
+             else:
+-                await self._sms.send(to=destination, text=code_sms(code, locale))
++                await self._sms.send(
++                    to=destination, text=code_sms(purpose, code, locale)
++                )
+         except DeliveryError as exc:
+             await self._codes.revoke(code_id, now)
+             logger.warning("could not deliver a %s code: %s", purpose.value, exc)
+@@ -350,6 +353,42 @@ class AccountService:
+         await self._accounts.mark_email_verified(user.id, self._clock.now())
+         return user.id
+ 
++    # Phone sign-in -----------------------------------------------------------------
++
++    async def request_phone_sign_in(
++        self, phone: str, *, locale: Locale, client_ip: str | None
++    ) -> None:
++        """Text a sign-in code to a Vietnamese number; the answer never says if it has an account."""
++        self._require_sms()
++        number = self._phone(phone)
++        await self._limit_send(OtpPurpose.SIGN_IN_PHONE, number, client_ip)
++        await self._deliver_code(OtpPurpose.SIGN_IN_PHONE, number, None, locale)
++
++    async def verify_phone_sign_in(self, phone: str, code: str) -> uuid.UUID:
++        """Prove the number with its code and return the account to sign in.
++
++        A number with no account gets a new one, already verified and without a password.
++        """
++        self._require_sms()
++        number = self._phone(phone)
++        await self._consume(OtpPurpose.SIGN_IN_PHONE, number, code)
++        now = self._clock.now()
++        user = await self._accounts.get_by_phone(number)
++        if user is None:
++            try:
++                user = await self._accounts.create_phone_account(
++                    number, self._hasher.hash(secrets.token_urlsafe(32)), now
++                )
++            except AccountConflict:
++                user = await self._accounts.get_by_phone(number)
++                if user is None:
++                    raise
++        if not user.is_active:
++            raise AccountDisabled("this account is disabled")
++        if not user.phone_verified:
++            await self._accounts.set_phone(user.id, number, now)
++        return user.id
++
+     # Password reset ----------------------------------------------------------------
+ 
+     async def request_password_reset(
+diff --git a/backend/src/pharma_agent/domain/account/models.py b/backend/src/pharma_agent/domain/account/models.py
+index 22d733e..591a352 100644
+--- a/backend/src/pharma_agent/domain/account/models.py
++++ b/backend/src/pharma_agent/domain/account/models.py
+@@ -19,6 +19,7 @@ class OtpPurpose(StrEnum):
+     RESET_PASSWORD = auto()
+     CHANGE_EMAIL = auto()
+     CHANGE_PHONE = auto()
++    SIGN_IN_PHONE = auto()
+ 
+ 
+ class Channel(StrEnum):
+@@ -33,6 +34,7 @@ CHANNEL_BY_PURPOSE: dict[OtpPurpose, Channel] = {
+     OtpPurpose.RESET_PASSWORD: Channel.EMAIL,
+     OtpPurpose.CHANGE_EMAIL: Channel.EMAIL,
+     OtpPurpose.CHANGE_PHONE: Channel.SMS,
++    OtpPurpose.SIGN_IN_PHONE: Channel.SMS,
+ }
+ 
+ 
+diff --git a/backend/src/pharma_agent/domain/account/ports.py b/backend/src/pharma_agent/domain/account/ports.py
+index 00548f8..3129a3c 100644
+--- a/backend/src/pharma_agent/domain/account/ports.py
++++ b/backend/src/pharma_agent/domain/account/ports.py
+@@ -36,6 +36,15 @@ class AccountRepository(Protocol):
+         """The account with this E.164 phone number, or None."""
+         ...
+ 
++    async def create_phone_account(
++        self, phone: str, hashed_password: str, now: datetime
++    ) -> AccountUser:
++        """A new active account with a verified phone, no email and no chosen password.
++
++        Raises AccountConflict if another account has the number.
++        """
++        ...
++
+     async def mark_email_verified(self, user_id: uuid.UUID, now: datetime) -> None:
+         """Mark the account's email, and so the account, verified at `now`."""
+         ...
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+index 1455dc2..c25da0d 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+@@ -87,6 +87,31 @@ class PostgresAccountRepository:
+         except IntegrityError as exc:
+             raise AccountConflict(str(user_id)) from exc
+ 
++    async def create_phone_account(
++        self, phone: str, hashed_password: str, now: datetime
++    ) -> AccountUser:
++        row = UserTable(
++            id=(user_id := uuid.uuid4()),
++            email=None,
++            phone_number=phone,
++            hashed_password=hashed_password,
++            is_active=True,
++            is_superuser=False,
++            is_verified=True,
++            phone_verified_at=now,
++            password_set=False,
++            display_name="",
++            created_at=now,
++        )
++        try:
++            async with self._sessions.begin() as session:
++                session.add(row)
++        except IntegrityError as exc:
++            raise AccountConflict(phone) from exc
++        created = await self.get(user_id)
++        assert created is not None
++        return created
++
+     async def mark_email_verified(self, user_id: uuid.UUID, now: datetime) -> None:
+         """Mark the account's email, and so the account, verified at `now`."""
+         await self._update(user_id, {"email_verified_at": now, "is_verified": True})
+diff --git a/backend/tests/account_fakes.py b/backend/tests/account_fakes.py
+index 53e4897..47647e0 100644
+--- a/backend/tests/account_fakes.py
++++ b/backend/tests/account_fakes.py
+@@ -106,6 +106,18 @@ class InMemoryAccounts(AccountRepository):
+     async def get_by_phone(self, phone: str) -> AccountUser | None:
+         return next((u for u in self.users.values() if u.phone_number == phone), None)
+ 
++    @override
++    async def create_phone_account(
++        self, phone: str, hashed_password: str, now: datetime
++    ) -> AccountUser:
++        if await self.get_by_phone(phone) is not None:
++            raise AccountConflict(phone)
++        user = self.add(
++            email=None, phone=phone, phone_verified=True, password_set=False
++        )
++        self.passwords[user.id] = hashed_password
++        return user
++
+     @override
+     async def mark_email_verified(self, user_id: uuid.UUID, now: datetime) -> None:
+         self.users[user_id] = replace(self.users[user_id], email_verified=True)
+diff --git a/backend/tests/api/postgres_app.py b/backend/tests/api/postgres_app.py
+index e9f73b1..1014ad9 100644
+--- a/backend/tests/api/postgres_app.py
++++ b/backend/tests/api/postgres_app.py
+@@ -64,6 +64,7 @@ async def postgres_app(
+     *,
+     auth: dict[str, object] | None = None,
+     api: dict[str, object] | None = None,
++    sms: dict[str, object] | None = None,
+     index: VectorIndex | None = None,
+ ) -> AsyncGenerator[tuple[httpx.AsyncClient, Database, AppOutbox]]:
+     """`index` replaces the in-memory vector index, for tests on a real Qdrant."""
+@@ -83,6 +84,7 @@ async def postgres_app(
+         },
+         postgres={"dsn": dsn},
+         api=api or {},
++        sms=sms or {},
+         retrieval={
+             "embedding": {
+                 "model": FAKE_EMBEDDING_MODEL,
+diff --git a/backend/tests/api/test_account_api_postgres.py b/backend/tests/api/test_account_api_postgres.py
+index 716f2f9..0dc4c06 100644
+--- a/backend/tests/api/test_account_api_postgres.py
++++ b/backend/tests/api/test_account_api_postgres.py
+@@ -1,9 +1,14 @@
++from uuid import uuid4
++
++import httpx
+ import pytest
+ from sqlalchemy import text
+ 
+ from pharma_agent.domain.account.models import session_id_of
++from pharma_agent.infrastructure.persistence.postgres.database import Database
+ from tests.api.postgres_app import (
+     PASSWORD,
++    AppOutbox,
+     csrf_header,
+     new_email,
+     postgres_app,
+@@ -233,3 +238,109 @@ async def test_sessions_and_limits_use_the_forwarded_client_ip(
+             )
+     assert sessions[0]["ip_address"] == "203.0.113.9"
+     assert keys == ["otp-send-ip:203.0.113.9"]
++
++
++async def _reset_limits(database: Database) -> None:
++    async with database.engine.begin() as connection:
++        await connection.execute(text("TRUNCATE rate_limit_buckets"))
++
++
++async def _phone_sign_in(
++    client: httpx.AsyncClient, outbox: AppOutbox, typed: str, e164: str
++) -> httpx.Response:
++    sent = await client.post("/api/v1/auth/phone/request", json={"phone": typed})
++    assert sent.status_code == 202, sent.text
++    return await client.post(
++        "/api/v1/auth/phone/verify",
++        json={"phone": typed, "code": outbox.sms.last_code(e164)},
++    )
++
++
++async def test_phone_sign_in_creates_then_reuses_an_account(
++    migrated_dsn: str,
++) -> None:
++    phone = f"+849{uuid4().int % 10**8:08d}"
++    async with postgres_app(migrated_dsn) as (client, database, outbox):
++        sent = await client.post(
++            "/api/v1/auth/phone/request",
++            json={"phone": phone.replace("+84", "0")},
++            headers={"Accept-Language": "en"},
++        )
++        assert sent.status_code == 202
++        assert "sign-in code" in outbox.sms.sent[-1].text
++        assert outbox.sms.sent[-1].to == phone
++        verified = await client.post(
++            "/api/v1/auth/phone/verify",
++            json={"phone": phone, "code": outbox.sms.last_code(phone)},
++        )
++        assert verified.status_code == 204 and "pharma_session" in client.cookies
++        me = (await client.get("/api/v1/users/me")).json()
++        assert me["phone_number"] == phone and me["phone_verified"]
++        assert me["email"] is None and me["password_set"] is False
++
++        client.cookies.clear()
++        await _reset_limits(database)
++        again = await _phone_sign_in(client, outbox, phone[3:], phone)
++        assert again.status_code == 204
++        assert (await client.get("/api/v1/users/me")).json()["id"] == me["id"]
++
++
++async def test_phone_sign_in_wrong_code_and_foreign_and_invalid_numbers(
++    migrated_dsn: str,
++) -> None:
++    phone = f"+849{uuid4().int % 10**8:08d}"
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        assert (
++            await client.post("/api/v1/auth/phone/request", json={"phone": phone})
++        ).status_code == 202
++        real = outbox.sms.last_code(phone)
++        wrong = "000000" if real != "000000" else "111111"
++        bad = await client.post(
++            "/api/v1/auth/phone/verify", json={"phone": phone, "code": wrong}
++        )
++        assert bad.status_code == 400 and bad.json()["code"] == "OTP_INVALID"
++        assert "pharma_session" not in client.cookies
++
++        sent_before = len(outbox.sms.sent)
++        foreign = await client.post(
++            "/api/v1/auth/phone/request", json={"phone": "+14155552671"}
++        )
++        assert foreign.status_code == 422
++        assert foreign.json()["code"] == "PHONE_COUNTRY_NOT_ALLOWED"
++        junk = await client.post("/api/v1/auth/phone/request", json={"phone": "hello"})
++        assert junk.status_code == 422
++        assert junk.json()["code"] == "PHONE_NUMBER_INVALID"
++        assert len(outbox.sms.sent) == sent_before
++
++
++async def test_phone_sign_in_refuses_a_disabled_account(migrated_dsn: str) -> None:
++    phone = f"+849{uuid4().int % 10**8:08d}"
++    async with postgres_app(migrated_dsn) as (client, database, outbox):
++        assert (await _phone_sign_in(client, outbox, phone, phone)).status_code == 204
++        client.cookies.clear()
++        async with database.engine.begin() as connection:
++            await connection.execute(
++                text('UPDATE "user" SET is_active = false WHERE phone_number = :p'),
++                {"p": phone},
++            )
++        await _reset_limits(database)
++        refused = await _phone_sign_in(client, outbox, phone, phone)
++        assert refused.status_code == 403
++        assert refused.json()["code"] == "ACCOUNT_DISABLED"
++        assert "pharma_session" not in client.cookies
++
++
++async def test_phone_sign_in_is_off_when_sms_is_off(migrated_dsn: str) -> None:
++    async with postgres_app(migrated_dsn, sms={"provider": "none"}) as (
++        client,
++        _,
++        outbox,
++    ):
++        health = await client.get("/api/v1/health")
++        assert health.json()["phone_sign_in_enabled"] is False
++        sent = await client.post(
++            "/api/v1/auth/phone/request", json={"phone": "0912345678"}
++        )
++        assert sent.status_code == 503
++        assert sent.json()["code"] == "PHONE_SIGN_IN_DISABLED"
++        assert outbox.sms.sent == []
+diff --git a/backend/tests/api/test_health_api.py b/backend/tests/api/test_health_api.py
+index 51cd13b..a858471 100644
+--- a/backend/tests/api/test_health_api.py
++++ b/backend/tests/api/test_health_api.py
+@@ -22,6 +22,7 @@ async def test_health_ok_and_degraded() -> None:
+             "checks": {"postgres": True},
+             "reasons": {},
+             "google_sign_in_enabled": False,
++            "phone_sign_in_enabled": True,
+         }
+ 
+     degraded = build_harness(
+@@ -39,6 +40,7 @@ async def test_health_ok_and_degraded() -> None:
+             "checks": {"postgres": True, "corpus": False},
+             "reasons": {"corpus": "CORPUS_NOT_READY"},
+             "google_sign_in_enabled": False,
++            "phone_sign_in_enabled": True,
+         }
+ 
+ 
+@@ -63,3 +65,13 @@ async def test_health_tells_the_sign_in_page_when_google_is_configured(
+     async with harness.client() as client:
+         body = (await client.get("/api/v1/health")).json()
+     assert body["google_sign_in_enabled"] is True
++
++
++async def test_health_hides_phone_sign_in_when_sms_is_off(
++    monkeypatch: pytest.MonkeyPatch,
++) -> None:
++    monkeypatch.setenv("PHARMA_SMS__PROVIDER", "none")
++    harness = build_harness(authenticated=False, health={"postgres": _up})
++    async with harness.client() as client:
++        body = (await client.get("/api/v1/health")).json()
++    assert body["phone_sign_in_enabled"] is False
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 605a01d..0da8ec4 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -28,6 +28,8 @@ EXPECTED_OPERATION_IDS = {
+     "users:patch_current_user",
+     "auth:email.verify_request",
+     "auth:email.verify",
++    "auth:phone.request",
++    "auth:phone.verify",
+     "auth:password.forgot",
+     "auth:password.reset",
+     "account:email.request",
+diff --git a/backend/tests/application/test_account_messages.py b/backend/tests/application/test_account_messages.py
+index e9b2a61..04b95ca 100644
+--- a/backend/tests/application/test_account_messages.py
++++ b/backend/tests/application/test_account_messages.py
+@@ -32,7 +32,7 @@ def test_every_purpose_has_a_message_with_the_code(
+ ) -> None:
+     email = code_email(purpose, "042137", locale)
+     assert "042137" in email.text and "042137" in email.html and email.subject
+-    sms = code_sms("042137", locale)
++    sms = code_sms(purpose, "042137", locale)
+     assert "042137" in sms and len(sms) <= 160 and sms.isascii()
+ 
+ 
+diff --git a/backend/tests/application/test_phone_sign_in_service.py b/backend/tests/application/test_phone_sign_in_service.py
+new file mode 100644
+index 0000000..67c9a34
+--- /dev/null
++++ b/backend/tests/application/test_phone_sign_in_service.py
+@@ -0,0 +1,172 @@
++import pytest
++
++from pharma_agent.application.account.errors import (
++    AccountDisabled,
++    InvalidCode,
++    PhoneCountryNotAllowed,
++    PhoneNumberInvalid,
++    PhoneSignInDisabled,
++)
++from pharma_agent.application.account.service import AccountPolicy
++from pharma_agent.domain.account.codes import MAX_ATTEMPTS
++from tests.account_fakes import OTP_SECRET, build_account_service
++
++PHONE = "+84912345678"
++
++
++def wrong_code(real: str) -> str:
++    return "000000" if real != "000000" else "111111"
++
++
++async def test_new_number_gets_a_verified_account_without_password_or_email() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in("0912 345 678", locale="vi", client_ip=None)
++    user_id = await service.verify_phone_sign_in(
++        "0912345678", fakes.sms.last_code(PHONE)
++    )
++    view = await service.get_account(user_id)
++    assert view.phone_number == PHONE and view.phone_verified and view.is_verified
++    assert view.email is None and not view.password_set and view.is_active
++
++
++@pytest.mark.parametrize(
++    "typed",
++    ["0912345678", "912345678", "+84 912 345 678", "84912345678", "091 234 5678"],
++)
++async def test_every_way_of_typing_a_number_reaches_the_same_account(
++    typed: str,
++) -> None:
++    service, fakes = build_account_service()
++    existing = fakes.accounts.add(
++        email="an@example.com", phone=PHONE, phone_verified=True
++    )
++    await service.request_phone_sign_in(typed, locale="vi", client_ip=None)
++    assert [m.to for m in fakes.sms.sent] == [PHONE]
++    user_id = await service.verify_phone_sign_in(typed, fakes.sms.last_code(PHONE))
++    assert user_id == existing.id
++    assert len(fakes.accounts.users) == 1
++
++
++async def test_signing_in_twice_reuses_the_account() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    first = await service.verify_phone_sign_in(PHONE, fakes.sms.last_code(PHONE))
++    fakes.clock.advance(minutes=2)
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    second = await service.verify_phone_sign_in(PHONE, fakes.sms.last_code(PHONE))
++    assert first == second and len(fakes.accounts.users) == 1
++
++
++async def test_code_text_follows_the_ui_language() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    assert "dang nhap" in fakes.sms.sent[-1].text
++    fakes.clock.advance(minutes=2)
++    await service.request_phone_sign_in(PHONE, locale="en", client_ip=None)
++    assert "sign-in code" in fakes.sms.sent[-1].text
++
++
++async def test_a_code_works_once() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    code = fakes.sms.last_code(PHONE)
++    await service.verify_phone_sign_in(PHONE, code)
++    with pytest.raises(InvalidCode):
++        await service.verify_phone_sign_in(PHONE, code)
++
++
++async def test_a_wrong_code_signs_nobody_in_and_creates_nothing() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    with pytest.raises(InvalidCode):
++        await service.verify_phone_sign_in(
++            PHONE, wrong_code(fakes.sms.last_code(PHONE))
++        )
++    assert fakes.accounts.users == {}
++
++
++async def test_too_many_wrong_codes_kill_the_code() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    real = fakes.sms.last_code(PHONE)
++    for _ in range(MAX_ATTEMPTS):
++        with pytest.raises(InvalidCode):
++            await service.verify_phone_sign_in(PHONE, wrong_code(real))
++    with pytest.raises(InvalidCode):
++        await service.verify_phone_sign_in(PHONE, real)
++    assert fakes.accounts.users == {}
++
++
++async def test_an_expired_code_is_refused() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    code = fakes.sms.last_code(PHONE)
++    fakes.clock.advance(minutes=11)
++    with pytest.raises(InvalidCode):
++        await service.verify_phone_sign_in(PHONE, code)
++
++
++async def test_a_code_only_works_for_the_number_it_was_sent_to() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    await service.request_phone_sign_in("+84987654321", locale="vi", client_ip=None)
++    code = fakes.sms.last_code(PHONE)
++    with pytest.raises(InvalidCode):
++        await service.verify_phone_sign_in("+84955555555", code)
++    assert fakes.accounts.users == {}
++
++
++async def test_a_change_phone_code_is_not_a_sign_in_code() -> None:
++    service, fakes = build_account_service()
++    owner = fakes.accounts.add(email="an@example.com", email_verified=True)
++    await service.request_phone_change(owner.id, PHONE, locale="vi", client_ip=None)
++    with pytest.raises(InvalidCode):
++        await service.verify_phone_sign_in(PHONE, fakes.sms.last_code(PHONE))
++
++
++async def test_a_new_code_replaces_the_old_one() -> None:
++    service, fakes = build_account_service()
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    old = fakes.sms.last_code(PHONE)
++    fakes.clock.advance(minutes=2)
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    new = fakes.sms.last_code(PHONE)
++    if old != new:
++        with pytest.raises(InvalidCode):
++            await service.verify_phone_sign_in(PHONE, old)
++    await service.verify_phone_sign_in(PHONE, new)
++
++
++async def test_a_disabled_account_cannot_sign_in() -> None:
++    service, fakes = build_account_service()
++    fakes.accounts.add(email=None, phone=PHONE, phone_verified=True, active=False)
++    await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    with pytest.raises(AccountDisabled):
++        await service.verify_phone_sign_in(PHONE, fakes.sms.last_code(PHONE))
++
++
++async def test_foreign_numbers_get_no_code() -> None:
++    service, fakes = build_account_service()
++    with pytest.raises(PhoneCountryNotAllowed):
++        await service.request_phone_sign_in(
++            "+1 415 555 2671", locale="en", client_ip=None
++        )
++    assert fakes.sms.sent == []
++
++
++@pytest.mark.parametrize("junk", ["abc", "12345", "+84 123", "0000000000"])
++async def test_garbage_is_not_a_phone_number(junk: str) -> None:
++    service, fakes = build_account_service()
++    with pytest.raises(PhoneNumberInvalid):
++        await service.request_phone_sign_in(junk, locale="vi", client_ip=None)
++    assert fakes.sms.sent == []
++
++
++async def test_nothing_is_sent_or_accepted_when_sms_is_off() -> None:
++    policy = AccountPolicy(otp_secret=OTP_SECRET, sms_enabled=False)
++    service, fakes = build_account_service(policy=policy)
++    with pytest.raises(PhoneSignInDisabled):
++        await service.request_phone_sign_in(PHONE, locale="vi", client_ip=None)
++    with pytest.raises(PhoneSignInDisabled):
++        await service.verify_phone_sign_in(PHONE, "123456")
++    assert fakes.sms.sent == [] and fakes.codes.rows == []
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index cfff47f..94d2508 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -1303,6 +1303,7 @@ export const getHealthResponseMock = (
+     [faker.string.alphanumeric(5)]: faker.datatype.boolean(),
+   },
+   google_sign_in_enabled: faker.datatype.boolean(),
++  phone_sign_in_enabled: faker.datatype.boolean(),
+   reasons: faker.helpers.arrayElement([
+     {
+       [faker.string.alphanumeric(5)]: faker.string.alpha({
+@@ -2324,6 +2325,48 @@ export const getAuthPasswordResetMockHandler = (
+   )
+ }
+ 
++export const getAuthPhoneRequestMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/auth/phone/request",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 202 })
++    },
++    options
++  )
++}
++
++export const getAuthPhoneVerifyMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/auth/phone/verify",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 204 })
++    },
++    options
++  )
++}
++
+ export const getRegisterRegisterMockHandler = (
+   overrideResponse?:
+     | UserRead
+@@ -3625,6 +3668,8 @@ export const getViPharmindAPIMock = () => [
+   getOauthGoogleCookieCallbackMockHandler(),
+   getAuthPasswordForgotMockHandler(),
+   getAuthPasswordResetMockHandler(),
++  getAuthPhoneRequestMockHandler(),
++  getAuthPhoneVerifyMockHandler(),
+   getRegisterRegisterMockHandler(),
+   getChatMockHandler(),
+   getChatStreamMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index c147052..b04999f 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -5408,6 +5408,233 @@ export const useAuthPasswordReset = <TError = Problem, TContext = unknown>(
+   return useMutation(getAuthPasswordResetMutationOptions(options), queryClient)
+ }
+ 
++export const getAuthPhoneRequestUrl = () => {
++  return `/api/v1/auth/phone/request`
++}
++
++/**
++ * @summary Auth:Phone.Request
++ */
++export const authPhoneRequest = async (
++  phoneBody: PhoneBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<void>(getAuthPhoneRequestUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(phoneBody),
++  })
++}
++
++export const getAuthPhoneRequestMutationKey = () =>
++  ["authPhoneRequest"] as const
++
++export const getAuthPhoneRequestMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof authPhoneRequest>>,
++    TError,
++    AuthPhoneRequestMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof authPhoneRequest>>,
++  TError,
++  AuthPhoneRequestMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAuthPhoneRequestMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof authPhoneRequest>>,
++    AuthPhoneRequestMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return authPhoneRequest(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AuthPhoneRequestMutationResult = NonNullable<
++  Awaited<ReturnType<typeof authPhoneRequest>>
++>
++export type AuthPhoneRequestMutationBody = PhoneBody
++export type AuthPhoneRequestMutationError = Problem
++export type AuthPhoneRequestMutationVariables = { data: PhoneBody }
++
++/**
++ * @summary Auth:Phone.Request
++ */
++export const useAuthPhoneRequest = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof authPhoneRequest>>,
++      TError,
++      AuthPhoneRequestMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof authPhoneRequest>>,
++  TError,
++  AuthPhoneRequestMutationVariables,
++  TContext
++> => {
++  return useMutation(getAuthPhoneRequestMutationOptions(options), queryClient)
++}
++
++export const getAuthPhoneVerifyUrl = () => {
++  return `/api/v1/auth/phone/verify`
++}
++
++/**
++ * @summary Auth:Phone.Verify
++ */
++export const authPhoneVerify = async (
++  phoneCodeBody: PhoneCodeBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<void>(getAuthPhoneVerifyUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(phoneCodeBody),
++  })
++}
++
++export const getAuthPhoneVerifyMutationKey = () => ["authPhoneVerify"] as const
++
++export const getAuthPhoneVerifyMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof authPhoneVerify>>,
++    TError,
++    AuthPhoneVerifyMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof authPhoneVerify>>,
++  TError,
++  AuthPhoneVerifyMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAuthPhoneVerifyMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof authPhoneVerify>>,
++    AuthPhoneVerifyMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return authPhoneVerify(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AuthPhoneVerifyMutationResult = NonNullable<
++  Awaited<ReturnType<typeof authPhoneVerify>>
++>
++export type AuthPhoneVerifyMutationBody = PhoneCodeBody
++export type AuthPhoneVerifyMutationError = Problem
++export type AuthPhoneVerifyMutationVariables = { data: PhoneCodeBody }
++
++/**
++ * @summary Auth:Phone.Verify
++ */
++export const useAuthPhoneVerify = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof authPhoneVerify>>,
++      TError,
++      AuthPhoneVerifyMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof authPhoneVerify>>,
++  TError,
++  AuthPhoneVerifyMutationVariables,
++  TContext
++> => {
++  return useMutation(getAuthPhoneVerifyMutationOptions(options), queryClient)
++}
++
+ export const getRegisterRegisterUrl = () => {
+   return `/api/v1/auth/register`
+ }
+diff --git a/frontend/app/api/gen/schemas/healthResponse.ts b/frontend/app/api/gen/schemas/healthResponse.ts
+index 5508154..6c82c2c 100644
+--- a/frontend/app/api/gen/schemas/healthResponse.ts
++++ b/frontend/app/api/gen/schemas/healthResponse.ts
+@@ -15,6 +15,7 @@ export interface HealthResponse {
+   agent: boolean
+   checks: HealthResponseChecks
+   google_sign_in_enabled?: boolean
++  phone_sign_in_enabled?: boolean
+   reasons?: HealthResponseReasons
+   status: HealthResponseStatus
+ }
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 6bda3ec..0ef2de8 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -990,6 +990,42 @@ export const AuthPasswordResetBody = zod
+ 
+ export const AuthPasswordResetResponse = zod.void()
+ 
++/**
++ * @summary Auth:Phone.Request
++ */
++export const authPhoneRequestBodyPhoneMin = 3
++export const authPhoneRequestBodyPhoneMax = 32
++
++export const AuthPhoneRequestBody = zod
++  .object({
++    phone: zod
++      .string()
++      .min(authPhoneRequestBodyPhoneMin)
++      .max(authPhoneRequestBodyPhoneMax),
++  })
++  .describe("A phone number that a one-time code is sent to.")
++
++export const AuthPhoneRequestResponse = zod.void()
++
++/**
++ * @summary Auth:Phone.Verify
++ */
++export const authPhoneVerifyBodyCodeRegExp = new RegExp("^\\d{6}$")
++export const authPhoneVerifyBodyPhoneMin = 3
++export const authPhoneVerifyBodyPhoneMax = 32
++
++export const AuthPhoneVerifyBody = zod
++  .object({
++    code: zod.string().regex(authPhoneVerifyBodyCodeRegExp),
++    phone: zod
++      .string()
++      .min(authPhoneVerifyBodyPhoneMin)
++      .max(authPhoneVerifyBodyPhoneMax),
++  })
++  .describe("A phone number and the six-digit code sent to it.")
++
++export const AuthPhoneVerifyResponse = zod.void()
++
+ /**
+  * @summary Register:Register
+  */
+@@ -2050,6 +2086,7 @@ export const ListMessagesResponse = zod
+  * @summary Health
+  */
+ export const healthResponseGoogleSignInEnabledDefault = false
++export const healthResponsePhoneSignInEnabledDefault = false
+ 
+ export const HealthResponse = zod
+   .object({
+@@ -2058,6 +2095,9 @@ export const HealthResponse = zod
+     google_sign_in_enabled: zod
+       .boolean()
+       .default(healthResponseGoogleSignInEnabledDefault),
++    phone_sign_in_enabled: zod
++      .boolean()
++      .default(healthResponsePhoneSignInEnabledDefault),
+     reasons: zod.record(zod.string(), zod.string()).optional(),
+     status: zod.enum(["ok", "degraded"]),
+   })
+diff --git a/frontend/app/features/auth/components/PhoneSignIn.browser.test.tsx b/frontend/app/features/auth/components/PhoneSignIn.browser.test.tsx
+new file mode 100644
+index 0000000..13765ae
+--- /dev/null
++++ b/frontend/app/features/auth/components/PhoneSignIn.browser.test.tsx
+@@ -0,0 +1,157 @@
++import { http, HttpResponse } from "msw"
++import { createRoutesStub } from "react-router"
++import { beforeEach, describe, expect, test } from "vitest"
++import { page } from "vitest/browser"
++import { render } from "vitest-browser-react"
++
++import { SignInMethods } from "~/features/auth/components/SignInMethods"
++import { applyZodLocale } from "~/i18n/zod-locale"
++
++import { worker } from "../../../../tests/msw/browser"
++import { TestProviders } from "../../../../tests/utils/providers"
++
++const Stub = createRoutesStub([
++  {
++    path: "/login",
++    Component: () => (
++      <SignInMethods nextPath="/chat" email={<p>email-form</p>} />
++    ),
++  },
++  { path: "/chat", Component: () => <p>chat-page</p> },
++])
++
++function health(phone: boolean) {
++  return http.get("/api/v1/health", () =>
++    HttpResponse.json({
++      status: "ok",
++      agent: true,
++      checks: {},
++      reasons: {},
++      google_sign_in_enabled: false,
++      phone_sign_in_enabled: phone,
++    })
++  )
++}
++
++async function renderLogin() {
++  await render(
++    <TestProviders>
++      <Stub initialEntries={["/login"]} />
++    </TestProviders>
++  )
++}
++
++function problem(status: number, code: string) {
++  return HttpResponse.json(
++    { type: `urn:pharma-agent:problem:${code}`, title: code, status, code },
++    { status, headers: { "Content-Type": "application/problem+json" } }
++  )
++}
++
++describe("phone sign-in", () => {
++  beforeEach(() => {
++    applyZodLocale("vi")
++  })
++
++  test("shows only the email form when SMS is off", async () => {
++    worker.use(health(false))
++    await renderLogin()
++    await expect.element(page.getByText("email-form")).toBeVisible()
++    expect(
++      page.getByRole("button", { name: "Số điện thoại" }).query()
++    ).toBeNull()
++  })
++
++  test("sends a code, shows where it went, and signs in with it", async () => {
++    let requested = ""
++    let verified = ""
++    worker.use(
++      health(true),
++      http.post("/api/v1/auth/phone/request", async ({ request }) => {
++        requested = await request.text()
++        return new HttpResponse(null, { status: 202 })
++      }),
++      http.post("/api/v1/auth/phone/verify", async ({ request }) => {
++        verified = await request.text()
++        return new HttpResponse(null, { status: 204 })
++      }),
++      http.get("/api/v1/users/me", () =>
++        HttpResponse.json({
++          id: "u1",
++          email: null,
++          phone_number: "+84912345678",
++        })
++      )
++    )
++    await renderLogin()
++    await page.getByRole("button", { name: "Số điện thoại" }).click()
++    await page.getByLabelText("Số điện thoại").fill("0912 345 678")
++    await page.getByRole("button", { name: "Gửi mã" }).click()
++
++    await expect.element(page.getByText(/\+84912345678/)).toBeVisible()
++    expect(JSON.parse(requested)).toEqual({ phone: "+84912345678" })
++    await page.getByRole("textbox").first().fill("123456")
++    await page.getByRole("button", { name: "Tiếp tục" }).click()
++
++    await expect.element(page.getByText("chat-page")).toBeVisible()
++    expect(JSON.parse(verified)).toEqual({
++      phone: "+84912345678",
++      code: "123456",
++    })
++  })
++
++  test("rejects a malformed number without calling the server", async () => {
++    let calls = 0
++    worker.use(
++      health(true),
++      http.post("/api/v1/auth/phone/request", () => {
++        calls += 1
++        return new HttpResponse(null, { status: 202 })
++      })
++    )
++    await renderLogin()
++    await page.getByRole("button", { name: "Số điện thoại" }).click()
++    await page.getByLabelText("Số điện thoại").fill("abc")
++    await page.getByRole("button", { name: "Gửi mã" }).click()
++    await expect
++      .element(page.getByText("Số điện thoại không hợp lệ."))
++      .toBeVisible()
++    expect(calls).toBe(0)
++  })
++
++  test("tells the user foreign numbers are not supported", async () => {
++    worker.use(
++      health(true),
++      http.post("/api/v1/auth/phone/request", () =>
++        problem(422, "PHONE_COUNTRY_NOT_ALLOWED")
++      )
++    )
++    await renderLogin()
++    await page.getByRole("button", { name: "Số điện thoại" }).click()
++    await page.getByLabelText("Số điện thoại").fill("+1 415 555 2671")
++    await page.getByRole("button", { name: "Gửi mã" }).click()
++    await expect
++      .element(page.getByText("Hiện chỉ hỗ trợ số điện thoại Việt Nam."))
++      .toBeVisible()
++  })
++
++  test("a wrong code shows an error and stays on the code step", async () => {
++    worker.use(
++      health(true),
++      http.post(
++        "/api/v1/auth/phone/request",
++        () => new HttpResponse(null, { status: 202 })
++      ),
++      http.post("/api/v1/auth/phone/verify", () => problem(400, "OTP_INVALID"))
++    )
++    await renderLogin()
++    await page.getByRole("button", { name: "Số điện thoại" }).click()
++    await page.getByLabelText("Số điện thoại").fill("0912345678")
++    await page.getByRole("button", { name: "Gửi mã" }).click()
++    await page.getByRole("textbox").first().fill("000000")
++    await page.getByRole("button", { name: "Tiếp tục" }).click()
++    await expect
++      .element(page.getByText("Mã không đúng hoặc đã hết hạn."))
++      .toBeVisible()
++  })
++})
+diff --git a/frontend/app/features/auth/components/PhoneSignInForm.tsx b/frontend/app/features/auth/components/PhoneSignInForm.tsx
+new file mode 100644
+index 0000000..7181741
+--- /dev/null
++++ b/frontend/app/features/auth/components/PhoneSignInForm.tsx
+@@ -0,0 +1,133 @@
++import { zodResolver } from "@hookform/resolvers/zod"
++import { useQueryClient } from "@tanstack/react-query"
++import { useMemo, useState } from "react"
++import { Controller, useForm } from "react-hook-form"
++import { useTranslation } from "react-i18next"
++import { useNavigate } from "react-router"
++import { z } from "zod"
++
++import {
++  getUsersCurrentUserQueryKey,
++  useAuthPhoneRequest,
++  useAuthPhoneVerify,
++} from "~/api/gen/endpoints"
++import { CodeStep } from "~/components/code-step"
++import { Button } from "~/components/ui/button"
++import {
++  Field,
++  FieldError,
++  FieldGroup,
++  FieldLabel,
++} from "~/components/ui/field"
++import { Input } from "~/components/ui/input"
++import { Spinner } from "~/components/ui/spinner"
++import { apiErrorMessage } from "~/i18n/error-message"
++import { applyApiError } from "~/lib/form-errors"
++import { phoneSchema } from "~/lib/phone"
++
++const SKIP_AUTH_REDIRECT = { mutation: { meta: { skipAuthRedirect: true } } }
++
++/** Phone number, then the SMS code; a correct code signs in, creating the account if new. */
++export function PhoneSignInForm({ nextPath }: { nextPath: string }) {
++  const { t } = useTranslation("auth")
++  const { t: tErrors } = useTranslation("errors")
++  const navigate = useNavigate()
++  const queryClient = useQueryClient()
++  const request = useAuthPhoneRequest(SKIP_AUTH_REDIRECT)
++  const verify = useAuthPhoneVerify(SKIP_AUTH_REDIRECT)
++  // The E.164 number the code went to, once it was sent.
++  const [sentTo, setSentTo] = useState<string | null>(null)
++  const schema = useMemo(
++    () => z.object({ phone: phoneSchema(tErrors("PHONE_NUMBER_INVALID")) }),
++    [tErrors]
++  )
++  const form = useForm({
++    resolver: zodResolver(schema),
++    defaultValues: { phone: "" },
++  })
++
++  const onSubmit = form.handleSubmit(async (values) => {
++    try {
++      await request.mutateAsync({ data: { phone: values.phone } })
++      setSentTo(values.phone)
++    } catch (error) {
++      applyApiError(
++        error,
++        form.setError,
++        ["phone"],
++        apiErrorMessage(error, tErrors)
++      )
++    }
++  })
++
++  if (sentTo !== null) {
++    return (
++      <div className="flex flex-col gap-4">
++        <CodeStep
++          id="phone-sign-in-code"
++          description={t("phone.sentTo", { phone: sentTo })}
++          submitLabel={t("phone.verify")}
++          onSubmit={async (code) => {
++            await verify.mutateAsync({ data: { phone: sentTo, code } })
++            await queryClient.invalidateQueries({
++              queryKey: getUsersCurrentUserQueryKey(),
++            })
++            await navigate(nextPath, { replace: true })
++          }}
++          onResend={async () => {
++            await request.mutateAsync({ data: { phone: sentTo } })
++          }}
++        />
++        <Button
++          type="button"
++          variant="ghost"
++          onClick={() => {
++            setSentTo(null)
++          }}
++        >
++          {t("phone.change")}
++        </Button>
++      </div>
++    )
++  }
++
++  const serverError = form.formState.errors.root?.server?.message
++  return (
++    <form
++      noValidate
++      onSubmit={(event) => void onSubmit(event)}
++      className="flex flex-col gap-6"
++    >
++      <FieldGroup>
++        <Controller
++          name="phone"
++          control={form.control}
++          render={({ field, fieldState }) => (
++            <Field data-invalid={fieldState.invalid}>
++              <FieldLabel htmlFor="phone-sign-in">
++                {t("phone.label")}
++              </FieldLabel>
++              <Input
++                {...field}
++                id="phone-sign-in"
++                type="tel"
++                inputMode="tel"
++                autoComplete="tel"
++                placeholder="0912 345 678"
++                aria-invalid={fieldState.invalid}
++              />
++              <FieldError errors={[fieldState.error]} />
++            </Field>
++          )}
++        />
++      </FieldGroup>
++      {serverError === undefined ? null : (
++        <FieldError>{serverError}</FieldError>
++      )}
++      <Button type="submit" disabled={form.formState.isSubmitting}>
++        {form.formState.isSubmitting ? <Spinner /> : null}
++        {t("phone.sendCode")}
++      </Button>
++    </form>
++  )
++}
+diff --git a/frontend/app/features/auth/components/SignInMethods.tsx b/frontend/app/features/auth/components/SignInMethods.tsx
+new file mode 100644
+index 0000000..8063bf0
+--- /dev/null
++++ b/frontend/app/features/auth/components/SignInMethods.tsx
+@@ -0,0 +1,49 @@
++import { type ReactNode, useState } from "react"
++import { useTranslation } from "react-i18next"
++
++import { Button } from "~/components/ui/button"
++import { PhoneSignInForm } from "~/features/auth/components/PhoneSignInForm"
++import { useSignInOptions } from "~/features/auth/hooks/use-sign-in-options"
++
++type Method = "email" | "phone"
++
++/**
++ * The email form, plus a phone-number alternative when the server can send SMS.
++ * Without SMS only the email form is shown, with no switch.
++ */
++export function SignInMethods({
++  nextPath,
++  email,
++}: {
++  nextPath: string
++  email: ReactNode
++}) {
++  const { t } = useTranslation("auth")
++  const options = useSignInOptions()
++  const [method, setMethod] = useState<Method>("email")
++
++  if (!options.phone) {
++    return email
++  }
++  return (
++    <div className="flex flex-col gap-6">
++      <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-2 border-0 p-0">
++        <legend className="sr-only">{t("method.label")}</legend>
++        {(["email", "phone"] as const).map((value) => (
++          <Button
++            key={value}
++            type="button"
++            variant={method === value ? "default" : "outline"}
++            aria-pressed={method === value}
++            onClick={() => {
++              setMethod(value)
++            }}
++          >
++            {t(`method.${value}`)}
++          </Button>
++        ))}
++      </fieldset>
++      {method === "phone" ? <PhoneSignInForm nextPath={nextPath} /> : email}
++    </div>
++  )
++}
+diff --git a/frontend/app/features/auth/hooks/use-sign-in-options.ts b/frontend/app/features/auth/hooks/use-sign-in-options.ts
+index 68f103f..f94d1f0 100644
+--- a/frontend/app/features/auth/hooks/use-sign-in-options.ts
++++ b/frontend/app/features/auth/hooks/use-sign-in-options.ts
+@@ -4,7 +4,7 @@ import { useHealth } from "~/api/gen/endpoints"
+ const HEALTH_STALE_TIME_MS = 300_000
+ 
+ /** Which sign-in methods the server offers, read before anyone is signed in. */
+-export function useSignInOptions(): { google: boolean } {
++export function useSignInOptions(): { google: boolean; phone: boolean } {
+   // A degraded check still answers 503 with the same body, so read either.
+   const health = useHealth({
+     query: {
+@@ -15,5 +15,6 @@ export function useSignInOptions(): { google: boolean } {
+   })
+   return {
+     google: health.data?.google_sign_in_enabled === true,
++    phone: health.data?.phone_sign_in_enabled === true,
+   }
+ }
+diff --git a/frontend/app/i18n/resources/en/auth.json b/frontend/app/i18n/resources/en/auth.json
+index 420615b..475cd01 100644
+--- a/frontend/app/i18n/resources/en/auth.json
++++ b/frontend/app/i18n/resources/en/auth.json
+@@ -37,5 +37,17 @@
+     "submit": "Reset password",
+     "done": "Your password was reset. Please sign in again."
+   },
+-  "sendCode": "Send code"
++  "sendCode": "Send code",
++  "method": {
++    "label": "Sign-in method",
++    "email": "Email",
++    "phone": "Phone"
++  },
++  "phone": {
++    "label": "Phone number",
++    "sendCode": "Send code",
++    "sentTo": "We sent a 6-digit code by SMS to {{phone}}. Enter it to continue.",
++    "verify": "Continue",
++    "change": "Use a different number"
++  }
+ }
+diff --git a/frontend/app/i18n/resources/vi/auth.json b/frontend/app/i18n/resources/vi/auth.json
+index 2b2e554..5cbf150 100644
+--- a/frontend/app/i18n/resources/vi/auth.json
++++ b/frontend/app/i18n/resources/vi/auth.json
+@@ -37,5 +37,17 @@
+     "submit": "Đặt lại mật khẩu",
+     "done": "Đã đặt lại mật khẩu. Hãy đăng nhập lại."
+   },
+-  "sendCode": "Gửi mã"
++  "sendCode": "Gửi mã",
++  "method": {
++    "label": "Cách đăng nhập",
++    "email": "Email",
++    "phone": "Số điện thoại"
++  },
++  "phone": {
++    "label": "Số điện thoại",
++    "sendCode": "Gửi mã",
++    "sentTo": "Chúng tôi đã gửi mã 6 chữ số qua SMS tới {{phone}}. Nhập mã để tiếp tục.",
++    "verify": "Tiếp tục",
++    "change": "Dùng số khác"
++  }
+ }
+diff --git a/frontend/app/routes/auth/login.tsx b/frontend/app/routes/auth/login.tsx
+index fa3630f..30a2858 100644
+--- a/frontend/app/routes/auth/login.tsx
++++ b/frontend/app/routes/auth/login.tsx
+@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router"
+ import { Alert, AlertDescription } from "~/components/ui/alert"
+ import { AuthCard } from "~/features/auth/components/AuthCard"
+ import { GoogleButton } from "~/features/auth/components/GoogleButton"
++import { SignInMethods } from "~/features/auth/components/SignInMethods"
+ import { LoginForm } from "~/features/auth/components/LoginForm"
+ import { useRedirectIfAuthenticated } from "~/features/auth/hooks/use-redirect-if-authenticated"
+ import { safeNextPath } from "~/features/auth/lib/next-path"
+@@ -31,13 +32,20 @@ export default function LoginPage() {
+           </AlertDescription>
+         </Alert>
+       )}
+-      <LoginForm nextPath={nextPath} />
+-      <Link
+-        to="/forgot-password"
+-        className="text-sm underline underline-offset-4"
+-      >
+-        {t("login.forgotLink")}
+-      </Link>
++      <SignInMethods
++        nextPath={nextPath}
++        email={
++          <>
++            <LoginForm nextPath={nextPath} />
++            <Link
++              to="/forgot-password"
++              className="text-sm underline underline-offset-4"
++            >
++              {t("login.forgotLink")}
++            </Link>
++          </>
++        }
++      />
+       <GoogleButton nextPath={nextPath} />
+       <p className="text-center text-sm text-muted-foreground">
+         {t("login.noAccount")}{" "}
+diff --git a/frontend/app/routes/auth/register.tsx b/frontend/app/routes/auth/register.tsx
+index 41d63ed..efcc28e 100644
+--- a/frontend/app/routes/auth/register.tsx
++++ b/frontend/app/routes/auth/register.tsx
+@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router"
+ 
+ import { AuthCard } from "~/features/auth/components/AuthCard"
+ import { GoogleButton } from "~/features/auth/components/GoogleButton"
++import { SignInMethods } from "~/features/auth/components/SignInMethods"
+ import { RegisterForm } from "~/features/auth/components/RegisterForm"
+ import { useRedirectIfAuthenticated } from "~/features/auth/hooks/use-redirect-if-authenticated"
+ import { safeNextPath } from "~/features/auth/lib/next-path"
+@@ -24,7 +25,10 @@ export default function RegisterPage() {
+       description={t("register.description")}
+     >
+       <title>{t("register.title")}</title>
+-      <RegisterForm nextPath={nextPath} />
++      <SignInMethods
++        nextPath={nextPath}
++        email={<RegisterForm nextPath={nextPath} />}
++      />
+       <GoogleButton nextPath={nextPath} />
+       <LegalConsent />
+       <p className="text-center text-sm text-muted-foreground">
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 18f260d..9b9afe4 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1584,6 +1584,11 @@
+             "title": "Google Sign In Enabled",
+             "type": "boolean"
+           },
++          "phone_sign_in_enabled": {
++            "default": false,
++            "title": "Phone Sign In Enabled",
++            "type": "boolean"
++          },
+           "reasons": {
+             "additionalProperties": {
+               "type": "string"
+@@ -5108,6 +5113,124 @@
+         ]
+       }
+     },
++    "/api/v1/auth/phone/request": {
++      "post": {
++        "operationId": "auth:phone.request",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/PhoneBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "202": {
++            "description": "Successful Response"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "429": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Too Many Requests"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "summary": "Auth:Phone.Request",
++        "tags": [
++          "auth"
++        ]
++      }
++    },
++    "/api/v1/auth/phone/verify": {
++      "post": {
++        "operationId": "auth:phone.verify",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/PhoneCodeBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "204": {
++            "description": "Successful Response"
++          },
++          "400": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Bad Request"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "summary": "Auth:Phone.Verify",
++        "tags": [
++          "auth"
++        ]
++      }
++    },
+     "/api/v1/auth/register": {
+       "post": {
+         "operationId": "register:register",

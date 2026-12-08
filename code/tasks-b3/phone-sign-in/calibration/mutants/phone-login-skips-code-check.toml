@@ -1,0 +1,2 @@
+expect_fail = ["wrong-code-rejected", "used-code-again", "code-only-for-its-number"]
+why = "login_with_phone only checks that an active code exists instead of consuming and matching it, so a wrong code signs in, a used code is never spent, and P's code signs in as Q once Q has any active code."

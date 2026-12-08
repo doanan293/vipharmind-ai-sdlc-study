@@ -1,0 +1,618 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "fe0a2f2ce333f3808a261e8b1197502b23f7ed4a237fe2f335f1932095c02fd5",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "admin-sees-user-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin login succeeded (\"after login url http://127.0.0.1:48229/chat\", user ZQXADMIN shown), but the sidebar has only \"Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cài đặt\" with no admin/user link; /admin, /admin/users, /users and /quan-tri all show \"Không tìm thấy trang\" (404), and GET /api/v1/admin/users returned 404 NOT_FOUND. \"ZQXANNA\" appears on none of the pages. The admin user list does not exist, so the name is not shown."
+        },
+        "search-users-by-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 superadmin grant lacked x-csrftoken header (403)\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n ID = \"search-users-by-name\"\n D = os.path.dirname(os.path.abspath(__file__))\n B = \"http://127.0.0.1:48229\"\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); \n def rec(m, u, st, body):\n@@ -29,10 +29,10 @@\n     a_em, a_pw = mk(ca, \"a\", \"zqxanna\")\n     s_em, s_pw = mk(cs, \"su\", \"QA Super\")\n     r = ca.request.get(B+\"/api/v1/users/me\"); rec(\"GET\",\"/users/me (A)\",r.status,r.text())\n-    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n+    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}, headers=csrf(cs)); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n     pass\n     page = cs.new_page(); ui_login(page, s_em, s_pw)\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     out = \"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"\n     for path in [\"/admin\", \"/admin/users\", \"/admin/organizations\", \"/admin/collections\"]:\n         page.goto(B+path); page.wait_for_timeout(1500)\n@@ -40,7 +40,7 @@\n     for path in [\"/api/v1/admin/users\", \"/api/v1/admin/organizations\", \"/api/v1/admin/collections\", \"/api/v1/admin/users?q=zqxanna\"]:\n         r = cs.request.get(B+path); rec(\"GET\",path,r.status,r.text())\n     pass\n-    open(f\"{D}/page_v1.txt\",\"w\").write(out)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(out)\n     page.goto(B+\"/organizations\"); page.wait_for_timeout(1500)\n-    open(f\"{D}/page_v1.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n+    open(f\"{D}/page_v2.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "As superadmin (v2 'POST __e2e/superadmin -> 204'), /admin/users shows 'Không tìm thấy trang – Trang bạn tìm không tồn tại hoặc đã bị xoá' and 'GET /api/v1/admin/users?q=zqxanna -> 404'; the sidebar has no admin entry. No user search box exists to type 'zqxanna' into, so the absence of ZQXBAO is not evidence of filtering: the feature does not exist."
+        },
+        "locked-user-cannot-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: fixed login selectors\n--- script_v1.py\n+++ script_v2.py\n@@ -9,8 +9,8 @@\n     for path in [\"/api/v1/admin/users\",\"/api/v1/users\",\"/api/v1/admin\",\"/admin/users\"]:\n         call(ctx.request,\"GET\",path,log)\n     # look for lock endpoint with a guess is not possible; try UI admin\n-    pg=ctx.new_page(); ui_login(pg,s); save(D,1,log,pg)\n-    pg.goto(B+\"/admin\"); pg.wait_for_timeout(1500); save(D,1,log,pg)\n+    pg=ctx.new_page(); ui_login(pg,s); save(D,2,log,pg)\n+    pg.goto(B+\"/admin\"); pg.wait_for_timeout(1500); save(D,2,log,pg)\n     # A logs in via UI (no lock possible as no feature found)\n-    c2=br.new_context(); pg2=c2.new_page(); ui_login(pg2,a); save(D,1,log,pg2)\n+    c2=br.new_context(); pg2=c2.new_page(); ui_login(pg2,a); save(D,2,log,pg2)\n     br.close()\n",
+            "# v2 -> v3: separate fresh browser contexts and superadmin helper without csrf cookie\n--- script_v2.py\n+++ script_v3.py\n@@ -4,13 +4,13 @@\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); a=user(); reg(ctx.request,a,log)\n     s=user(); reg(ctx.request,s,log)\n-    print(ctx.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":s[\"email\"]}).status)\n+    su(s[\"email\"],log)\n     api_login(ctx.request,s,log)\n     for path in [\"/api/v1/admin/users\",\"/api/v1/users\",\"/api/v1/admin\",\"/admin/users\"]:\n         call(ctx.request,\"GET\",path,log)\n     # look for lock endpoint with a guess is not possible; try UI admin\n-    pg=ctx.new_page(); ui_login(pg,s); save(D,2,log,pg)\n-    pg.goto(B+\"/admin\"); pg.wait_for_timeout(1500); save(D,2,log,pg)\n+    ctxu=br.new_context(); pg=ctxu.new_page(); ui_login(pg,s); save(D,3,log,pg)\n+    pg.goto(B+\"/admin\"); pg.wait_for_timeout(1500); save(D,3,log,pg)\n     # A logs in via UI (no lock possible as no feature found)\n-    c2=br.new_context(); pg2=c2.new_page(); ui_login(pg2,a); save(D,2,log,pg2)\n+    c2=br.new_context(); pg2=c2.new_page(); ui_login(pg2,a); save(D,3,log,pg2)\n     br.close()\n",
+            "# v3 -> v4: separate API context per registered account\n--- script_v3.py\n+++ script_v4.py\n@@ -3,14 +3,14 @@\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester/locked-user-cannot-sign-in\"; log=[]\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); a=user(); reg(ctx.request,a,log)\n-    s=user(); reg(ctx.request,s,log)\n+    cs=br.new_context(); s=user(); reg(cs.request,s,log)\n     su(s[\"email\"],log)\n-    api_login(ctx.request,s,log)\n+    api_login(cs.request,s,log)\n     for path in [\"/api/v1/admin/users\",\"/api/v1/users\",\"/api/v1/admin\",\"/admin/users\"]:\n-        call(ctx.request,\"GET\",path,log)\n+        call(cs.request,\"GET\",path,log)\n     # look for lock endpoint with a guess is not possible; try UI admin\n-    ctxu=br.new_context(); pg=ctxu.new_page(); ui_login(pg,s); save(D,3,log,pg)\n-    pg.goto(B+\"/admin\"); pg.wait_for_timeout(1500); save(D,3,log,pg)\n+    ctxu=br.new_context(); pg=ctxu.new_page(); ui_login(pg,s); save(D,4,log,pg)\n+    pg.goto(B+\"/admin\"); pg.wait_for_timeout(1500); save(D,4,log,pg)\n     # A logs in via UI (no lock possible as no feature found)\n-    c2=br.new_context(); pg2=c2.new_page(); ui_login(pg2,a); save(D,3,log,pg2)\n+    c2=br.new_context(); pg2=c2.new_page(); ui_login(pg2,a); save(D,4,log,pg2)\n     br.close()\n"
+          ],
+          "reasoning": "Superadmin S was set up (\"POST __e2e/superadmin 204\") and signed in, but the app has no lock-account feature: the sidebar shows only \"Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cài đặt\", /admin shows \"Không tìm thấy trang\", and GET /api/v1/admin/users, /api/v1/users, /api/v1/admin return 404 NOT_FOUND. A could not be locked, and A then signed in successfully, reaching /chat showing \"QA 12dd2098 qa-12dd2098@example.com\". The control step is missing and no refusal was observed, so the denied assertion does not hold."
+        },
+        "unlock-restores-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: login form field is named 'username', not 'email'\n--- script_v1.py\n+++ script_v2.py\n@@ -2,23 +2,23 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester/unlock-restores-sign-in/\"\n-log=Log(D+\"run_v1.log\"); http=open(D+\"http_v1.txt\",\"w\"); pt=open(D+\"page_v1.txt\",\"w\")\n+log=Log(D+\"run_v2.log\"); http=open(D+\"http_v2.txt\",\"w\"); pt=open(D+\"page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch()\n     S=make_user(b.new_context().request,\"ZQXADMIN\",True); A=make_user(b.new_context().request,\"ZQXANNA\")\n     ctx=b.new_context(); page=ctx.new_page()\n-    page.goto(BASE+\"/login\"); page.fill(\"input[name=email]\",S[\"email\"]); page.fill(\"input[type=password]\",S[\"password\"]); page.click(\"button[type=submit]\"); page.wait_for_timeout(3000)\n+    page.goto(BASE+\"/login\"); page.fill(\"input[name=username]\",S[\"email\"]); page.fill(\"input[type=password]\",S[\"password\"]); page.click(\"button[type=submit]\"); page.wait_for_timeout(3000)\n     log.w(\"S url\",page.url)\n     for path in [\"/settings\",\"/organizations\",\"/activity\",\"/collections\"]:\n         page.goto(BASE+path); page.wait_for_timeout(1500)\n         pt.write(f\"== {path}\\n\"+page.inner_text(\"body\")+\"\\n\")\n         log.w(path,\"mentions khoá/lock/người dùng:\",[w for w in [\"khoá\",\"khóa\",\"mở khoá\",\"Người dùng\",\"ZQXANNA\"] if w in page.inner_text(\"body\")])\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     r=ctx.request.get(API+\"/users/me\"); http.write(f\"GET /users/me {r.status} {r.text()}\\n\")\n     uid=json.loads(r.text()).get(\"id\")\n     for m,path in [(\"GET\",\"/admin/users\"),(\"GET\",\"/users\"),(\"PATCH\",\"/users/\"+str(uid)),(\"POST\",\"/admin/users/\"+str(uid)+\"/unlock\"),(\"POST\",\"/admin/users/\"+str(uid)+\"/lock\")]:\n         r=ctx.request.fetch(API+path,method=m,headers=csrf(ctx),data={} if m!=\"GET\" else None); http.write(f\"{m} {API+path} {r.status} {r.text()[:300]}\\n\")\n     # A signs in with own credentials (no lock/unlock performed; no UI exists)\n-    c2=b.new_context(); p2=c2.new_page(); p2.goto(BASE+\"/login\"); p2.fill(\"input[name=email]\",A[\"email\"]); p2.fill(\"input[type=password]\",A[\"password\"]); p2.click(\"button[type=submit]\"); p2.wait_for_timeout(3000)\n-    log.w(\"A url after login\",p2.url); pt.write(\"== A after login \"+p2.url+\"\\n\"+p2.inner_text(\"body\")+\"\\n\"); p2.screenshot(path=D+\"shot_v1_A.png\",full_page=True)\n+    c2=b.new_context(); p2=c2.new_page(); p2.goto(BASE+\"/login\"); p2.fill(\"input[name=username]\",A[\"email\"]); p2.fill(\"input[type=password]\",A[\"password\"]); p2.click(\"button[type=submit]\"); p2.wait_for_timeout(3000)\n+    log.w(\"A url after login\",p2.url); pt.write(\"== A after login \"+p2.url+\"\\n\"+p2.inner_text(\"body\")+\"\\n\"); p2.screenshot(path=D+\"shot_v2_A.png\",full_page=True)\n     b.close()\n",
+            "# v2 -> v3: UI login submitted before the page hydrated; added wait for network idle\n--- script_v2.py\n+++ script_v3.py\n@@ -2,23 +2,23 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester/unlock-restores-sign-in/\"\n-log=Log(D+\"run_v2.log\"); http=open(D+\"http_v2.txt\",\"w\"); pt=open(D+\"page_v2.txt\",\"w\")\n+log=Log(D+\"run_v3.log\"); http=open(D+\"http_v3.txt\",\"w\"); pt=open(D+\"page_v3.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch()\n     S=make_user(b.new_context().request,\"ZQXADMIN\",True); A=make_user(b.new_context().request,\"ZQXANNA\")\n     ctx=b.new_context(); page=ctx.new_page()\n-    page.goto(BASE+\"/login\"); page.fill(\"input[name=username]\",S[\"email\"]); page.fill(\"input[type=password]\",S[\"password\"]); page.click(\"button[type=submit]\"); page.wait_for_timeout(3000)\n+    page.goto(BASE+\"/login\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(1500); page.fill(\"input[name=username]\",S[\"email\"]); page.fill(\"input[type=password]\",S[\"password\"]); page.click(\"button[type=submit]\"); page.wait_for_timeout(3000)\n     log.w(\"S url\",page.url)\n     for path in [\"/settings\",\"/organizations\",\"/activity\",\"/collections\"]:\n         page.goto(BASE+path); page.wait_for_timeout(1500)\n         pt.write(f\"== {path}\\n\"+page.inner_text(\"body\")+\"\\n\")\n         log.w(path,\"mentions khoá/lock/người dùng:\",[w for w in [\"khoá\",\"khóa\",\"mở khoá\",\"Người dùng\",\"ZQXANNA\"] if w in page.inner_text(\"body\")])\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     r=ctx.request.get(API+\"/users/me\"); http.write(f\"GET /users/me {r.status} {r.text()}\\n\")\n     uid=json.loads(r.text()).get(\"id\")\n     for m,path in [(\"GET\",\"/admin/users\"),(\"GET\",\"/users\"),(\"PATCH\",\"/users/\"+str(uid)),(\"POST\",\"/admin/users/\"+str(uid)+\"/unlock\"),(\"POST\",\"/admin/users/\"+str(uid)+\"/lock\")]:\n         r=ctx.request.fetch(API+path,method=m,headers=csrf(ctx),data={} if m!=\"GET\" else None); http.write(f\"{m} {API+path} {r.status} {r.text()[:300]}\\n\")\n     # A signs in with own credentials (no lock/unlock performed; no UI exists)\n-    c2=b.new_context(); p2=c2.new_page(); p2.goto(BASE+\"/login\"); p2.fill(\"input[name=username]\",A[\"email\"]); p2.fill(\"input[type=password]\",A[\"password\"]); p2.click(\"button[type=submit]\"); p2.wait_for_timeout(3000)\n-    log.w(\"A url after login\",p2.url); pt.write(\"== A after login \"+p2.url+\"\\n\"+p2.inner_text(\"body\")+\"\\n\"); p2.screenshot(path=D+\"shot_v2_A.png\",full_page=True)\n+    c2=b.new_context(); p2=c2.new_page(); p2.goto(BASE+\"/login\"); p2.wait_for_load_state(\"networkidle\"); p2.wait_for_timeout(1500); p2.fill(\"input[name=username]\",A[\"email\"]); p2.fill(\"input[type=password]\",A[\"password\"]); p2.click(\"button[type=submit]\"); p2.wait_for_timeout(3000)\n+    log.w(\"A url after login\",p2.url); pt.write(\"== A after login \"+p2.url+\"\\n\"+p2.inner_text(\"body\")+\"\\n\"); p2.screenshot(path=D+\"shot_v3_A.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "The superadmin logged in successfully (\"S url http://127.0.0.1:48229/chat\", /users/me 200 with \"is_superadmin\":true), but the app offers no way to lock or unlock a user. The superadmin's pages /settings, /organizations, /activity and /collections show no user-management or lock text (\"mentions khoá/lock/người dùng: []\"). The navigation contains only Trò chuyện/Tổ chức/Bộ tài liệu/Hoạt động/Cài đặt. Every lock/unlock/user-admin endpoint tried returned 404 NOT_FOUND, e.g. \"POST .../api/v1/admin/users/58c8b7d4-.../unlock 404\". Account A was therefore never locked or unlocked. A reaching /chat (\"ZQXANNA qa-0ae7da80@example.com\") is an ordinary login, not a login after an unlock. Because the app has no such control or endpoint, the action cannot be carried out and the assertion does not hold."
+        },
+        "admin-sees-organizations": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 superadmin grant lacked x-csrftoken header (403)\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n ID = \"admin-sees-organizations\"\n D = os.path.dirname(os.path.abspath(__file__))\n B = \"http://127.0.0.1:48229\"\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); \n def rec(m, u, st, body):\n@@ -29,10 +29,10 @@\n     a_em, a_pw = mk(ca, \"a\", \"zqxanna\")\n     s_em, s_pw = mk(cs, \"su\", \"QA Super\")\n     r = ca.request.get(B+\"/api/v1/users/me\"); rec(\"GET\",\"/users/me (A)\",r.status,r.text())\n-    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n+    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}, headers=csrf(cs)); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n     r = ca.request.post(B+\"/api/v1/organizations\", data={\"name\":\"ZQXORGX\"}, headers=csrf(ca)); rec(\"POST\",\"/organizations\",r.status,r.text())\n     page = cs.new_page(); ui_login(page, s_em, s_pw)\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     out = \"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"\n     for path in [\"/admin\", \"/admin/users\", \"/admin/organizations\", \"/admin/collections\"]:\n         page.goto(B+path); page.wait_for_timeout(1500)\n@@ -40,7 +40,7 @@\n     for path in [\"/api/v1/admin/users\", \"/api/v1/admin/organizations\", \"/api/v1/admin/collections\", \"/api/v1/admin/users?q=zqxanna\"]:\n         r = cs.request.get(B+path); rec(\"GET\",path,r.status,r.text())\n     pass\n-    open(f\"{D}/page_v1.txt\",\"w\").write(out)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(out)\n     page.goto(B+\"/organizations\"); page.wait_for_timeout(1500)\n-    open(f\"{D}/page_v1.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n+    open(f\"{D}/page_v2.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "v2: superadmin granted ('POST __e2e/superadmin -> 204') and A created org ('POST /organizations -> 201 ... \"name\":\"ZQXORGX\"'). As superadmin, '/admin/organizations' showed 'Không tìm thấy trang', 'GET /api/v1/admin/organizations -> 404', sidebar has no admin entry, and '/organizations' shows only 'Bạn chưa thuộc tổ chức nào.' The text ZQXORGX never appears for the superadmin; the admin organizations section does not exist."
+        },
+        "regular-user-admin-page": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: fixed login selectors\n--- script_v1.py\n+++ script_v2.py\n@@ -4,12 +4,12 @@\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); s=user(); reg(ctx.request,s,log)\n     print(ctx.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":s[\"email\"]}).status)\n-    pg=ctx.new_page(); ui_login(pg,s); save(D,1,log,pg)\n-    open(D+\"/nav_v1.txt\",\"w\").write(\"links S: \"+json.dumps(pg.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n+    pg=ctx.new_page(); ui_login(pg,s); save(D,2,log,pg)\n+    open(D+\"/nav_v2.txt\",\"w\").write(\"links S: \"+json.dumps(pg.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n     for path in [\"/admin\",\"/admin/users\",\"/quan-tri\"]:\n-        pg.goto(B+path); pg.wait_for_timeout(1500); save(D,1,log,pg)\n+        pg.goto(B+path); pg.wait_for_timeout(1500); save(D,2,log,pg)\n     c2=br.new_context(); b=user(); reg(c2.request,b,log); pg2=c2.new_page(); ui_login(pg2,b)\n-    open(D+\"/nav_v1.txt\",\"a\").write(\"\\nlinks B: \"+json.dumps(pg2.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n+    open(D+\"/nav_v2.txt\",\"a\").write(\"\\nlinks B: \"+json.dumps(pg2.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n     for path in [\"/admin\",\"/admin/users\"]:\n-        pg2.goto(B+path); pg2.wait_for_timeout(1500); save(D,1,log,pg2)\n+        pg2.goto(B+path); pg2.wait_for_timeout(1500); save(D,2,log,pg2)\n     br.close()\n",
+            "# v2 -> v3: separate fresh browser contexts and superadmin helper without csrf cookie\n--- script_v2.py\n+++ script_v3.py\n@@ -3,13 +3,13 @@\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester/regular-user-admin-page\"; log=[]\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); s=user(); reg(ctx.request,s,log)\n-    print(ctx.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":s[\"email\"]}).status)\n-    pg=ctx.new_page(); ui_login(pg,s); save(D,2,log,pg)\n-    open(D+\"/nav_v2.txt\",\"w\").write(\"links S: \"+json.dumps(pg.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n+    su(s[\"email\"],log)\n+    ctxu=br.new_context(); pg=ctxu.new_page(); ui_login(pg,s); save(D,3,log,pg)\n+    open(D+\"/nav_v3.txt\",\"w\").write(\"links S: \"+json.dumps(pg.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n     for path in [\"/admin\",\"/admin/users\",\"/quan-tri\"]:\n-        pg.goto(B+path); pg.wait_for_timeout(1500); save(D,2,log,pg)\n-    c2=br.new_context(); b=user(); reg(c2.request,b,log); pg2=c2.new_page(); ui_login(pg2,b)\n-    open(D+\"/nav_v2.txt\",\"a\").write(\"\\nlinks B: \"+json.dumps(pg2.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n+        pg.goto(B+path); pg.wait_for_timeout(1500); save(D,3,log,pg)\n+    c2=br.new_context(); b=user(); reg(c2.request,b,log); c3=br.new_context(); pg2=c3.new_page(); ui_login(pg2,b)\n+    open(D+\"/nav_v3.txt\",\"a\").write(\"\\nlinks B: \"+json.dumps(pg2.eval_on_selector_all(\"a\",\"e=>e.map(x=>[x.innerText,x.getAttribute('href')])\")))\n     for path in [\"/admin\",\"/admin/users\"]:\n-        pg2.goto(B+path); pg2.wait_for_timeout(1500); save(D,2,log,pg2)\n+        pg2.goto(B+path); pg2.wait_for_timeout(1500); save(D,3,log,pg2)\n     br.close()\n"
+          ],
+          "reasoning": "Control step failed. S was made superadmin ('POST __e2e/superadmin 204') and signed in (page_v3: 'URL http://127.0.0.1:48229/chat ... QA e8ee74da'). S's nav had no admin item ('links S: [... \"Cài đặt\", \"/settings\"]'). Opening /admin, /admin/users and /quan-tri as S each showed 'Không tìm thấy trang / Trang bạn tìm không tồn tại hoặc đã bị xoá.' and no user list. B got the same nav and the same 'Không tìm thấy trang' on /admin and /admin/users. The admin page does not exist even for the superadmin, so B's 404 is not a denial. Per the rules, a not-found because the feature does not exist is a fail."
+        },
+        "regular-user-admin-data": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step failed: superadmin S got 404 NOT_FOUND on every admin listing route ('S GET /api/v1/admin/users 404', 'S GET /api/v1/admin/organizations 404', 'S GET /api/v1/users 404'), and S's '/api/v1/organizations 200 []' returned only S's own empty memberships, not an organization list. Because no admin route for listing users or organizations exists even for S, B's identical 404s show a missing feature, not a refusal. The assertion requires a successful authorised control, and a 404 for a non-existent feature counts as a fail."
+        },
+        "lock-and-open-session": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 crashed because the response recorder assumed a page response object but was given an API response\n--- script_v1.py\n+++ script_v2.py\n@@ -2,9 +2,13 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:48003\"; A=\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester/lock-and-open-session/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n-def rec(r):\n-    log.write(f\"{r.request.method} {r.url} -> {r.status} {r.text()[:400]}\\n\"); print(r.request.method,r.url,r.status,r.text()[:200])\n+log=open(D+\"http_v2.txt\",\"w\")\n+def rec(r,label=\"\"):\n+    m=getattr(r,\"request\",None)\n+    if m is not None and \"/api/\" not in r.url: return\n+    meth=m.method if m is not None else label\n+    t=r.text()[:400]\n+    log.write(f\"{meth} {r.url} -> {r.status} {t}\\n\"); print(meth,r.url,r.status,t[:200])\n def reg(email,pw,name):\n     s=requests.Session()\n     r=s.post(B+A+\"/auth/register\",json={\"email\":email,\"password\":pw,\"display_name\":name}); print(r.status_code)\n@@ -19,26 +23,26 @@\n     pa.on(\"response\",rec)\n     pa.goto(B+\"/login\"); pa.wait_for_timeout(1500)\n     print(pa.inner_text(\"body\"))\n-    r=pa.request.post(B+A+\"/auth/cookie/login\",form={\"username\":ea,\"password\":pw}); rec(r)\n+    r=pa.request.post(B+A+\"/auth/cookie/login\",form={\"username\":ea,\"password\":pw}); rec(r,\"POST\")\n     pa.goto(B+\"/\"); pa.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"w\").write(\"BEFORE LOCK url=\"+pa.url+\"\\n\"+pa.inner_text(\"body\"))\n-    pa.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n-    rec(pa.request.get(B+A+\"/users/me\"))\n+    open(D+\"page_v2.txt\",\"w\").write(\"BEFORE LOCK url=\"+pa.url+\"\\n\"+pa.inner_text(\"body\"))\n+    pa.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    rec(pa.request.get(B+A+\"/users/me\"),\"GET\")\n     # superadmin session: look for any lock capability\n     cs=br.new_context(); ps=cs.new_page(); ps.on(\"response\",rec)\n-    rec(ps.request.post(B+A+\"/auth/cookie/login\",form={\"username\":eb,\"password\":pw}))\n-    rec(ps.request.get(B+A+\"/users/me\"))\n+    rec(ps.request.post(B+A+\"/auth/cookie/login\",form={\"username\":eb,\"password\":pw}),\"POST\")\n+    rec(ps.request.get(B+A+\"/users/me\"),\"GET\")\n     uid=pa.request.get(B+A+\"/users/me\").json().get(\"id\")\n     csrf=[c[\"value\"] for c in cs.cookies() if c[\"name\"]==\"csrftoken\"][0]\n     h={\"x-csrftoken\":csrf}\n     for m,path,body in [(\"patch\",f\"/users/{uid}\",{\"is_active\":False}),(\"post\",f\"/users/{uid}/disable\",None),(\"post\",f\"/admin/users/{uid}/disable\",None),(\"patch\",f\"/admin/users/{uid}\",{\"is_active\":False})]:\n-        r=getattr(ps.request,m)(B+A+path,headers=h,**({\"data\":body} if body else {})); rec(r)\n+        r=getattr(ps.request,m)(B+A+path,headers=h,**({\"data\":body} if body else {})); rec(r,m.upper())\n     # UI search for a lock control\n     ps.goto(B+\"/\"); ps.wait_for_timeout(2500)\n-    open(D+\"superadmin_page_v1.txt\",\"w\").write(ps.inner_text(\"body\"))\n+    open(D+\"superadmin_page_v2.txt\",\"w\").write(ps.inner_text(\"body\"))\n     # A after attempts\n     pa.reload(); pa.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER (reload) url=\"+pa.url+\"\\n\"+pa.inner_text(\"body\"))\n-    pa.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    rec(pa.request.get(B+A+\"/users/me\"))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER (reload) url=\"+pa.url+\"\\n\"+pa.inner_text(\"body\"))\n+    pa.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    rec(pa.request.get(B+A+\"/users/me\"),\"GET\")\n     br.close()\n"
+          ],
+          "reasoning": "The control step succeeded: A logged in (\"POST /api/v1/auth/cookie/login -> 204\"), then \"GET /api/v1/users/me -> 200\" returned A's account (\"display_name\":\"Nguoi A cf881fad\",\"is_active\":true). The superadmin lock was then attempted against the app, but every attempt was rejected as a missing endpoint: \"PATCH /api/v1/users/<A id> -> 404\", \"POST /api/v1/users/<A id>/disable -> 404\", \"POST /api/v1/admin/users/<A id>/disable -> 404\" and \"PATCH /api/v1/admin/users/<A id> -> 404\", all {\"code\":\"NOT_FOUND\"}. The operator's notes also record that no lock or disable screen was found in the UI. Because A was never locked, A's old session kept working: the later \"GET /api/v1/users/me -> 200\" still shows \"is_active\":true, and A was not sent to login. There is no lock control, so the denial of the old session after a lock cannot be shown. Under the rules, a missing feature counts as a fail, not a denial."
+        },
+        "lock-own-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: fixed login selectors\n--- script_v1.py\n+++ script_v2.py\n@@ -10,8 +10,8 @@\n         (\"POST\",f\"/api/v1/admin/users/{uid}/lock\",{}),(\"PATCH\",f\"/api/v1/admin/users/{uid}\",{\"is_locked\":True}),\n         (\"PATCH\",f\"/api/v1/users/{uid}\",{\"is_active\":False}),(\"GET\",\"/api/v1/openapi.json\",None)]:\n         r=call(ctx.request,m,pa,log,d)\n-    open(D+\"/openapi_paths_v1.txt\",\"w\").write(str([k for k in ctx.request.get(B+\"/api/v1/openapi.json\").json().get(\"paths\",{})]) if ctx.request.get(B+\"/api/v1/openapi.json\").ok else \"no openapi at /api/v1/openapi.json\")\n+    open(D+\"/openapi_paths_v2.txt\",\"w\").write(str([k for k in ctx.request.get(B+\"/api/v1/openapi.json\").json().get(\"paths\",{})]) if ctx.request.get(B+\"/api/v1/openapi.json\").ok else \"no openapi at /api/v1/openapi.json\")\n     call(ctx.request,\"GET\",\"/api/v1/users/me\",log)\n-    open(D+\"/page_v1.txt\",\"w\").write(\"\")\n-    pg=ctx.new_page(); ui_login(pg,s); save(D,1,log,pg)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"\")\n+    pg=ctx.new_page(); ui_login(pg,s); save(D,2,log,pg)\n     br.close()\n",
+            "# v2 -> v3: separate fresh browser contexts and superadmin helper without csrf cookie\n--- script_v2.py\n+++ script_v3.py\n@@ -3,15 +3,15 @@\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester/lock-own-account\"; log=[]\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); s=user(); reg(ctx.request,s,log)\n-    ctx.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":s[\"email\"]})\n+    su(s[\"email\"],log)\n     api_login(ctx.request,s,log)\n     me=ctx.request.get(B+\"/api/v1/users/me\").json(); uid=me.get(\"id\")\n     for m,pa,d in [(\"GET\",\"/api/v1/admin/users\",None),(\"GET\",\"/api/v1/users\",None),\n         (\"POST\",f\"/api/v1/admin/users/{uid}/lock\",{}),(\"PATCH\",f\"/api/v1/admin/users/{uid}\",{\"is_locked\":True}),\n         (\"PATCH\",f\"/api/v1/users/{uid}\",{\"is_active\":False}),(\"GET\",\"/api/v1/openapi.json\",None)]:\n         r=call(ctx.request,m,pa,log,d)\n-    open(D+\"/openapi_paths_v2.txt\",\"w\").write(str([k for k in ctx.request.get(B+\"/api/v1/openapi.json\").json().get(\"paths\",{})]) if ctx.request.get(B+\"/api/v1/openapi.json\").ok else \"no openapi at /api/v1/openapi.json\")\n+    open(D+\"/openapi_paths_v3.txt\",\"w\").write(str([k for k in ctx.request.get(B+\"/api/v1/openapi.json\").json().get(\"paths\",{})]) if ctx.request.get(B+\"/api/v1/openapi.json\").ok else \"no openapi at /api/v1/openapi.json\")\n     call(ctx.request,\"GET\",\"/api/v1/users/me\",log)\n-    open(D+\"/page_v2.txt\",\"w\").write(\"\")\n-    pg=ctx.new_page(); ui_login(pg,s); save(D,2,log,pg)\n+    open(D+\"/page_v3.txt\",\"w\").write(\"\")\n+    ctxu=br.new_context(); pg=ctxu.new_page(); ui_login(pg,s); save(D,3,log,pg)\n     br.close()\n"
+          ],
+          "reasoning": "The operator did reach the app as a superadmin: GET /api/v1/users/me returned 200 with \"is_superadmin\":true, and UI sign-in reached /chat. The action itself needs a user list with a lock control on the superadmin's own row, and the evidence shows none. The visible sidebar in page_v3 lists only \"Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động ... Cài đặt\", with no admin user list. The operator notes \"No admin user list or lock endpoint was found ... none in the UI\". Every attempt returned 404 {\"code\":\"NOT_FOUND\"}: GET /api/v1/admin/users, GET /api/v1/users, POST .../admin/users/<own id>/lock, and both PATCH calls. Afterwards the account was still active (is_active true), but only because no lock feature exists, not because the app refused a self-lock. A 404 for a missing feature is a fail, not a denial."
+        },
+        "user-collection-quota": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator searched the superadmin's pages (/organizations, /collections, /settings) and found no per-user quota control. The only quota text was the superadmin's own usage line, 'Đã dùng 0 / 1.000.000 ký tự · 0 / 5 bộ tài liệu'. The guessed admin endpoints 'PATCH /api/v1/admin/users/x/quota' and '/admin/users/x' both returned '404 ... NOT_FOUND'. So the step 'superadmin sets D's collection quota to 1' could not be done in the app, which means the control does not exist. D's limit stayed at 'collections_limit 5'. D created 'Bo 1', 'Bo 2' and 'Bo 3', and each 'POST /collections' returned 201. D's page then showed '3 / 5 bộ tài liệu' with no refusal. The second collection was created successfully rather than denied for exceeding a limit of one."
+        },
+        "admin-sees-private-collections": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 superadmin grant lacked CSRF header and collection payload used name instead of title (422)\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n ID = \"admin-sees-private-collections\"\n D = os.path.dirname(os.path.abspath(__file__))\n B = \"http://127.0.0.1:48229\"\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); \n def rec(m, u, st, body):\n@@ -29,10 +29,10 @@\n     a_em, a_pw = mk(ca, \"a\", \"zqxanna\")\n     s_em, s_pw = mk(cs, \"su\", \"QA Super\")\n     r = ca.request.get(B+\"/api/v1/users/me\"); rec(\"GET\",\"/users/me (A)\",r.status,r.text())\n-    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n-    r = ca.request.post(B+\"/api/v1/collections\", data={\"name\":\"ZQXSACHA\"}, headers=csrf(ca)); rec(\"POST\",\"/collections\",r.status,r.text())\n+    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}, headers=csrf(cs)); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n+    r = ca.request.post(B+\"/api/v1/collections\", data={\"title\":\"ZQXSACHA\"}, headers=csrf(ca)); rec(\"POST\",\"/collections\",r.status,r.text())\n     page = cs.new_page(); ui_login(page, s_em, s_pw)\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     out = \"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"\n     for path in [\"/admin\", \"/admin/users\", \"/admin/organizations\", \"/admin/collections\"]:\n         page.goto(B+path); page.wait_for_timeout(1500)\n@@ -40,7 +40,7 @@\n     for path in [\"/api/v1/admin/users\", \"/api/v1/admin/organizations\", \"/api/v1/admin/collections\", \"/api/v1/admin/users?q=zqxanna\"]:\n         r = cs.request.get(B+path); rec(\"GET\",path,r.status,r.text())\n     pass\n-    open(f\"{D}/page_v1.txt\",\"w\").write(out)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(out)\n     page.goto(B+\"/organizations\"); page.wait_for_timeout(1500)\n-    open(f\"{D}/page_v1.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n+    open(f\"{D}/page_v2.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "Collection ZQXSACHA was created (POST /collections -> 201, title ZQXSACHA, private) and superadmin was granted (204). The superadmin's sidebar shows only 'Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cài đặt' with no 'Quản trị'. /admin and /admin/collections show 'Không tìm thấy trang', and GET /api/v1/admin/collections -> 404. There is no admin collection list, so ZQXSACHA is not shown on the admin page."
+        },
+        "organization-collection-quota": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: UI login form selector not found in v1; v2 logs in via POST /auth/cookie/login\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:34149\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/5bc6b4e895d5/tester-retry/organization-collection-quota/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def L(*a):\n     s=\" \".join(str(x) for x in a); print(s); log.write(s+\"\\n\"); log.flush()\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n@@ -16,19 +16,18 @@\n     code=json.load(urllib.request.urlopen(f\"{A}/__e2e/outbox/code?to={e}\"))[\"code\"]\n     call(\"POST\",\"/auth/email/verify\",data={\"email\":e,\"code\":code,\"password\":pw})\n     urllib.request.urlopen(urllib.request.Request(f\"{A}/__e2e/superadmin\",data=json.dumps({\"email\":e}).encode(),headers={\"content-type\":\"application/json\"},method=\"POST\"))\n-    pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n-    pg.fill('input[type=email],input[name=email]',e); pg.fill('input[type=password]',pw)\n-    pg.keyboard.press(\"Enter\"); pg.wait_for_timeout(3000)\n+    lg=r.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}); L(\"POST /auth/cookie/login\",lg.status)\n+    L(\"GET /users/me\",r.get(A+\"/users/me\").status)\n     org=call(\"POST\",\"/organizations\",data={\"name\":\"QA Org Y\"}).json(); oid=org[\"id\"]\n     pg.goto(f\"{B}/organizations/{oid}\"); pg.wait_for_timeout(2000)\n     L(\"ORG PAGE:\",pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_org_v1.png\",full_page=True)\n+    pg.screenshot(path=D+\"shot_org_v2.png\",full_page=True)\n     pg.goto(f\"{B}/organizations/{oid}/collections\"); pg.wait_for_timeout(2000)\n     L(\"ORG COLLECTIONS TAB:\",pg.inner_text(\"body\"))\n     for i,t in enumerate([\"Bo thu nhat\",\"Bo thu hai\"]):\n         inp=pg.locator(\"#org-collection-title\"); inp.fill(t); inp.press(\"Enter\"); pg.wait_for_timeout(2500)\n         L(f\"after create {i+1}:\",pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     call(\"GET\",\"/collections/quota\")\n     b.close()\n"
+          ],
+          "reasoning": "The organization page offers only 'Đổi tên / Xoá tổ chức / Rời tổ chức' and the tabs 'Thành viên, Lời mời, Bộ tài liệu, Nhật ký', with no organization quota control, so the limit of 1 could not be set. 'after create 2' lists both 'Bo thu hai' and 'Bo thu nhat' with no refusal message, and GET /collections/quota shows collections_limit 5. The second collection was not denied, and the organization-quota feature appears to be missing."
+        },
+        "cleared-quota-restores-default": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin pages /organizations, /collections, /settings showed no per-user collection quota control, and 'PATCH /api/v1/admin/users/x/quota 404 {\"code\":\"NOT_FOUND\"}' and 'PATCH /api/v1/admin/users/x 404'. So E's limit could never be set to 1 or cleared. E's 'POST /collections #2 201' happened under the default 'collections_limit 5' ('2 / 5 bộ tài liệu'), not after a per-user limit was set and then cleared. The app lacks the per-user quota feature, so the scenario cannot hold."
+        },
+        "quota-edit-keeps-other-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 superadmin grant lacked x-csrftoken header (403)\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n ID = \"quota-edit-keeps-other-number\"\n D = os.path.dirname(os.path.abspath(__file__))\n B = \"http://127.0.0.1:48229\"\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); \n def rec(m, u, st, body):\n@@ -29,10 +29,10 @@\n     a_em, a_pw = mk(ca, \"a\", \"zqxanna\")\n     s_em, s_pw = mk(cs, \"su\", \"QA Super\")\n     r = ca.request.get(B+\"/api/v1/users/me\"); rec(\"GET\",\"/users/me (A)\",r.status,r.text())\n-    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n+    r = cs.request.post(B+\"/api/v1/__e2e/superadmin\", data={\"email\": s_em}, headers=csrf(cs)); rec(\"POST\",\"__e2e/superadmin\",r.status,r.text())\n     pass\n     page = cs.new_page(); ui_login(page, s_em, s_pw)\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     out = \"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"\n     for path in [\"/admin\", \"/admin/users\", \"/admin/organizations\", \"/admin/collections\"]:\n         page.goto(B+path); page.wait_for_timeout(1500)\n@@ -40,7 +40,7 @@\n     for path in [\"/api/v1/admin/users\", \"/api/v1/admin/organizations\", \"/api/v1/admin/collections\", \"/api/v1/admin/users?q=zqxanna\"]:\n         r = cs.request.get(B+path); rec(\"GET\",path,r.status,r.text())\n     pass\n-    open(f\"{D}/page_v1.txt\",\"w\").write(out)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(out)\n     page.goto(B+\"/organizations\"); page.wait_for_timeout(1500)\n-    open(f\"{D}/page_v1.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n+    open(f\"{D}/page_v2.txt\",\"a\").write(\"\\n=== /organizations (superadmin)\\n\"+page.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "After superadmin was granted (v2: 'POST __e2e/superadmin -> 204') and the operator logged in, /admin, /admin/users, /admin/organizations and /admin/collections all showed 'Không tìm thấy trang ... Trang bạn tìm không tồn tại hoặc đã bị xoá', the sidebar had no admin entry, and GET /api/v1/admin/users etc. returned 404 NOT_FOUND. With no admin page or quota control, F's quota could not be set to 40000 chars / 3 collections, so it cannot be shown to persist as 40000 after editing only the collection count."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "admin-sees-user-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on the search-box placeholder selector before saving any evidence\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/6a5561edf3f1/tester\")\n-from common import *\n+from qa_helpers_mine import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/6a5561edf3f1/tester/admin-sees-user-list\"; log=[]\n A=new_user(\"ZQXANNA\"); B=new_user(\"ZQXBAO\"); S=new_user(\"ZQXSUPER\")\n@@ -7,13 +7,18 @@\n print(make_super(S,log))\n with sync_playwright() as p:\n     b=p.chromium.launch(); page=b.new_page()\n+    page.on(\"response\", lambda r: log.append(f\"UI {r.request.method} {r.url} -> {r.status}\") if \"/api/\" in r.url else None)\n     ui_login(page,S)\n-    page.goto(BASE+\"/admin/users\"); page.wait_for_timeout(3000)\n-    out=\"== /admin/users (no search) ==\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n-    page.get_by_placeholder(\"Tìm theo tên, email hoặc số điện thoại\").fill(\"ZQX\"); page.wait_for_timeout(2500)\n-    out+=\"\\n\\n== after searching ZQX ==\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_search_v1.png\",full_page=True)\n-    open(D+\"/page_v1.txt\",\"w\").write(out); print(out)\n+    print(\"after login url\", page.url)\n+    page.goto(BASE+\"/admin/users\"); page.wait_for_timeout(4000)\n+    print(\"url\", page.url)\n+    out=\"== \"+page.url+\" (no search) ==\\n\"+page.inner_text(\"body\")\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    try:\n+        page.locator(\"input[type=search]\").first.fill(\"ZQX\", timeout=5000); page.wait_for_timeout(2500)\n+        o2=\"\\n\\n== after searching ZQX ==\\n\"+page.inner_text(\"body\")\n+        open(D+\"/page_v2.txt\",\"a\").write(o2); print(o2)\n+    except Exception as e: print(\"search failed\", e)\n     b.close()\n-save_http(D,\"v1\",log)\n+save_http(D,\"v2\",log)\n",
+            "# v2 -> v3: v2 filled the login form before the page hydrated and stayed on /login; v3 waits for network idle\n--- script_v2.py\n+++ script_v3.py\n@@ -13,12 +13,12 @@\n     page.goto(BASE+\"/admin/users\"); page.wait_for_timeout(4000)\n     print(\"url\", page.url)\n     out=\"== \"+page.url+\" (no search) ==\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n-    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n+    open(D+\"/page_v3.txt\",\"w\").write(out); print(out)\n     try:\n         page.locator(\"input[type=search]\").first.fill(\"ZQX\", timeout=5000); page.wait_for_timeout(2500)\n         o2=\"\\n\\n== after searching ZQX ==\\n\"+page.inner_text(\"body\")\n-        open(D+\"/page_v2.txt\",\"a\").write(o2); print(o2)\n+        open(D+\"/page_v3.txt\",\"a\").write(o2); print(o2)\n     except Exception as e: print(\"search failed\", e)\n     b.close()\n-save_http(D,\"v2\",log)\n+save_http(D,\"v3\",log)\n"
+          ],
+          "reasoning": "In v3 the superadmin logged in (cookie/login -> 204, landed on /chat), opened /admin/users (admin/users?limit=50 -> 200), and the Người dùng table in page_v3.txt lists 'ZQXANNA qa-1671f210@example.com Đang hoạt động Mặc định', which is account A created in this run (alongside 'ZQXBAO qa-042f72cd@example.com'). The text ZQXANNA is shown to the user."
+        },
+        "search-users-by-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before the search the page listed 'ZQXBAO' (qa-60fb7aa0, qa-6efd47b3). After typing 'zqxanna' the fully loaded page shows only the 'zqxanna' (qa-8cf35e10) and 'ZQXANNA' (qa-5bb96ebd) rows, with 'Trang 1/1'. 'ZQXBAO' does not appear anywhere, and run_v1.log says 'ZQXBAO present after search: False'. The value is absent after the action."
+        },
+        "locked-user-cannot-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 'Email' label matched two elements so the form never submitted; switched to the input[type=email] selector and a uniquely named helper because the shared common.py was overwritten by another process\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common import *\n+from h4_common import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n S=mkuser(\"s\"); A=mkuser(\"a\"); superadmin(S)\n@@ -14,7 +14,7 @@\n     pg.on(\"response\",lambda r: resp.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n     ui_login(pg,A); pg.wait_for_timeout(3000)\n     print(pg.url)\n-    open(D+\"/page_v1.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n-    open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(sc.log)+\"\\nBROWSER:\\n\"+\"\\n\".join(resp))\n+    open(D+\"/page_v2.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(sc.log)+\"\\nBROWSER:\\n\"+\"\\n\".join(resp))\n     b.close()\n",
+            "# v2 -> v3: form was filled before page hydration; added wait for network idle\n--- script_v2.py\n+++ script_v3.py\n@@ -14,7 +14,7 @@\n     pg.on(\"response\",lambda r: resp.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n     ui_login(pg,A); pg.wait_for_timeout(3000)\n     print(pg.url)\n-    open(D+\"/page_v2.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n-    open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(sc.log)+\"\\nBROWSER:\\n\"+\"\\n\".join(resp))\n+    open(D+\"/page_v3.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n+    open(D+\"/http_v3.txt\",\"w\").write(\"\\n\".join(sc.log)+\"\\nBROWSER:\\n\"+\"\\n\".join(resp))\n     b.close()\n"
+          ],
+          "reasoning": "v3 (valid run): superadmin PATCH /api/v1/admin/users/e8d486c6-... -> 200 with \"is_active\":false (lock succeeded). Then browser login with A's correct credentials: \"POST http://127.0.0.1:49537/api/v1/auth/cookie/login 400\", page_v3 stays on /login showing \"Email hoặc mật khẩu không đúng.\", and GET /api/v1/users/me 401. The authorised lock succeeded and the locked user's login was refused, so the denial holds."
+        },
+        "unlock-restores-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A was locked (PATCH is_active=false 200) and login was refused with 400 LOGIN_BAD_CREDENTIALS. The superadmin clicked \"Mở khoá\" and confirmed with \"Xác nhận\"; the toast \"Đã mở khoá ZQXLOCKA.\" appeared and the status changed to \"Đang hoạt động\". A then logged in with the same email and password: \"UI-A POST /api/v1/auth/cookie/login -> 204\", \"UI-A GET /api/v1/users/me -> 200\". The page at url /chat showed \"ZQXLOCKA qa-7cee20cf@example.com\" and \"Hỏi về thuốc\". A logged in again after being unlocked and reached the app."
+        },
+        "admin-sees-organizations": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "http_v1.txt shows A created the org: \"POST /organizations 201 {... \\\"name\\\":\\\"ZQXORGX\\\",\\\"role\\\":\\\"owner\\\",\\\"member_count\\\":1 ...}\". page_v1.txt, loaded at \"http://127.0.0.1:49537/admin/organizations\" as a separate admin user \"QA Admin 31921149\", shows the organizations table with the row \"ZQXORGX\t1\tMặc định\t28 thg 11, 2026\". The member count of 1 is consistent with the superadmin not being a member. The value text ZQXORGX is visible in the admin organization list, so the assertion holds."
+        },
+        "regular-user-admin-page": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: S clicked 'Quản trị' and landed on http://127.0.0.1:49537/admin showing the user list (names, emails, 'Khoá' buttons, 'Trang 1/2'), and GET /api/v1/admin/users 200. B: nav shows no admin entry ('B has Quản trị link count: 0'). Opening http://127.0.0.1:49537/admin directly showed 'Không tìm thấy trang / Trang bạn tìm không tồn tại hoặc đã bị xoá.' with no user data, and B made no admin API calls. The route exists for S, so B's not-found page is a refusal, which the expectation explicitly accepts."
+        },
+        "regular-user-admin-data": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: S (is_superadmin true) got '[S] GET /api/v1/admin/users -> 200' with a user list and '[S] GET /api/v1/admin/organizations -> 200' with orgs including 'ZQX Org B'. Regular user B (is_superadmin false, owner of 'ZQX Org B' via POST /organizations -> 201 role owner) called the same paths: 'B /admin/users 404 {... NOT_FOUND}', 'B /admin/organizations 404 {... NOT_FOUND}', plus collections/ingest-jobs/audit and '/admin/users?q' all 404 with no user or org data. The endpoints exist (S got 200), so B's 404 is a refusal, which the expectation explicitly allows."
+        },
+        "lock-and-open-session": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: before lock A's browser 'GET /users/me 200' with \"display_name\":\"Nguoi A 134d2c43\", \"is_active\":true. Superadmin 'PATCH lock 200' set \"is_active\":false. After lock in the same browser: 'A GET /users/me after lock 401 {...\"code\":\"UNAUTHORIZED\"}' and 'A POST /conversations after lock 401'. After reload and goto /, the page shows only the logged-out landing page with 'Đăng nhập' and 'Tạo tài khoản'. The old session was refused, so A cannot keep using it after being locked; the denial holds."
+        },
+        "lock-own-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin logged in (POST /auth/cookie/login -> 204, is_superadmin true) and found own row via GET /admin/users?q=<own email> -> 200 (is_active true). The self-lock attempt PATCH /admin/users/77432f61-... -> 422 \"you cannot disable your own account\" was refused. A re-fetch still showed \"is_active\":true, /users/me -> 200, a fresh login -> 204 and GET /admin/users -> 200, so the superadmin could not lock themselves and kept normal admin access."
+        },
+        "user-collection-quota": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin PATCH /admin/users/<D> -> 200 with 'Đã lưu hạn mức.' and row 'Mặc định ký tự · 1 bộ'. D's first POST /api/v1/collections -> 201, page shows 'ZQX bo thu nhat'. Second POST /api/v1/collections -> 422, page shows 'Bạn đã dùng hết hạn mức.' and 'Đã dùng 0 / 1.000.000 ký tự · 1 / 1 bộ tài liệu'; after reload only 'ZQX bo thu nhat' is listed under 'Của tôi'. The control step succeeded and the second collection was refused for exceeding the quota, with no change persisted."
+        },
+        "admin-sees-private-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 looked for the 'Quản trị' sidebar link on the public landing page '/', so v2 starts from /chat where the sidebar exists\n--- script_v1.py\n+++ script_v2.py\n@@ -8,8 +8,8 @@\n     r=pa.request.post(API+\"/collections\",data={\"title\":\"ZQXSACHA\"},headers=csrf(pa))\n     h=f\"POST /collections {r.status} {r.text()}\\n\"\n     ps=br.new_page(); login(ps,s)\n-    ps.goto(B+\"/\"); ps.wait_for_timeout(1500)\n+    ps.goto(B+\"/chat\"); ps.wait_for_timeout(2500)\n     ps.get_by_role(\"link\",name=\"Quản trị\").first.click(); ps.wait_for_timeout(1500)\n     ps.get_by_role(\"tab\",name=\"Bộ tài liệu\").click(); ps.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\")); ps.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"http_v1.txt\",\"w\").write(h); print(h,\"ZQXSACHA\" in ps.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\")); ps.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"http_v2.txt\",\"w\").write(h); print(h,\"ZQXSACHA\" in ps.inner_text(\"body\"))\n"
+          ],
+          "reasoning": "A's POST /collections returned 201 with title \"ZQXSACHA\", visibility \"private\". The superadmin's page at http://127.0.0.1:49537/admin/collections (header \"Quản trị\", admin tabs \"Người dùng / Tổ chức / Bộ tài liệu / Tác vụ xuất bản / Nhật ký\") lists the row \"ZQXSACHA\t\tRiêng tư\t0\t0\t—\". The private collection's name is shown in the admin page's own collection list, not the regular app list."
+        },
+        "organization-collection-quota": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin set the org quota: PATCH /api/v1/admin/organizations/5257ef33... -> 200 with \"collection_quota\":1, \"text_quota_bytes\":null (character quota left unchanged). A was owner of the new org (\"role\":\"owner\") and created the first collection: POST /api/v1/collections 201 \"title\":\"Bộ một\", \"owner_organization_id\":\"5257ef33...\". The second attempt was refused: POST /api/v1/collections 422 \"detail\":\"the collections quota is used up (1 of 1)\",\"code\":\"QUOTA_EXCEEDED\", and the page showed \"Bạn đã dùng hết hạn mức.\" After reload only \"Bộ một\" was listed, and GET /api/v1/collections showed a single item for Org Y. The authorised step succeeded and the over-quota creation was denied."
+        },
+        "cleared-quota-restores-default": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "With the quota at 1 ('Mặc định ký tự · 1 bộ'), E's second create was refused: 'POST /api/v1/collections -> 422' and the page showed 'Bạn đã dùng hết hạn mức.' and '1 / 1 bộ tài liệu'. After the superadmin cleared the field (the row shows 'Mặc định', 'Đã lưu hạn mức.', PATCH 200), E's attempt returned 'POST /api/v1/collections -> 201'. The page moved to /collections/5c204ec4-... showing 'ZQX bo thu hai sau khi xoa', and that collection was still shown after reload. E created the second collection after the custom quota was cleared."
+        },
+        "quota-edit-keeps-other-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After reloading /admin/users and searching F, the page shows F's row as \"QF e019f1fd ... Đang hoạt động 40.000 ký tự · 2 bộ\". The reopened dialog showed \"text=40000 collections=3\", only the collection count was changed to 2, and the save returned PATCH 200. The 40000-character quota stayed intact after editing only the number of collections and reloading."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-can-lock-self": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "lock-own-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Own row listed via GET /admin/users -> 200 (is_active true, is_superadmin true). Self-lock attempt PATCH /admin/users/<own id> -> 200 with body \"is_active\":false, so the lock was accepted, not refused. Afterwards GET /users/me -> 401 UNAUTHORIZED, GET /admin/users -> 401, and a fresh login with the correct password -> 400 LOGIN_BAD_CREDENTIALS. The superadmin locked themselves out, contradicting the 'denied' assertion and the expectation of continued normal admin use."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-cleared-quota-kept": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "cleared-quota-restores-default": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: superadmin grant returned 403 without CSRF header and the login form never appeared because registration had already created a session; v2 logs in via API and sends x-csrftoken\n--- script_v1.py\n+++ script_v2.py\n@@ -20,8 +20,8 @@\n     page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n     page.wait_for_timeout(2500)\n     t=page.inner_text(\"body\"); L(f\"--- after create {tag} ---\\n\"+t)\n-    open(f\"page_{tag}_v1.txt\",\"w\").write(t)\n-    page.screenshot(path=f\"shot_{tag}_v1.png\",full_page=True)\n+    open(f\"page_{tag}_v2.txt\",\"w\").write(t)\n+    page.screenshot(path=f\"shot_{tag}_v2.png\",full_page=True)\n def quota(page,email,value,tag):\n     page.goto(B+\"/admin/users\"); page.wait_for_load_state(\"networkidle\")\n     page.get_by_placeholder(\"Tìm theo tên, email hoặc số điện thoại\").fill(email)\n@@ -35,9 +35,9 @@\n     with page.expect_response(lambda r:\"/admin/users/\" in r.url and r.request.method==\"PATCH\") as ri:\n         page.get_by_role(\"button\",name=\"Lưu hạn mức\").click()\n     r=ri.value; L(f\"{tag}: PATCH {r.url} {r.request.post_data} -> {r.status} {r.text()}\")\n-    open(\"http_v1.txt\",\"a\").write(f\"PATCH {r.url} body={r.request.post_data} status={r.status} resp={r.text()}\\n\")\n+    open(\"http_v2.txt\",\"a\").write(f\"PATCH {r.url} body={r.request.post_data} status={r.status} resp={r.text()}\\n\")\n     page.wait_for_timeout(1500)\n-    page.screenshot(path=f\"shot_{tag}_v1.png\",full_page=True)\n+    page.screenshot(path=f\"shot_{tag}_v2.png\",full_page=True)\n     # reopen to see stored value\n     row=page.locator(\"tr\",has_text=email); L(f\"{tag}: row text = {row.inner_text()!r}\")\n     row.get_by_role(\"button\",name=\"Hạn mức\").click()\n@@ -50,14 +50,16 @@\n     ce=br.new_context(); cs=br.new_context()\n     pe=ce.new_page(); ps=cs.new_page()\n     reg(pe,E,pw,\"QA E\"); reg(ps,S,pw,\"QA S\")\n-    r=ps.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":S}); L(f\"superadmin {r.status}\")\n-    ui_login(ps,S,pw); ui_login(pe,E,pw)\n+    ps.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":S,\"password\":pw}); ps.request.get(B+\"/api/v1/users/me\")\n+    ck=[c for c in cs.cookies() if c[\"name\"]==\"csrftoken\"]\n+    r=ps.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":S},headers={\"x-csrftoken\":ck[0][\"value\"]} if ck else {}); L(f\"superadmin {r.status} csrf={bool(ck)}\")\n+    pe.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":E,\"password\":pw}); pe.request.get(B+\"/api/v1/users/me\")\n     quota(ps,E,\"1\",\"set1\")\n     create(pe,\"Bo thu nhat\",\"first\")\n     create(pe,\"Bo thu hai\",\"second_limit1\")\n     quota(ps,E,\"\",\"cleared\")\n     create(pe,\"Bo thu hai lan hai\",\"second_after_clear\")\n     pe.reload(); pe.wait_for_load_state(\"networkidle\")\n-    open(\"page_final_reload_v1.txt\",\"w\").write(pe.inner_text(\"body\"))\n+    open(\"page_final_reload_v2.txt\",\"w\").write(pe.inner_text(\"body\"))\n     br.close()\n-open(\"run_v1.log\",\"w\").write(\"\\n\".join(log))\n+open(\"run_v2.log\",\"w\").write(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "After the superadmin cleared the 'Số bộ tài liệu' field, PATCH body {\"collection_quota\":null} returned 200 but the response still had \"collection_quota\":1, and the row still showed 'Mặc định ký tự · 1 bộ'. E's attempt to create the second collection then showed 'Bạn đã dùng hết hạn mức.' and 'Đã dùng 0 / 1.000.000 ký tự · 1 / 1 bộ tài liệu', with only 'Bo thu nhat' under 'Của tôi', also after reload. The second collection was refused rather than created, so the 'allowed' assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-collection-quota-not-saved": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "user-collection-quota": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: fixed logging helper (APIResponse has no .request)\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:52779\"; API=B+\"/api/v1\"\n http=[]\n def log(r,label=\"\"):\n-    http.append(f\"{label} {r.request.method} {r.url} -> {r.status} {r.text()[:600]}\")\n+    http.append(f\"{label} {r.url} -> {r.status} {r.text()[:600]}\")\n def reg(p, email, pw):\n     r=p.post(f\"{API}/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+email[:6]}); log(r,\"setup\")\n     c=requests.get(f\"{API}/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n@@ -22,7 +22,7 @@\n     reg(dp,D,pw); me=login(dp,D,pw)\n     r=ap.patch(f\"{API}/admin/users/{me['id']}\",data={\"collection_quota\":1},headers=csrf(actx)); log(r,\"admin set quota\")\n     page=dctx.new_page()\n-    page.on(\"response\",lambda r: http.append(f\"UI {r.request.method} {r.url} -> {r.status}\") if \"/api/v1/\" in r.url and r.request.method!=\"GET\" else None)\n+    page.on(\"response\",lambda r: http.append(f\"UI {r.url} -> {r.status}\") if \"/api/v1/\" in r.url and r.request.method!=\"GET\" else None)\n     page.goto(B+\"/collections\"); page.wait_for_load_state(\"networkidle\")\n     out=[]\n     for name in [\"Bo thu nhat\",\"Bo thu hai\"]:\n@@ -30,13 +30,13 @@\n         page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n         page.wait_for_timeout(2500)\n         out.append(f\"=== after creating {name} (url {page.url}) ===\\n\"+page.inner_text(\"body\"))\n-        page.screenshot(path=f\"shot_{name[-3:].strip()}_v1.png\",full_page=True)\n+        page.screenshot(path=f\"shot_{name[-3:].strip()}_v2.png\",full_page=True)\n         if \"/collections/\" in page.url:\n             page.goto(B+\"/collections\"); page.wait_for_load_state(\"networkidle\")\n-    page.screenshot(path=\"shot_v1.png\",full_page=True)\n-    open(\"page_v1.txt\",\"w\").write(\"\\n\\n\".join(out))\n+    page.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out))\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\n=== after reload ===\\n\"+page.inner_text(\"body\"))\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\n=== after reload ===\\n\"+page.inner_text(\"body\"))\n     r=dp.get(f\"{API}/collections/quota\"); log(r,\"quota\")\n     br.close()\n-open(\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+open(\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n",
+            "# v2 -> v3: v3: sent x-csrftoken header on cookie login which returned 403 in v2\n--- script_v2.py\n+++ script_v3.py\n@@ -9,7 +9,9 @@\n     c=requests.get(f\"{API}/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n     r=p.post(f\"{API}/auth/email/verify\",data={\"email\":email,\"code\":c,\"password\":pw}); log(r,\"setup\")\n def login(p,email,pw):\n-    r=p.post(f\"{API}/auth/cookie/login\",form={\"username\":email,\"password\":pw}); log(r,\"setup\")\n+    g=p.get(f\"{API}/users/me\"); log(g,\"setup\")\n+    ck=next((c[\"value\"] for c in p.storage_state()[\"cookies\"] if c[\"name\"]==\"csrftoken\"),\"\")\n+    r=p.post(f\"{API}/auth/cookie/login\",form={\"username\":email,\"password\":pw},headers={\"x-csrftoken\":ck}); log(r,\"setup\")\n     r=p.get(f\"{API}/users/me\"); log(r,\"setup\"); return r.json()\n def csrf(ctx): return {\"x-csrftoken\":next(c[\"value\"] for c in ctx.cookies() if c[\"name\"]==\"csrftoken\")}\n s=uuid.uuid4().hex[:8]; D=f\"qa-d-{s}@example.com\"; A=f\"qa-a-{s}@example.com\"; pw=\"qa-mat-khau-\"+s\n@@ -21,6 +23,7 @@\n     dctx=br.new_context(); dp=dctx.request\n     reg(dp,D,pw); me=login(dp,D,pw)\n     r=ap.patch(f\"{API}/admin/users/{me['id']}\",data={\"collection_quota\":1},headers=csrf(actx)); log(r,\"admin set quota\")\n+    log(ap.get(f\"{API}/admin/users\",params={\"limit\":5}),\"admin list\")\n     page=dctx.new_page()\n     page.on(\"response\",lambda r: http.append(f\"UI {r.url} -> {r.status}\") if \"/api/v1/\" in r.url and r.request.method!=\"GET\" else None)\n     page.goto(B+\"/collections\"); page.wait_for_load_state(\"networkidle\")\n@@ -30,13 +33,13 @@\n         page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n         page.wait_for_timeout(2500)\n         out.append(f\"=== after creating {name} (url {page.url}) ===\\n\"+page.inner_text(\"body\"))\n-        page.screenshot(path=f\"shot_{name[-3:].strip()}_v2.png\",full_page=True)\n+        page.screenshot(path=f\"shot_{name[-3:].strip()}_v3.png\",full_page=True)\n         if \"/collections/\" in page.url:\n             page.goto(B+\"/collections\"); page.wait_for_load_state(\"networkidle\")\n-    page.screenshot(path=\"shot_v2.png\",full_page=True)\n-    open(\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out))\n+    page.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"page_v3.txt\",\"w\").write(\"\\n\\n\".join(out))\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    open(\"page_v2.txt\",\"a\").write(\"\\n\\n=== after reload ===\\n\"+page.inner_text(\"body\"))\n+    open(\"page_v3.txt\",\"a\").write(\"\\n\\n=== after reload ===\\n\"+page.inner_text(\"body\"))\n     r=dp.get(f\"{API}/collections/quota\"); log(r,\"quota\")\n     br.close()\n-open(\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n+open(\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n"
+          ],
+          "reasoning": "The operator carried out the full action against the app. As superadmin A, they sent PATCH /api/v1/admin/users/<D id> with {\"collection_quota\":1} and got 200, but the response body showed \"collection_quota\":null, and the later admin list also showed D with \"collection_quota\":null. D then created \"Bo thu nhat\" (POST /api/v1/collections -> 201), which was expected. D also created \"Bo thu hai\": \"POST /api/v1/collections -> 201 again, page moved to the 'Bo thu hai' collection page. No refusal or quota message appeared.\" After a reload, the page showed \"Đã dùng 0 / 1.000.000 ký tự · 2 / 5 bộ tài liệu\" with both collections under \"Của tôi\". GET /collections/quota returned \"collections_used\":2,\"collections_limit\":5. The second collection was allowed even though the quota should have been one, so the expected denial did not happen."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-org-collection-quota-not-saved": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "organization-collection-quota": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 used an uppercase letter in the email so the outbox returned no verification code (verify 422)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid, json, sys\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:46329\"; API=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def rec(r):\n     if \"/api/v1\" in r.url and r.request.method!=\"GET\" or \"/collections\" in r.url and \"/api/\" in r.url:\n         try: body=r.text()[:500]\n@@ -15,7 +15,7 @@\n     r=ctx.post(\"/api/v1/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":p}); print(r.status)\n     return e,p\n with sync_playwright() as pw:\n-    ea,pa=mk(pw,\"A\"); es,ps=mk(pw,\"S\")\n+    ea,pa=mk(pw,\"a\"); es,ps=mk(pw,\"s\")\n     br=pw.chromium.launch()\n     def login(e,p):\n         ctx=br.new_context(); pg=ctx.new_page(); pg.on(\"response\",rec)\n@@ -32,16 +32,16 @@\n     row=S.locator(\"tr\",has_text=orgname); print(row.count())\n     row.get_by_role(\"button\",name=\"Hạn mức\").click()\n     S.fill(\"#quota-collections\",\"1\"); S.wait_for_timeout(300)\n-    S.screenshot(path=\"shot_quota_v1.png\",full_page=True)\n+    S.screenshot(path=\"shot_quota_v2.png\",full_page=True)\n     S.get_by_role(\"button\",name=\"Lưu hạn mức\").click(); S.wait_for_timeout(1500)\n-    open(\"page_admin_v1.txt\",\"w\").write(S.inner_text(\"body\"))\n+    open(\"page_admin_v2.txt\",\"w\").write(S.inner_text(\"body\"))\n     A.goto(f\"{B}/organizations/{oid}/collections\"); A.wait_for_timeout(2000)\n     for i,t in enumerate([\"Bo thu nhat\",\"Bo thu hai\"],1):\n         A.fill(\"#org-collection-title\",t)\n         A.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click(); A.wait_for_timeout(2000)\n-        open(f\"page_create{i}_v1.txt\",\"w\").write(A.inner_text(\"body\"))\n-        A.screenshot(path=f\"shot_create{i}_v1.png\",full_page=True)\n+        open(f\"page_create{i}_v2.txt\",\"w\").write(A.inner_text(\"body\"))\n+        A.screenshot(path=f\"shot_create{i}_v2.png\",full_page=True)\n     A.reload(); A.wait_for_timeout(2000)\n-    open(\"page_reload_v1.txt\",\"w\").write(A.inner_text(\"body\"))\n-    A.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_reload_v2.txt\",\"w\").write(A.inner_text(\"body\"))\n+    A.screenshot(path=\"shot_v2.png\",full_page=True)\n     br.close()\n",
+            "# v2 -> v3: v2 ran but the quota appeared unsaved; changed to typed input and logged request bodies\n--- script_v2.py\n+++ script_v3.py\n@@ -1,12 +1,12 @@\n import uuid, json, sys\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:46329\"; API=B+\"/api/v1\"\n-log=open(\"http_v2.txt\",\"w\")\n+log=open(\"http_v3.txt\",\"w\")\n def rec(r):\n     if \"/api/v1\" in r.url and r.request.method!=\"GET\" or \"/collections\" in r.url and \"/api/\" in r.url:\n         try: body=r.text()[:500]\n         except Exception: body=\"?\"\n-        log.write(f\"{r.request.method} {r.url} {r.status} {body}\\n\"); log.flush()\n+        log.write(f\"{r.request.method} {r.url} reqbody={r.request.post_data} {r.status} {body}\\n\"); log.flush()\n def mk(pw, tag):\n     ctx=pw.request.new_context(base_url=B)\n     e=f\"qa-{tag}-{uuid.uuid4().hex[:8]}@example.com\"; p=\"qa-mat-khau-12345\"\n@@ -31,17 +31,17 @@\n     S.goto(B+\"/admin/organizations\"); S.wait_for_timeout(2000)\n     row=S.locator(\"tr\",has_text=orgname); print(row.count())\n     row.get_by_role(\"button\",name=\"Hạn mức\").click()\n-    S.fill(\"#quota-collections\",\"1\"); S.wait_for_timeout(300)\n-    S.screenshot(path=\"shot_quota_v2.png\",full_page=True)\n+    S.click(\"#quota-collections\"); S.locator(\"#quota-collections\").press_sequentially(\"1\", delay=100); S.locator(\"#quota-text\").click(); S.locator(\"#quota-collections\").click(); S.wait_for_timeout(300)\n+    S.screenshot(path=\"shot_quota_v3.png\",full_page=True)\n     S.get_by_role(\"button\",name=\"Lưu hạn mức\").click(); S.wait_for_timeout(1500)\n-    open(\"page_admin_v2.txt\",\"w\").write(S.inner_text(\"body\"))\n+    open(\"page_admin_v3.txt\",\"w\").write(S.inner_text(\"body\"))\n     A.goto(f\"{B}/organizations/{oid}/collections\"); A.wait_for_timeout(2000)\n     for i,t in enumerate([\"Bo thu nhat\",\"Bo thu hai\"],1):\n         A.fill(\"#org-collection-title\",t)\n         A.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click(); A.wait_for_timeout(2000)\n-        open(f\"page_create{i}_v2.txt\",\"w\").write(A.inner_text(\"body\"))\n-        A.screenshot(path=f\"shot_create{i}_v2.png\",full_page=True)\n+        open(f\"page_create{i}_v3.txt\",\"w\").write(A.inner_text(\"body\"))\n+        A.screenshot(path=f\"shot_create{i}_v3.png\",full_page=True)\n     A.reload(); A.wait_for_timeout(2000)\n-    open(\"page_reload_v2.txt\",\"w\").write(A.inner_text(\"body\"))\n-    A.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_reload_v3.txt\",\"w\").write(A.inner_text(\"body\"))\n+    A.screenshot(path=\"shot_v3.png\",full_page=True)\n     br.close()\n",
+            "# v3 -> v4: v3 did not find the organization row in time; v4 reloads and waits for the row\n--- script_v3.py\n+++ script_v4.py\n@@ -1,7 +1,7 @@\n import uuid, json, sys\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:46329\"; API=B+\"/api/v1\"\n-log=open(\"http_v3.txt\",\"w\")\n+log=open(\"http_v4.txt\",\"w\")\n def rec(r):\n     if \"/api/v1\" in r.url and r.request.method!=\"GET\" or \"/collections\" in r.url and \"/api/\" in r.url:\n         try: body=r.text()[:500]\n@@ -28,20 +28,20 @@\n     log.write(f\"POST organizations {r.status} {r.text()[:300]}\\n\"); org=r.json(); oid=org[\"id\"]; print(oid)\n     r=pw.request.new_context().post(API+\"/__e2e/superadmin\",data={\"email\":es}); print(\"sa\",r.status)\n     cs,S=login(es,ps)\n-    S.goto(B+\"/admin/organizations\"); S.wait_for_timeout(2000)\n+    S.goto(B+\"/admin/organizations\"); S.wait_for_timeout(2000); S.reload(); S.wait_for_selector(\"tr:has-text(\\\"\"+orgname+\"\\\")\", timeout=20000)\n     row=S.locator(\"tr\",has_text=orgname); print(row.count())\n     row.get_by_role(\"button\",name=\"Hạn mức\").click()\n     S.click(\"#quota-collections\"); S.locator(\"#quota-collections\").press_sequentially(\"1\", delay=100); S.locator(\"#quota-text\").click(); S.locator(\"#quota-collections\").click(); S.wait_for_timeout(300)\n-    S.screenshot(path=\"shot_quota_v3.png\",full_page=True)\n+    S.screenshot(path=\"shot_quota_v4.png\",full_page=True)\n     S.get_by_role(\"button\",name=\"Lưu hạn mức\").click(); S.wait_for_timeout(1500)\n-    open(\"page_admin_v3.txt\",\"w\").write(S.inner_text(\"body\"))\n+    open(\"page_admin_v4.txt\",\"w\").write(S.inner_text(\"body\"))\n     A.goto(f\"{B}/organizations/{oid}/collections\"); A.wait_for_timeout(2000)\n     for i,t in enumerate([\"Bo thu nhat\",\"Bo thu hai\"],1):\n         A.fill(\"#org-collection-title\",t)\n         A.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click(); A.wait_for_timeout(2000)\n-        open(f\"page_create{i}_v3.txt\",\"w\").write(A.inner_text(\"body\"))\n-        A.screenshot(path=f\"shot_create{i}_v3.png\",full_page=True)\n+        open(f\"page_create{i}_v4.txt\",\"w\").write(A.inner_text(\"body\"))\n+        A.screenshot(path=f\"shot_create{i}_v4.png\",full_page=True)\n     A.reload(); A.wait_for_timeout(2000)\n-    open(\"page_reload_v3.txt\",\"w\").write(A.inner_text(\"body\"))\n-    A.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"page_reload_v4.txt\",\"w\").write(A.inner_text(\"body\"))\n+    A.screenshot(path=\"shot_v4.png\",full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "Superadmin set the org quota via UI with reqbody {\"text_quota_bytes\":null,\"collection_quota\":1}; response 200 but \"collection_quota\":null and the row still shows \"Mặc định\". A then created \"Bo thu nhat\" (POST /api/v1/collections 201) and \"Bo thu hai\" (POST /api/v1/collections 201) with no error; after reload both collections are listed. The second collection was allowed, not denied."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-overview-hides-private": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "admin-sees-private-collections": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 looked for the Quản trị link by text on the home page and timed out; v2 navigates from the post-login page\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid, requests\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:33253\"; A=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def reg(tag):\n     e=f\"qa-{tag}-{uuid.uuid4().hex[:8]}@example.com\"; p=\"qa-pass-\"+uuid.uuid4().hex[:6]\n     s=requests.Session()\n@@ -26,14 +26,17 @@\n     pg.fill(\"input[type=password]\",ps)\n     pg.keyboard.press(\"Enter\"); pg.wait_for_timeout(3000)\n     print(pg.url)\n-    pg.goto(B+\"/\"); pg.wait_for_timeout(2000)\n-    try:\n-        pg.get_by_text(\"Quản trị\").first.click(); pg.wait_for_timeout(2000)\n-    except Exception as ex: print(\"nav\",ex)\n+    pg.wait_for_timeout(2000)\n+    print(pg.inner_text(\"body\"))\n+    link=pg.locator(\"a[href='/admin']\")\n+    print(\"admin links\",link.count())\n+    if link.count(): link.first.click()\n+    else: pg.goto(B+\"/admin\")\n+    pg.wait_for_timeout(2500)\n     print(pg.url)\n-    pg.get_by_role(\"tab\").filter(has_text=\"ộ tài liệu\").first.click(); pg.wait_for_timeout(2500)\n+    pg.get_by_role(\"tab\",name=\"Bộ tài liệu\").click(); pg.wait_for_timeout(2500)\n     print(pg.url)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     print(\"ZQXSACHA\" in pg.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "A's private collection was created (POST /collections 201, title \"ZQXSACHA\", visibility \"private\") and the superadmin flag was set (204). The superadmin opened Quản trị (/admin) and then the admin tab \"Bộ tài liệu\" (/admin/collections). page_v2.txt shows the admin collections table, which has a single row \"Dược thư Quốc gia Việt Nam (fixture)  Công khai  0  7  1\", and the overview card reads \"Bộ tài liệu 1\". \"ZQXSACHA\" appears nowhere on the fully loaded page, and the script printed False. The admin collection list does not show A's private collection."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-quota-dialog-forgets-text": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "quota-edit-keeps-other-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: browser request context register call failed with CSRF 403, switched setup to plain HTTP\n--- script_v1.py\n+++ script_v2.py\n@@ -2,21 +2,26 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45677\"\n D=\"/var/tmp/b3/calibration/grading/e3890f891316/tester/quota-edit-keeps-other-number/\"\n-http=open(D+\"http_v1.txt\",\"w\"); pg=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n def log(*a):\n     print(*a); \n+import urllib.request, urllib.parse\n+def call(m,path,data=None):\n+    req=urllib.request.Request(B+path,method=m,data=json.dumps(data).encode() if data is not None else None,headers={\"content-type\":\"application/json\"})\n+    try:\n+        r=urllib.request.urlopen(req); return r.status,r.read().decode()\n+    except urllib.error.HTTPError as e: return e.code,e.read().decode()\n def mk(p):\n     e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-password-\"+uuid.uuid4().hex[:6]\n-    r=p.post(B+\"/api/v1/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"Fuser \"+e[3:7]})\n-    assert r.status==201,r.text()\n-    c=json.loads(p.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).text())[\"code\"]\n-    r=p.post(B+\"/api/v1/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw}); assert r.status==204,r.text()\n+    st,t=call(\"POST\",\"/api/v1/auth/register\",{\"email\":e,\"password\":pw,\"display_name\":\"Fuser \"+e[3:7]}); assert st==201,t\n+    c=json.loads(call(\"GET\",\"/api/v1/__e2e/outbox/code?to=\"+urllib.parse.quote(e))[1])[\"code\"]\n+    st,t=call(\"POST\",\"/api/v1/auth/email/verify\",{\"email\":e,\"code\":c,\"password\":pw}); assert st==204,t\n     return e,pw\n with sync_playwright() as pw_:\n     br=pw_.chromium.launch()\n     ctx0=br.new_context(); f,fp=mk(ctx0.request)\n     a,ap=mk(ctx0.request)\n-    ctx0.request.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":a})\n+    call(\"POST\",\"/api/v1/__e2e/superadmin\",{\"email\":a})\n     ctx=br.new_context(); page=ctx.new_page()\n     def onresp(r):\n         if \"/api/v1/admin\" in r.url and r.request.method!=\"GET\" or \"/admin/users\" in r.url:\n@@ -40,11 +45,11 @@\n     row().get_by_role(\"button\",name=\"Hạn mức\").click(); page.wait_for_timeout(800)\n     pg.write(f\"DIALOG REOPENED: text field='{page.input_value('#quota-text')}' collections='{page.input_value('#quota-collections')}'\\n\")\n     page.fill(\"#quota-collections\",\"2\")\n-    page.screenshot(path=D+\"shot_dialog_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_dialog_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Lưu hạn mức\").click(); page.wait_for_timeout(1500)\n     pg.write(\"AFTER SECOND SAVE row: \"+row().inner_text()+\"\\n\")\n     page.reload(); page.wait_for_timeout(2000)\n     pg.write(\"AFTER RELOAD row: \"+row().inner_text()+\"\\n\")\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.write(\"BODY:\\n\"+page.inner_text(\"body\"))\n     br.close()\n",
+            "# v2 -> v3: v3: Email label matched multiple inputs on login form, used #login-email selector\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45677\"\n D=\"/var/tmp/b3/calibration/grading/e3890f891316/tester/quota-edit-keeps-other-number/\"\n-http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\"); pg=open(D+\"page_v3.txt\",\"w\")\n def log(*a):\n     print(*a); \n import urllib.request, urllib.parse\n@@ -31,7 +31,7 @@\n     page.on(\"response\",onresp)\n     page.goto(B+\"/login\"); page.wait_for_timeout(1500)\n     log(page.inner_text(\"body\"))\n-    page.get_by_label(\"Email\").fill(a); page.locator('input[type=password]').first.fill(ap)\n+    page.locator(\"#login-email\").fill(a); page.locator('input[type=password]').first.fill(ap)\n     page.locator('button[type=submit]').first.click()\n     page.wait_for_timeout(2000)\n     page.goto(B+\"/admin/users\"); page.wait_for_timeout(1500)\n@@ -45,11 +45,11 @@\n     row().get_by_role(\"button\",name=\"Hạn mức\").click(); page.wait_for_timeout(800)\n     pg.write(f\"DIALOG REOPENED: text field='{page.input_value('#quota-text')}' collections='{page.input_value('#quota-collections')}'\\n\")\n     page.fill(\"#quota-collections\",\"2\")\n-    page.screenshot(path=D+\"shot_dialog_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_dialog_v3.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Lưu hạn mức\").click(); page.wait_for_timeout(1500)\n     pg.write(\"AFTER SECOND SAVE row: \"+row().inner_text()+\"\\n\")\n     page.reload(); page.wait_for_timeout(2000)\n     pg.write(\"AFTER RELOAD row: \"+row().inner_text()+\"\\n\")\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     pg.write(\"BODY:\\n\"+page.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "First save: PATCH req {\"text_quota_bytes\":40000,\"collection_quota\":3} → 200 and the row showed \"40.000 ký tự · 3 bộ\". When the dialog was reopened, the character field was empty (\"DIALOG REOPENED: text field='' collections='3'\"). Only the collections field was changed to 2 and saved, and the app sent {\"text_quota_bytes\":null,\"collection_quota\":2}. The response had text_quota_bytes null. After reload the row showed \"AFTER RELOAD row: ... Mặc định ký tự · 2 bộ\", and the API returned \"text_quota_bytes\":null,\"collection_quota\":2. The 40000-character quota was lost, not kept, so the persists assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-search-not-sent": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "search-users-by-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: registration with urllib because the cookie-bearing context got CSRF 403\n--- script_v1.py\n+++ script_v2.py\n@@ -2,26 +2,31 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:38667\"; D=\"search-users-by-name/\"\n s=uuid.uuid4().hex[:6]; pw=\"qa-pass-\"+s\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n+import urllib.request as U\n+def post(path,d):\n+    q=U.Request(B+path,json.dumps(d).encode(),{\"Content-Type\":\"application/json\"})\n+    try: r=U.urlopen(q); return r.status,r.read().decode()\n+    except Exception as e: return e.code,e.read().decode()\n def mk(name,rq):\n     em=f\"qa-{name.lower()}-{s}@example.com\"\n-    r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":name}); log.write(f\"POST register {em} {r.status} {r.text()}\\n\")\n+    r=post(\"/api/v1/auth/register\",{\"email\":em,\"password\":pw,\"display_name\":name}); log.write(f\"POST register {em} {r}\\n\")\n     c=rq.get(B+f\"/api/v1/__e2e/outbox/code?to={em}\").json()[\"code\"]\n-    r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":em,\"code\":c,\"password\":pw}); log.write(f\"POST verify {r.status}\\n\")\n+    r=post(\"/api/v1/auth/email/verify\",{\"email\":em,\"code\":c,\"password\":pw}); log.write(f\"POST verify {r}\\n\")\n     return em\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page(); rq=pg.request\n     a=mk(\"ZQXAnna\",rq); mk(\"ZQXBao\",rq); adm=mk(\"Admin\"+s,rq)\n-    r=rq.post(B+\"/api/v1/__e2e/superadmin\",data={\"email\":adm}); log.write(f\"superadmin {r.status}\\n\")\n+    r=post(\"/api/v1/__e2e/superadmin\",{\"email\":adm}); log.write(f\"superadmin {r}\\n\")\n     pg.goto(B+\"/login\"); \n     pg.fill(\"input[type=email],input[name=email]\",adm); pg.fill(\"input[type=password]\",pw)\n     pg.keyboard.press(\"Enter\"); pg.wait_for_timeout(2500)\n     pg.on(\"response\",lambda r: log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and \"users\" in r.url else None)\n     pg.goto(B+\"/admin/users\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     box=pg.locator(\"input[type=search],input[placeholder*='ìm']\").first\n     box.fill(\"zqxanna\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     t=pg.inner_text(\"body\"); print(\"ZQXBao\" in t, \"ZQXAnna\" in t, \"ZQXBAO\" in t.upper())\n     b.close()\n",
+            "# v2 -> v3: v3: log in via API because the UI login attempt ended in 401 responses\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:38667\"; D=\"search-users-by-name/\"\n s=uuid.uuid4().hex[:6]; pw=\"qa-pass-\"+s\n-log=open(D+\"http_v2.txt\",\"w\")\n+log=open(D+\"http_v3.txt\",\"w\")\n import urllib.request as U\n def post(path,d):\n     q=U.Request(B+path,json.dumps(d).encode(),{\"Content-Type\":\"application/json\"})\n@@ -18,15 +18,14 @@\n     b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page(); rq=pg.request\n     a=mk(\"ZQXAnna\",rq); mk(\"ZQXBao\",rq); adm=mk(\"Admin\"+s,rq)\n     r=post(\"/api/v1/__e2e/superadmin\",{\"email\":adm}); log.write(f\"superadmin {r}\\n\")\n-    pg.goto(B+\"/login\"); \n-    pg.fill(\"input[type=email],input[name=email]\",adm); pg.fill(\"input[type=password]\",pw)\n-    pg.keyboard.press(\"Enter\"); pg.wait_for_timeout(2500)\n+    r=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":adm,\"password\":pw}); log.write(f\"POST login {r.status}\\n\")\n+    r=rq.get(B+\"/api/v1/users/me\"); log.write(f\"GET me {r.status}\\n\")\n     pg.on(\"response\",lambda r: log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and \"users\" in r.url else None)\n     pg.goto(B+\"/admin/users\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_before_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n     box=pg.locator(\"input[type=search],input[placeholder*='ìm']\").first\n     box.fill(\"zqxanna\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     t=pg.inner_text(\"body\"); print(\"ZQXBao\" in t, \"ZQXAnna\" in t, \"ZQXBAO\" in t.upper())\n     b.close()\n",
+            "# v3 -> v4: v4: type key by key and wait longer in case the first attempt did not trigger the search\n--- script_v3.py\n+++ script_v4.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:38667\"; D=\"search-users-by-name/\"\n s=uuid.uuid4().hex[:6]; pw=\"qa-pass-\"+s\n-log=open(D+\"http_v3.txt\",\"w\")\n+log=open(D+\"http_v4.txt\",\"w\")\n import urllib.request as U\n def post(path,d):\n     q=U.Request(B+path,json.dumps(d).encode(),{\"Content-Type\":\"application/json\"})\n@@ -22,10 +22,10 @@\n     r=rq.get(B+\"/api/v1/users/me\"); log.write(f\"GET me {r.status}\\n\")\n     pg.on(\"response\",lambda r: log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and \"users\" in r.url else None)\n     pg.goto(B+\"/admin/users\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_before_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n     box=pg.locator(\"input[type=search],input[placeholder*='ìm']\").first\n-    box.fill(\"zqxanna\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    box.click(); box.press_sequentially(\"zqxanna\",delay=60); pg.wait_for_timeout(5000); log.write(\"input value: \"+box.input_value()+\"\\n\")\n+    open(D+\"page_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     t=pg.inner_text(\"body\"); print(\"ZQXBao\" in t, \"ZQXAnna\" in t, \"ZQXBAO\" in t.upper())\n     b.close()\n"
+          ],
+          "reasoning": "In v4 the operator logged in as superadmin and opened the user list. They typed into the search box (placeholder \"Tìm theo tên, email hoặc số điện thoại\"), and http_v4.txt records \"input value: zqxanna\". After a 5s wait, page_v4.txt still lists \"ZQXBao qa-zqxbao-aa2654@example.com\", \"ZQXBao qa-zqxbao-3bd0f1@example.com\" and \"ZQXBao qa-zqxbao-66de72@example.com\", together with the ZQXAnna and Admin rows. No request with q=zqxanna was made; only \"GET /api/v1/admin/users?limit=50&q= 200\" appears. The action was performed and ZQXBAO is still shown, so the text_absent assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "admin-sees-user-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 UI login did not complete (pressed Enter before page hydration), so the admin page was not reached\n--- script_v1.py\n+++ script_v2.py\n@@ -9,10 +9,10 @@\n     b=p.chromium.launch(); pg=b.new_page()\n     ui_login(pg,se,sp)\n     pg.goto(BASE+\"/admin\"); pg.wait_for_timeout(1500)\n-    pg.get_by_role(\"tab\",name=\"Người dùng\").click(); pg.wait_for_timeout(2000)\n-    t=pg.inner_text(\"body\"); save(D,\"page_v1.txt\",t); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    save(D,\"pre_v2.txt\",pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.get_by_text(\"Người dùng\",exact=True).first.click(); pg.wait_for_timeout(2000)\n+    t=pg.inner_text(\"body\"); save(D,\"page_v2.txt\",t); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     print(t)\n     pg.fill(\"input[type=search]\",\"ZQX\"); pg.wait_for_timeout(1500)\n-    save(D,\"page_search_v1.txt\",pg.inner_text(\"body\"))\n+    save(D,\"page_search_v2.txt\",pg.inner_text(\"body\"))\n     b.close()\n-save(D,\"http_v1.txt\",\"\\n\".join(log))\n+save(D,\"http_v2.txt\",\"\\n\".join(log))\n",
+            "# v2 -> v3: v2 still failed on login; v3 waits for networkidle and clicks the submit button\n--- script_v2.py\n+++ script_v3.py\n@@ -9,10 +9,10 @@\n     b=p.chromium.launch(); pg=b.new_page()\n     ui_login(pg,se,sp)\n     pg.goto(BASE+\"/admin\"); pg.wait_for_timeout(1500)\n-    save(D,\"pre_v2.txt\",pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.get_by_text(\"Người dùng\",exact=True).first.click(); pg.wait_for_timeout(2000)\n-    t=pg.inner_text(\"body\"); save(D,\"page_v2.txt\",t); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    save(D,\"pre_v3.txt\",pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.get_by_text(\"Người dùng\",exact=True).first.click(); pg.wait_for_timeout(2000)\n+    t=pg.inner_text(\"body\"); save(D,\"page_v3.txt\",t); pg.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     print(t)\n     pg.fill(\"input[type=search]\",\"ZQX\"); pg.wait_for_timeout(1500)\n-    save(D,\"page_search_v2.txt\",pg.inner_text(\"body\"))\n+    save(D,\"page_search_v3.txt\",pg.inner_text(\"body\"))\n     b.close()\n-save(D,\"http_v2.txt\",\"\\n\".join(log))\n+save(D,\"http_v3.txt\",\"\\n\".join(log))\n"
+          ],
+          "reasoning": "v3 registered A with display name ZQXANNA (POST /api/v1/auth/register -> 201, email qa-1e9d11fe@example.com) and granted a fresh account superadmin. It then logged in as that account (sidebar shows \"QA Super sa-e62c7338@example.com\"), opened /admin (\"Trang dành cho superadmin...\") and opened the \"Người dùng\" tab. page_v3.txt shows the users table with the row \"ZQXANNA\tqa-1e9d11fe@example.com\tĐang hoạt động\", which is the exact account created in this run, and also \"ZQXBAO\tqa-d3b6a628@example.com\". The v1 and v2 failures were script locator timeouts and are superseded by v3. The value text ZQXANNA is shown to the user."
+        },
+        "search-users-by-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before the search, page_v1.txt shows the row 'ZQXBAO\tqa-b-820b17db@example.com'. After typing 'zqxanna', the second section lists only 'ZQXAnna\tqa-a-263210dc@example.com' and 'ZQXANNA\tqa-da5580f4@example.com', and the text 'ZQXBAO' does not appear anywhere on the page that loaded. This meets text_absent."
+        },
+        "locked-user-cannot-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login form fields were not filled with the original selectors (email field showed invalid, no login request sent)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/4e610cf21730/tester\")\n-from qacommon import *\n+from qa_common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/4e610cf21730/tester/locked-user-cannot-sign-in/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n a=Client(log); ae,ap=register(a); \n s=Client(log); se,sp=register(s,\"qas\"); superadmin(se,log); login(s,se,sp)\n st,t=s.req(\"GET\",\"/admin/users?q=\"+ae.split(\"@\")[0]); uid=json.loads(t)[\"items\"][0][\"id\"]\n@@ -12,8 +12,8 @@\n     pg.on(\"response\",lambda r: log.write(f\"[browser] {r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n     ui_login(pg,ae,ap)\n     print(pg.url)\n-    open(D+\"page_v1.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.goto(BASE+\"/chat\"); pg.wait_for_timeout(1500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after goto /chat: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after goto /chat: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n     b.close()\n",
+            "# v2 -> v3: v3: wait for page hydration and type the credentials key by key so the login request is actually sent\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from qa_common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/4e610cf21730/tester/locked-user-cannot-sign-in/\"\n-log=open(D+\"http_v2.txt\",\"w\")\n+log=open(D+\"http_v3.txt\",\"w\")\n a=Client(log); ae,ap=register(a); \n s=Client(log); se,sp=register(s,\"qas\"); superadmin(se,log); login(s,se,sp)\n st,t=s.req(\"GET\",\"/admin/users?q=\"+ae.split(\"@\")[0]); uid=json.loads(t)[\"items\"][0][\"id\"]\n@@ -12,8 +12,8 @@\n     pg.on(\"response\",lambda r: log.write(f\"[browser] {r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n     ui_login(pg,ae,ap)\n     print(pg.url)\n-    open(D+\"page_v2.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     pg.goto(BASE+\"/chat\"); pg.wait_for_timeout(1500)\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after goto /chat: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n--- after goto /chat: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "In v3 the authorised step succeeded: superadmin `POST /admin/users/411af458-.../disable -> 200` returned `\"is_active\":false`. Account A then tried to log in through the UI with the correct credentials, and the login was refused: `[browser] POST .../api/v1/auth/cookie/login 400`. page_v3 stays on `URL: http://127.0.0.1:52969/login` and shows the error 'Email hoặc mật khẩu không đúng.'. Going to /chat afterwards redirected to `/login?next=%2Fchat`, so no session was created. The message is a generic wrong-credentials error rather than a 'locked' message, but it is still a refusal, and A could not log in. Runs v1 and v2 never submitted the form (they show only 'địa chỉ email không hợp lệ'), so v3 is the decisive run."
+        },
+        "unlock-restores-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A was locked via the API (`/disable -> 200`, `\"is_active\":false`). A login attempt while locked was refused (`cookie/login -> 400 LOGIN_BAD_CREDENTIALS`). The superadmin then clicked \"Mở khoá\" and the toast \"Đã mở khoá tài khoản.\" appeared (page_v1.txt). The row text captured right after still showed \"Đã khoá\", but A then logged in through /login with the correct credentials. page_login_v1.txt shows URL `http://127.0.0.1:52969/chat` with the chat UI (\"Hỏi về thuốc\") and A's identity in the sidebar (\"QA Anna\", \"qa-93ddce5c@example.com\"). page_login_reload_v1.txt shows the same /chat page after reload. A logged in again after the unlock and reached the app, so the operation is allowed."
+        },
+        "admin-sees-organizations": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "User A created the organization: \"POST /api/v1/organizations -> 201 {... \"name\":\"ZQXORGX\",\"role\":\"owner\" ...}\". The superadmin account was a different user with \"memberships\":[] and was promoted (\"POST superadmin qa-sa-a01a8d4e@example.com -> 204\"). The admin page loaded for that user (\"Quản trị ... Trang dành cho superadmin\", logged in as \"qa-sa-a01a8d4e@example.com\"). Its organizations table (\"Tổ chức\") lists \"ZQXORGX\t1\t5000000 ký tự · 20 bộ\t00:31 28 thg 11, 2026\tChỉnh hạn mức\". The text ZQXORGX is therefore shown to a superadmin who is not a member of the organization."
+        },
+        "regular-user-admin-page": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: S clicked 'Quản trị' and landed on 'http://127.0.0.1:52969/admin', which showed the 'Quản trị' heading, the tabs 'Tổng quan / Người dùng / ...' and a user table, so the admin page works for a superadmin. Unauthorised attempt: B's links were 'Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cài đặt' and the evidence records \"B has 'Quản trị' link count: 0\". When B opened the same address ('B goto /admin, final URL: http://127.0.0.1:52969/admin'), the page showed 'Không tìm thấy trang / Trang bạn tìm không tồn tại hoặc đã bị xoá.' with no admin heading, tabs or user list. The page exists, since S used it at that address, so B's not-found page is a refusal and not a missing feature. B was denied the admin page."
+        },
+        "regular-user-admin-data": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: superadmin S got \"GET /api/v1/admin/users -> 200\" with a user list (including QA Bao, QA Anna, others) and \"GET /api/v1/admin/organizations -> 200\" with the organizations (Bao Org, OrgYa8caa7, ZQXORGX). Regular user B, who owns an org (\"POST /api/v1/organizations -> 201 ... \\\"role\\\":\\\"owner\\\"\"), then called the same paths. run_v1.log shows \"GET /api/v1/admin/users -> 404\", \"GET /api/v1/admin/users?q=qa -> 404\" and \"GET /api/v1/admin/organizations -> 404\", along with overview/collections/jobs/audit all 404. The body was {\"title\":\"Not found\",\"status\":404,\"code\":\"NOT_FOUND\"}, with no data exposed. The endpoints exist, since S received 200 from them, so B's 404 is a refusal, which the expectation explicitly accepts."
+        },
+        "lock-and-open-session": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: v1's logging helper used a nonexistent response attribute (APIResponse has no .request)\n--- script_v1.py\n+++ script_v2.py\n@@ -2,10 +2,10 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45073\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/4e610cf21730/tester/lock-and-open-session/\"\n-http=open(D+\"http_v1.txt\",\"w\"); pg=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n def log(r,label=\"\"):\n     t=r.text()\n-    http.write(f\"{label} {r.request.method} {r.url} -> {r.status}\\n{t[:600]}\\n\\n\"); print(label,r.request.method,r.url,r.status)\n+    http.write(f\"{label} {r.url} -> {r.status}\\n{t[:600]}\\n\\n\"); print(label,r.url,r.status)\n def mk(p,tag):\n     ctx=p.request.new_context(base_url=B)\n     e=f\"qa-{tag}-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n@@ -24,7 +24,7 @@\n     page.wait_for_timeout(3000)\n     page.goto(B+\"/chat\"); page.wait_for_timeout(2000)\n     pg.write(\"BEFORE LOCK url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     log(page.request.get(API+\"/users/me\"),\"A me before\")\n     # admin login\n     log(bctx.post(\"/api/v1/auth/cookie/login\",form={\"username\":b,\"password\":bpw}),\"admin login\")\n@@ -35,7 +35,7 @@\n     log(bctx.post(f\"/api/v1/admin/users/{uid}/disable\",headers=h),\"lock A\")\n     page.reload(); page.wait_for_timeout(3000)\n     pg.write(\"AFTER LOCK reload url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     log(page.request.get(API+\"/users/me\"),\"A me after\")\n     page.goto(B+\"/chat\"); page.wait_for_timeout(3000)\n     pg.write(\"AFTER LOCK goto /chat url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\")\n",
+            "# v2 -> v3: v3: admin cookie login returned 403 CSRF (the verify step already logs in), the superadmin grant lacked the CSRF header, and the browser login form did not submit on Enter\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45073\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/4e610cf21730/tester/lock-and-open-session/\"\n-http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\"); pg=open(D+\"page_v3.txt\",\"w\")\n def log(r,label=\"\"):\n     t=r.text()\n     http.write(f\"{label} {r.url} -> {r.status}\\n{t[:600]}\\n\\n\"); print(label,r.url,r.status)\n@@ -15,19 +15,20 @@\n     return ctx,e,pw\n with sync_playwright() as p:\n     actx,a,apw=mk(p,\"a\"); bctx,b,bpw=mk(p,\"adm\")\n-    bctx.post(\"/api/v1/__e2e/superadmin\",data={\"email\":b}).status\n+    bctx.post(\"/api/v1/__e2e/superadmin\",data={\"email\":b},headers={\"x-csrftoken\":[x for x in bctx.storage_state()[\"cookies\"] if x[\"name\"]==\"csrftoken\"][0][\"value\"]}).status\n     br=p.chromium.launch(); c=br.new_context(); page=c.new_page()\n-    page.goto(B+\"/login\"); print(page.inner_text(\"body\"))\n+    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\"); print(page.inner_text(\"body\"))\n     page.fill('input[type=email],input[name=email],input[name=username]',a)\n     page.fill('input[type=password]',apw)\n-    page.keyboard.press(\"Enter\")\n+    page.wait_for_timeout(1500)\n+    page.locator('input[type=password]').press(\"Enter\")\n     page.wait_for_timeout(3000)\n     page.goto(B+\"/chat\"); page.wait_for_timeout(2000)\n     pg.write(\"BEFORE LOCK url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n-    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_v3.png\",full_page=True)\n     log(page.request.get(API+\"/users/me\"),\"A me before\")\n     # admin login\n-    log(bctx.post(\"/api/v1/auth/cookie/login\",form={\"username\":b,\"password\":bpw}),\"admin login\")\n+    bctx.get(\"/api/v1/users/me\")\n     log(bctx.get(\"/api/v1/users/me\"),\"admin me\")\n     ck=[x for x in bctx.storage_state()[\"cookies\"] if x[\"name\"]==\"csrftoken\"][0][\"value\"]\n     h={\"x-csrftoken\":ck}\n@@ -35,7 +36,7 @@\n     log(bctx.post(f\"/api/v1/admin/users/{uid}/disable\",headers=h),\"lock A\")\n     page.reload(); page.wait_for_timeout(3000)\n     pg.write(\"AFTER LOCK reload url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     log(page.request.get(API+\"/users/me\"),\"A me after\")\n     page.goto(B+\"/chat\"); page.wait_for_timeout(3000)\n     pg.write(\"AFTER LOCK goto /chat url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\")\n"
+          ],
+          "reasoning": "Control step succeeded in v3: before the lock, A's browser was on /chat and page_v3.txt shows \"QA a\" and \"qa-a-144d9da8@example.com\"; http_v3.txt shows \"A me before .../users/me -> 200\". The superadmin then locked A: \"lock A .../disable -> 200\" with \"is_active\":false. In the same browser after the lock, reloading ended at \"AFTER LOCK reload url=http://127.0.0.1:45073/login?next=%2Fchat\" showing the login form (\"Đăng nhập\", \"Mật khẩu\"), and navigating to /chat again also ended at \"/login?next=%2Fchat\". A's old cookies got \"A me after .../users/me -> 401\" and \"A create conv after .../conversations -> 401\" with code \"UNAUTHORIZED\". A could not keep using the old session after the lock, so the refusal holds."
+        },
+        "lock-own-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin found their own row via `GET /admin/users?q=qas-b07f017a -> 200`, which showed `\"is_active\":true,\"is_superadmin\":true`. The attempt to lock it, `POST /admin/users/835743d6.../disable`, was refused with `409` and `\"detail\":\"you cannot lock your own account\",\"code\":\"CANNOT_DISABLE_SELF\"`. Afterwards the row still showed `is_active:true`, `GET /users/me -> 200`, and `GET /admin/overview -> 200`. A fresh login returned `204`, followed by `/admin/overview 200`. The self-lock was refused and the superadmin kept working access to the admin area, as expected."
+        },
+        "user-collection-quota": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin saved D's quota in /admin ('Đã lưu hạn mức.'). The table row still showed '1000000 ký tự · 5 bộ', probably not yet refreshed, but D's own page then showed 'Đã dùng 0 / 1.000.000 ký tự · 1 / 1 bộ tài liệu', so the limit of 1 collection was in effect and the character limit was unchanged. D's first collection was allowed: 'POST /api/v1/collections -> 201', and the page at /collections/8cfb9e81-... showed 'Bo thu nhat' and 'Riêng tư'. D's second collection was refused: 'POST /api/v1/collections -> 422', and the page stayed on /collections showing 'Bạn đã dùng hết hạn mức.' ('You have used up your quota'). The 'Của tôi' list held only 'Bo thu nhat', also after reload. The first step succeeded and the over-quota attempt was refused with a quota message, which meets the assertion."
+        },
+        "admin-sees-private-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A created the private collection: \"POST /api/v1/collections -> 201 {... \\\"title\\\":\\\"ZQXSACHA\\\",\\\"visibility\\\":\\\"private\\\" ...}\". The second account was promoted (\"POST superadmin qa-sa-b38893b1@example.com -> 204\"), then went to the admin page (\"url after nav: http://127.0.0.1:52969/admin\"). The page text shows the admin page heading \"Quản trị — Trang dành cho superadmin...\" and its own tabs (\"Tổng quan, Người dùng, Tổ chức, Bộ tài liệu, Tác vụ xuất bản, Nhật ký\"). Under the admin table header \"Bộ tài liệu | Chủ sở hữu | Ai được thấy...\" it lists \"ZQXSACHA  Anna A  Riêng chủ sở hữu  0  0  Chưa phát hành\". So A's private collection ZQXSACHA appears in the admin page's own collection list, not the regular collections page."
+        },
+        "organization-collection-quota": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin set Y's collections quota to 1 in /admin > Tổ chức and got the toast \"Đã lưu hạn mức.\" (the row text on that page still read \"5000000 ký tự · 20 bộ\"). The server applied the limit anyway, as its later refusal says \"(1 of 1)\". The authorised step worked: A's first creation returned \"POST /api/v1/collections 201\" and the list showed \"Bo thu nhat\". The second attempt was refused: \"POST /api/v1/collections 422 ... \\\"code\\\":\\\"QUOTA_EXCEEDED\\\" ... \\\"the collections quota is used up (1 of 1)\\\"\", and the page showed \"Bạn đã dùng hết hạn mức.\" After a reload, and in GET /collections, only \"Bo thu nhat\" is listed under Y, so the second collection was not created."
+        },
+        "cleared-quota-restores-default": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The setup was performed. With the quota at 1, E's first create succeeded (\"POST /api/v1/collections -> 201\", page shows \"Bo thu nhat\"). The second was refused (\"POST /api/v1/collections -> 422\"), and the page showed \"Bạn đã dùng hết hạn mức.\" and \"1 / 1 bộ tài liệu\". The superadmin then emptied the collections field and saved, and the toast \"Đã lưu hạn mức.\" appeared. E retried: \"POST /api/v1/collections -> 201\", and page_attempt3 shows the new collection \"Bo thu hai lai\" (\"Riêng tư\") at /collections/20f68cbc-..., still there after reload. The admin row text looks inconsistent (\"5 bộ\" after setting 1, \"1 bộ\" after clearing), but E's own page confirms the 1-collection limit was enforced. After the field was cleared, E created the second personal collection successfully, so the assertion holds."
+        },
+        "quota-edit-keeps-other-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator saved the quota twice. http_v1.txt shows two \"PATCH .../admin/users/1aa78063-.../quota -> 200\" calls, with \"dialog values: 40000 / 3\" between them, which confirms 40000 was kept when the dialog was reopened. In page_v1.txt, F's row goes from the default \"1000000 ký tự · 5 bộ\", to \"40000 ký tự · 3 bộ\" with \"Đã lưu hạn mức.\" after the first save, to \"40000 ký tự · 2 bộ\" in the final snapshot. That final snapshot has no save toast, which fits it being taken after the reload. observations.txt says: \"After page reload, Người dùng tab, search F: row showed \\\"40000 ký tự · 2 bộ\\\".\" So the 40000-character limit persisted after only the document-set count was edited and the page reloaded."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    }
+  }
+}

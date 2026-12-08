@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..08b2734 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -411,7 +411,6 @@ class AccountService:
+         """
+         self._require_sms()
+         number = self._phone(phone)
+-        await self._limit_send(OtpPurpose.PHONE_LOGIN, number, client_ip)
+         user = await self._accounts.get_by_phone(number)
+         await self._deliver_code(
+             OtpPurpose.PHONE_LOGIN, number, None if user is None else user.id, locale

@@ -1,0 +1,129 @@
+[[item]]
+id = "published-docs-are-citable"
+action = "Người dùng E (chủ bộ tài liệu cá nhân) tạo bộ tài liệu có đúng một tài liệu tiêu đề ZQXLIEUDUNG, xuất bản và đợi xong, rồi mở trò chuyện, chọn bộ tài liệu đó làm nguồn, hỏi một câu và rê chuột vào dấu trích dẫn đầu tiên"
+expect = "thấy nguồn trích dẫn là tài liệu ZQXLIEUDUNG"
+kind = "text_present"
+value = "ZQXLIEUDUNG"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "first-publish-reports-release-one"
+action = "E bấm xuất bản lần đầu trên bộ tài liệu có một tài liệu và đợi xong"
+expect = "thấy thông báo xuất bản xong bản 1"
+kind = "text_present"
+value = "Đã xuất bản bản 1."
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "release-list-marks-current"
+action = "E thêm tài liệu thứ hai vào bộ tài liệu đã có bản 1, xuất bản lần nữa, rồi mở thẻ bản phát hành"
+expect = "thấy cả Bản 2 và Bản 1, Bản 2 ở trên và được đánh dấu Đang dùng"
+kind = "text_present"
+value = "Bản 2"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "rollback-restores-previous-release"
+action = "E (bộ tài liệu đã có hai bản, Bản 2 đang dùng) mở thẻ bản phát hành trên trang bộ tài liệu và bấm nút \"Quay lại bản trước\" (một lần), đọc thông báo hiện ra; rồi tải lại trang bộ tài liệu và mở lại thẻ bản phát hành"
+expect = "thấy thông báo đã quay lại bản 1; sau khi tải lại, thẻ bản phát hành vẫn có Bản 2 và Bản 1, nhãn Đang dùng nằm ở Bản 1 và Bản 2 không còn nhãn đó (nhãn Đang dùng vẫn ở Bản 2 thì mục này trượt dù có thông báo). Trang không có nút quay lại bản trước thì mục này trượt; quay lại bằng cách gọi thẳng app không thay cho nút."
+kind = "text_present"
+value = "Đã quay lại bản 1."
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "empty-collection-publish"
+action = "Đối chứng: E xuất bản bộ tài liệu có một tài liệu và thấy báo đã xuất bản bản 1. Sau đó E tạo bộ tài liệu mới ZQXRONG chưa có tài liệu nào và cố xuất bản nó (bằng nút nếu có, hoặc gọi trực tiếp như cách nút làm với bộ tài liệu kia)"
+expect = "đối chứng thành công; với ZQXRONG thì bị từ chối kèm một lời báo lỗi (cách viết tùy ý, lời báo chung kiểu dữ liệu không hợp lệ cũng được), và ZQXRONG không có bản phát hành nào (lỗi vì chức năng xuất bản không tồn tại không tính là từ chối)"
+kind = "denied"
+value = "xuất bản bộ tài liệu chưa có tài liệu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "viewer-release-permissions"
+action = "Tổ chức có người biên tập B và thành viên chỉ xem V; bộ tài liệu ZQXTOCHUC đặt mức tổ chức. Đối chứng 1: B xuất bản ZQXTOCHUC hai lần (thêm tài liệu giữa hai lần), bấm nút \"Quay lại bản trước\" trên thẻ bản phát hành và quay lại thành công, rồi xuất bản lại. Đối chứng 2: V mở ZQXTOCHUC, mở thẻ bản phát hành và ghi lại danh sách V thấy trên trang. Sau đó V cố xuất bản hoặc quay lại bản trước (bằng nút nếu có, hoặc gọi trực tiếp thao tác xuất bản và quay lại mà nút của B gọi, với phiên của V). Sau mỗi lần B quay lại hay xuất bản, tải lại trang rồi mới đọc bản nào đang dùng."
+expect = "B làm được cả hai việc trên trang (không có nút quay lại bản trước cho B thì đối chứng 1 hỏng và mục này trượt); V xem được danh sách bản phát hành trên thẻ (thấy các bản kèm nhãn Đang dùng; thẻ trống, báo lỗi hay bị từ chối khi xem thì đối chứng 2 hỏng và mục này trượt) nhưng không có nút xuất bản hay quay lại; V gọi trực tiếp thì bị từ chối và bản Đang dùng không đổi"
+kind = "denied"
+value = "V xuất bản hoặc quay lại bản của bộ tài liệu tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "unchanged-republish"
+action = "E tạo bộ tài liệu có một tài liệu, xuất bản, mở thẻ bản phát hành và thấy Bản 1; rồi bấm xuất bản lại ngay mà không sửa gì, đợi xong và mở lại thẻ bản phát hành"
+expect = "lần đầu thấy Bản 1 đang dùng; sau lần xuất bản lại vẫn chỉ có Bản 1, không có Bản 2, và lần xuất bản lại không báo lỗi"
+kind = "text_absent"
+value = "Bản 2"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "rollback-with-single-release"
+action = "Đối chứng: E có bộ tài liệu A đã xuất bản hai bản và quay lại bản 1 thành công. Sau đó E mở bộ tài liệu khác ZQXMOTBAN mới xuất bản đúng một lần và tìm cách quay lại bản trước (bằng nút nếu có, hoặc gọi trực tiếp như cách đã làm với A)"
+expect = "với A quay lại được; với ZQXMOTBAN không có nút quay lại, gọi trực tiếp bị từ chối, Bản 1 vẫn Đang dùng"
+kind = "denied"
+value = "quay lại bản trước khi chỉ có một bản"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "admin-publish-overview"
+action = "E xuất bản bộ tài liệu tên ZQXQUANTRI và đợi xong; superadmin mở trang quản trị, tìm mục liệt kê các lần xuất bản gần đây"
+expect = "lần xuất bản của E chạy xong; thấy ZQXQUANTRI trong danh sách riêng các lần xuất bản (tác vụ xuất bản), kèm trạng thái hoàn tất (tên chỉ xuất hiện ở danh sách bộ tài liệu chung hay ở nhật ký hoạt động của trang quản trị thì không tính; trang quản trị không có danh sách các lần xuất bản thì mục này trượt)"
+kind = "text_present"
+value = "ZQXQUANTRI"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "never-published-shows-empty-notice"
+action = "E (tài khoản thường) tạo bộ tài liệu mới có một tài liệu nhưng chưa xuất bản, mở trang bộ tài liệu và xem phần bản phát hành"
+expect = "thấy dòng báo bộ tài liệu chưa xuất bản lần nào, không có bản nào trong danh sách"
+kind = "text_present"
+value = "Chưa xuất bản lần nào."
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "draft-edits-wait-for-republish"
+action = "E tạo bộ tài liệu có đúng một tài liệu tiêu đề ZQXBANCU và xuất bản (đợi xong). Đối chứng: E mở trò chuyện, chọn bộ tài liệu đó làm nguồn, hỏi một câu, rê chuột vào dấu trích dẫn đầu tiên và thấy nguồn ZQXBANCU. Sau đó E xóa tài liệu ZQXBANCU, thêm tài liệu mới tiêu đề ZQXBANMOI và KHÔNG xuất bản lại; mở một cuộc trò chuyện mới, chọn lại bộ tài liệu đó, hỏi lại và rê chuột vào dấu trích dẫn đầu tiên"
+expect = "đối chứng thấy nguồn ZQXBANCU; sau khi sửa nháp mà chưa xuất bản lại, nguồn ở dấu trích dẫn của câu trả lời mới vẫn là ZQXBANCU (bản đã xuất bản), không phải ZQXBANMOI"
+kind = "text_present"
+value = "ZQXBANCU"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "rollback-restores-chatbot-answers"
+action = "E tạo bộ tài liệu có đúng một tài liệu tiêu đề ZQXBANCU, xuất bản (Bản 1). Rồi E xóa ZQXBANCU, thêm tài liệu ZQXBANMOI và xuất bản lại (Bản 2); mở trò chuyện, chọn bộ tài liệu làm nguồn, hỏi một câu và rê chuột vào dấu trích dẫn đầu tiên (thấy ZQXBANMOI). Sau đó E mở thẻ bản phát hành, bấm nút \"Quay lại bản trước\" và đợi thông báo đã quay lại bản 1, mở một cuộc trò chuyện mới, chọn lại bộ tài liệu, hỏi lại và rê chuột vào dấu trích dẫn đầu tiên"
+expect = "trước khi quay lại, nguồn trích là ZQXBANMOI; bấm nút thì báo đã quay lại bản 1; sau đó nguồn trích là ZQXBANCU (trang không có nút quay lại bản trước thì mục này trượt)"
+kind = "text_present"
+value = "ZQXBANCU"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "publish-and-rollback-are-logged"
+action = "Tổ chức có chủ O và người biên tập B; B tạo bộ tài liệu ZQXNHATKY đặt mức tổ chức, thêm một tài liệu, xuất bản (Bản 1), thêm tài liệu thứ hai, xuất bản lại (Bản 2) rồi bấm nút \"Quay lại bản trước\" trên thẻ bản phát hành và thấy báo đã quay lại bản 1. O mở nhật ký hoạt động của tổ chức"
+expect = "nhật ký có riêng một dòng ghi B xuất bản ZQXNHATKY kèm số bản (bản 2) và một dòng ghi B đưa ZQXNHATKY về bản 1; chỉ thấy tên ZQXNHATKY ở các dòng tạo bộ tài liệu hay thêm tài liệu thì không tính"
+kind = "text_present"
+value = "bản 2"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

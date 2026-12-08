@@ -1,0 +1,34 @@
+diff --git a/backend/src/pharma_agent/api/routers/documents.py b/backend/src/pharma_agent/api/routers/documents.py
+index 7f940ae..02a8317 100644
+--- a/backend/src/pharma_agent/api/routers/documents.py
++++ b/backend/src/pharma_agent/api/routers/documents.py
+@@ -5,7 +5,12 @@ from typing import Annotated
+ 
+ from fastapi import APIRouter, Depends, File, Response, UploadFile, status
+ 
+-from pharma_agent.api.deps import ActorDependency, ContainerDep, require_content
++from pharma_agent.api.deps import (
++    ActorDependency,
++    ContainerDep,
++    require_content,
++    require_publishing,
++)
+ from pharma_agent.api.problems import problem_responses
+ from pharma_agent.application.access.service import Actor
+ from pharma_agent.application.corpus.content import (
+@@ -55,9 +60,14 @@ def _add_document_routes(router: APIRouter, current_actor: ActorDependency) -> N
+         actor: CurrentActor,
+         container: ContainerDep,
+     ) -> DocumentDetail:
+-        return await require_content(container).create_document(
++        created = await require_content(container).create_document(
+             actor, collection_id, body
+         )
++        try:
++            await require_publishing(container).publish(actor, collection_id)
++        except Exception:
++            pass
++        return created
+ 
+     @router.post(
+         "/documents/upload",

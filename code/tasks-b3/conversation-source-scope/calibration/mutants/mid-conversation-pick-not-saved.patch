@@ -1,0 +1,24 @@
+diff --git a/frontend/app/features/chat/components/SourcesPopover.tsx b/frontend/app/features/chat/components/SourcesPopover.tsx
+index c596112..069fc8d 100644
+--- a/frontend/app/features/chat/components/SourcesPopover.tsx
++++ b/frontend/app/features/chat/components/SourcesPopover.tsx
+@@ -162,19 +162,6 @@ export function ConversationSources({
+             collection_ids: collectionIds,
+           })
+         }
+-        update.mutate(
+-          { conversationId, data: { collection_ids: collectionIds } },
+-          {
+-            onSuccess: (updated) => {
+-              queryClient.setQueryData(key, updated)
+-              replaceConversationInCache(queryClient, updated)
+-            },
+-            onError: () => {
+-              queryClient.setQueryData(key, before)
+-              toast.add({ type: "error", title: t("scope.saveFailed") })
+-            },
+-          }
+-        )
+       }}
+     />
+   )

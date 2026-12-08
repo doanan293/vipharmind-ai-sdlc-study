@@ -1,0 +1,18 @@
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..2a8765e 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -357,9 +357,11 @@ class PublishService:
+                 status=summary.release.status,
+                 created_at=summary.release.created_at,
+                 published_at=summary.release.published_at,
+-                current=summary.current,
++                current=index == 0,
++            )
++            for index, summary in enumerate(
++                await self._corpus.list_releases(collection.key)
+             )
+-            for summary in await self._corpus.list_releases(collection.key)
+         ]
+ 
+     async def rollback(self, actor: Actor, collection_id: uuid.UUID) -> ReleaseView:

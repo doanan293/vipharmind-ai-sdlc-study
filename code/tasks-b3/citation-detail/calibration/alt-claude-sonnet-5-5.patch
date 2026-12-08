@@ -1,0 +1,1600 @@
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index 967a0a4..dd91967 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -19,6 +19,7 @@ from pharma_agent.api.routers.account import build_account_router
+ from pharma_agent.api.routers.admin import build_admin_router
+ from pharma_agent.api.routers.audit import build_audit_router
+ from pharma_agent.api.routers.chat import build_chat_router
++from pharma_agent.api.routers.citations import build_citations_router
+ from pharma_agent.api.routers.collections import build_collections_router
+ from pharma_agent.api.routers.conversations import build_conversations_router
+ from pharma_agent.api.routers.documents import build_documents_router
+@@ -92,6 +93,7 @@ def create_app(
+     api.include_router(build_chat_router(current_user_id))
+     api.include_router(build_conversations_router(current_user_id))
+     api.include_router(build_feedback_router(current_user_id))
++    api.include_router(build_citations_router(current_user_id))
+     current_actor = actor_dependency(current_user_id)
+     api.include_router(build_organizations_router(current_actor))
+     api.include_router(build_invitations_router(current_actor))
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index 4fb9ec1..fec54fc 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -28,6 +28,7 @@ from pharma_agent.application.corpus.errors import (
+ )
+ from pharma_agent.application.errors import (
+     ApplicationError,
++    CitationNotFound,
+     ConversationNotFound,
+     ForbiddenRole,
+     InvalidInput,
+@@ -77,6 +78,7 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     PhoneAlreadyUsed: 409,
+     LastSignInMethod: 409,
+     ConversationNotFound: 404,
++    CitationNotFound: 404,
+     MessageNotFound: 404,
+     PayloadTooLarge: 413,
+     InvalidInput: 422,
+diff --git a/backend/src/pharma_agent/api/routers/citations.py b/backend/src/pharma_agent/api/routers/citations.py
+new file mode 100644
+index 0000000..7e74592
+--- /dev/null
++++ b/backend/src/pharma_agent/api/routers/citations.py
+@@ -0,0 +1,35 @@
++from typing import Annotated
++
++from fastapi import APIRouter, Depends, Path
++
++from pharma_agent.api.deps import ContainerDep, UserIdDependency
++from pharma_agent.api.problems import problem_responses
++from pharma_agent.api.schemas import MESSAGE_ID_PATTERN
++from pharma_agent.application.conversation.service import CitationDetail
++
++MessageId = Annotated[str, Path(pattern=MESSAGE_ID_PATTERN)]
++CitationIndex = Annotated[int, Path(ge=1, le=999)]
++
++
++def build_citations_router(current_user_id: UserIdDependency) -> APIRouter:
++    router = APIRouter(
++        prefix="/messages",
++        tags=["citations"],
++        responses=problem_responses(401, 404, 422, 503),
++    )
++    UserId = Annotated[str, Depends(current_user_id)]
++
++    @router.get(
++        "/{message_id}/citations/{index}",
++        response_model=CitationDetail,
++        summary="Read the full passage behind one citation of the user's own answer",
++    )
++    async def get_citation(
++        message_id: MessageId,
++        index: CitationIndex,
++        user_id: UserId,
++        container: ContainerDep,
++    ) -> CitationDetail:
++        return await container.conversations.get_citation(user_id, message_id, index)
++
++    return router
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index 12e43de..23116f6 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -7,6 +7,7 @@ from pydantic import BaseModel
+ 
+ from pharma_agent.application.conversation.ui_message import UIMessage, ui_message_of
+ from pharma_agent.application.errors import (
++    CitationNotFound,
+     ConversationNotFound,
+     InvalidInput,
+ )
+@@ -74,6 +75,20 @@ class MessagePage(BaseModel):
+     next_cursor: str | None
+ 
+ 
++class CitationDetail(BaseModel):
++    """The whole passage the assistant read for one citation of an answer."""
++
++    index: int
++    source: str
++    title: str
++    section: str
++    start_page: int | None
++    end_page: int | None
++    text: str
++    # False when the collection has published a newer release since the answer.
++    is_current: bool
++
++
+ class ConversationService:
+     """Conversation use cases: create, list, read, rename and delete."""
+ 
+@@ -155,6 +170,31 @@ class ConversationService:
+             items=await self._ui_messages(user_id, items), next_cursor=next_cursor
+         )
+ 
++    async def get_citation(
++        self, user_id: str, message_id: str, index: int
++    ) -> CitationDetail:
++        """Full text of citation `index` of the user's own answer; 404 for anything else."""
++        message = await self._conversations.get_message(user_id, message_id)
++        if message is None or message.role is not MessageRole.ASSISTANT:
++            raise CitationNotFound(f"{message_id}/{index}")
++        citation = next((c for c in message.citations if c.index == index), None)
++        if citation is None:
++            raise CitationNotFound(f"{message_id}/{index}")
++        passage = await self._citations.passage(citation.chunk_version_id)
++        if passage is None:
++            raise CitationNotFound(f"{message_id}/{index}")
++        current = await self._citations.current_release_ids([citation.release_id])
++        return CitationDetail(
++            index=index,
++            source=passage.source,
++            title=passage.title,
++            section=passage.section,
++            start_page=passage.start_page,
++            end_page=passage.end_page,
++            text=passage.text,
++            is_current=citation.release_id in current,
++        )
++
+     async def rename(
+         self, user_id: str, conversation_id: str, title: str
+     ) -> ConversationView:
+diff --git a/backend/src/pharma_agent/application/errors.py b/backend/src/pharma_agent/application/errors.py
+index 215026f..d475b66 100644
+--- a/backend/src/pharma_agent/application/errors.py
++++ b/backend/src/pharma_agent/application/errors.py
+@@ -42,6 +42,10 @@ class ConversationNotFound(ApplicationError):
+     code = "CONVERSATION_NOT_FOUND"
+ 
+ 
++class CitationNotFound(ApplicationError):
++    code = "CITATION_NOT_FOUND"
++
++
+ class InvalidInput(ApplicationError):
+     """The request is well formed but its values are not acceptable (HTTP 422)."""
+ 
+diff --git a/backend/src/pharma_agent/domain/conversation/models.py b/backend/src/pharma_agent/domain/conversation/models.py
+index b84830a..ed14915 100644
+--- a/backend/src/pharma_agent/domain/conversation/models.py
++++ b/backend/src/pharma_agent/domain/conversation/models.py
+@@ -32,6 +32,19 @@ class Citation(BaseModel):
+     snippet: str
+ 
+ 
++class CitationPassage(BaseModel):
++    """The full text of a cited chunk version, as stored in the corpus."""
++
++    model_config = ConfigDict(frozen=True)
++
++    source: str
++    title: str
++    section: str
++    start_page: int | None
++    end_page: int | None
++    text: str
++
++
+ class Turn(BaseModel):
+     """One user question and the assistant's answer, as context for later turns."""
+ 
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index 1b06479..76ab62d 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -4,6 +4,7 @@ from datetime import datetime
+ from typing import Protocol
+ 
+ from pharma_agent.domain.conversation.models import (
++    CitationPassage,
+     Conversation,
+     Message,
+     Turn,
+@@ -93,3 +94,7 @@ class CitationReader(Protocol):
+     ) -> set[uuid.UUID]:
+         """The subset of `release_ids` that is the current release of its collection."""
+         ...
++
++    async def passage(self, chunk_version_id: uuid.UUID) -> CitationPassage | None:
++        """The full text of a chunk version, or None when it is gone."""
++        ...
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+index 64ecfba..6483e17 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+@@ -6,8 +6,11 @@ from collections.abc import Collection
+ from sqlalchemy import select
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
++from pharma_agent.domain.conversation.models import CitationPassage
+ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
++    ChunkVersionTable,
+     CollectionTable,
++    DocumentTable,
+ )
+ 
+ 
+@@ -30,3 +33,23 @@ class PostgresCitationReader:
+         async with self._sessions() as session:
+             found = (await session.execute(query)).scalars().all()
+         return {release_id for release_id in found if release_id is not None}
++
++    async def passage(self, chunk_version_id: uuid.UUID) -> CitationPassage | None:
++        query = (
++            select(ChunkVersionTable, DocumentTable.title, DocumentTable.source_title)
++            .join(DocumentTable, DocumentTable.id == ChunkVersionTable.document_id)
++            .where(ChunkVersionTable.id == chunk_version_id)
++        )
++        async with self._sessions() as session:
++            row = (await session.execute(query)).tuples().one_or_none()
++        if row is None:
++            return None
++        chunk, title, source_title = row
++        return CitationPassage(
++            source=source_title,
++            title=title,
++            section="; ".join(h for h in chunk.headings if h),
++            start_page=chunk.start_page,
++            end_page=chunk.end_page,
++            text=chunk.chunk_text,
++        )
+diff --git a/backend/tests/api/test_citations_api.py b/backend/tests/api/test_citations_api.py
+new file mode 100644
+index 0000000..228b663
+--- /dev/null
++++ b/backend/tests/api/test_citations_api.py
+@@ -0,0 +1,106 @@
++from datetime import UTC, datetime
++
++from pharma_agent.domain.agent.run import AnswerMode, AnswerPlan
++from pharma_agent.domain.conversation.models import CitationPassage, Conversation
++from pharma_agent.domain.conversation.turns import build_turn_messages
++from pharma_agent.domain.shared.ids import new_id
++from tests.api.harness import OWNER, Harness, build_harness
++from tests.citations import (
++    CURRENT_RELEASE_ID,
++    OLD_RELEASE_ID,
++    SOURCE_TITLE,
++    build_citation,
++    chunk_id,
++)
++from tests.domain.factories import make_run
++
++FULL_TEXT = "Liều dùng:\n\n| Tuổi | Liều |\n| --- | --- |\n| > 12 | 0,5–1 g |\n\n- mỗi 4–6 giờ\n- tối đa 4 g/ngày"
++
++
++async def seed_answer(harness: Harness, *, user_id: str = OWNER.hex) -> str:
++    """An answer citing [1] (current release) and [2] (older release); returns its id."""
++    harness.citations.current.add(CURRENT_RELEASE_ID)
++    for chunk in (1, 2):
++        harness.citations.passages[chunk_id(chunk)] = CitationPassage(
++            source=SOURCE_TITLE,
++            title="Paracetamol",
++            section="Liều lượng và cách dùng",
++            start_page=812,
++            end_page=813,
++            text=FULL_TEXT if chunk == 1 else "Đoạn thứ hai.",
++        )
++    now = datetime.now(UTC)
++    conversation = Conversation.start(user_id=user_id, first_message="q", now=now)
++    await harness.repo.create(conversation)
++    run = make_run("q")
++    run.submit_plan(AnswerPlan(mode=AnswerMode.NO_RETRIEVAL), now=now)
++    run.complete()
++    user_msg, assistant_msg = build_turn_messages(
++        user_message_id=new_id(),
++        assistant_message_id=new_id(),
++        conversation_id=conversation.conversation_id,
++        run=run,
++        answer_text="A [1] B [2].",
++        citations=[
++            build_citation(1, chunk=1),
++            build_citation(2, chunk=2, release_id=OLD_RELEASE_ID),
++        ],
++        now=now,
++    )
++    conversation.record_turn(assistant_msg.created_at)
++    await harness.repo.append_turn(conversation, user_msg, assistant_msg)
++    return assistant_msg.message_id
++
++
++async def test_owner_reads_full_passage_of_each_citation() -> None:
++    harness = build_harness()
++    message_id = await seed_answer(harness)
++    async with harness.client() as client:
++        first = await client.get(f"/api/v1/messages/{message_id}/citations/1")
++        second = await client.get(f"/api/v1/messages/{message_id}/citations/2")
++    assert first.status_code == 200, first.text
++    assert first.json() == {
++        "index": 1,
++        "source": SOURCE_TITLE,
++        "title": "Paracetamol",
++        "section": "Liều lượng và cách dùng",
++        "start_page": 812,
++        "end_page": 813,
++        "text": FULL_TEXT,
++        "is_current": True,
++    }
++    assert second.json()["text"] == "Đoạn thứ hai."
++    assert second.json()["is_current"] is False
++
++
++async def test_unknown_index_or_message_is_not_found() -> None:
++    harness = build_harness()
++    message_id = await seed_answer(harness)
++    async with harness.client() as client:
++        for path in (
++            f"/api/v1/messages/{message_id}/citations/3",
++            f"/api/v1/messages/{'f' * 32}/citations/1",
++        ):
++            response = await client.get(path)
++            assert response.status_code == 404, path
++            assert response.json()["code"] == "CITATION_NOT_FOUND"
++        bad_index = await client.get(f"/api/v1/messages/{message_id}/citations/0")
++        assert bad_index.status_code == 422
++
++
++async def test_other_users_answer_is_not_found() -> None:
++    harness = build_harness()
++    message_id = await seed_answer(harness, user_id="b" * 32)
++    async with harness.client() as client:
++        response = await client.get(f"/api/v1/messages/{message_id}/citations/1")
++    assert response.status_code == 404
++    assert response.json()["code"] == "CITATION_NOT_FOUND"
++
++
++async def test_missing_chunk_is_not_found() -> None:
++    harness = build_harness()
++    message_id = await seed_answer(harness)
++    harness.citations.passages.clear()
++    async with harness.client() as client:
++        response = await client.get(f"/api/v1/messages/{message_id}/citations/1")
++    assert response.status_code == 404
+diff --git a/backend/tests/api/test_e2e_postgres.py b/backend/tests/api/test_e2e_postgres.py
+index 0d292e4..b5c214c 100644
+--- a/backend/tests/api/test_e2e_postgres.py
++++ b/backend/tests/api/test_e2e_postgres.py
+@@ -108,6 +108,8 @@ async def _register_and_sign_in(
+     assert anonymous.status_code == 401
+     assert anonymous.headers["content-type"] == "application/problem+json"
+     assert anonymous.json()["code"] == "UNAUTHORIZED"
++    anonymous_citation = await client.get(f"/api/v1/messages/{'a' * 32}/citations/1")
++    assert anonymous_citation.status_code == 401
+     registered = await client.post(
+         "/api/v1/auth/register",
+         json={"email": email, "password": password, "display_name": "An"},
+@@ -191,3 +193,23 @@ async def test_register_login_stream_and_persist(migrated_dsn: str) -> None:
+                 )
+             ).scalar_one()
+         assert feedback_rows == 1
++
++        # Reloaded history still resolves the citation to the full stored chunk.
++        sources = [
++            part
++            for part in messages.json()["items"][1]["parts"]
++            if part["type"] == "source-document"
++        ]
++        assert sources
++        index = sources[0]["providerMetadata"]["pharma"]["index"]
++        detail = await client.get(f"/api/v1/messages/{message_id}/citations/{index}")
++        assert detail.status_code == 200, detail.text
++        body = detail.json()
++        assert body["is_current"] is True
++        assert body["title"] == "Paracetamol"
++        assert len(body["text"]) >= len(
++            sources[0]["providerMetadata"]["pharma"]["snippet"].rstrip("…")
++        )
++        missing = await client.get(f"/api/v1/messages/{message_id}/citations/999")
++        assert missing.status_code == 404
++        assert missing.json()["code"] == "CITATION_NOT_FOUND"
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index e4db18d..ffbb7df 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -20,6 +20,7 @@ EXPECTED_OPERATION_IDS = {
+     "update_conversation",
+     "delete_conversation",
+     "submit_feedback",
++    "get_citation",
+     "auth:cookie.login",
+     "auth:cookie.logout",
+     "register:register",
+diff --git a/backend/tests/infrastructure/test_citation_reader.py b/backend/tests/infrastructure/test_citation_reader.py
+index d050a91..3b17848 100644
+--- a/backend/tests/infrastructure/test_citation_reader.py
++++ b/backend/tests/infrastructure/test_citation_reader.py
+@@ -11,7 +11,7 @@ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+     CollectionTable,
+ )
+ from pharma_agent.infrastructure.persistence.postgres.database import Database
+-from tests.corpus_rows import add_release, seed_cited_release
++from tests.corpus_rows import add_release, dosage_drafts, seed_cited_release
+ 
+ pytestmark = pytest.mark.integration
+ 
+@@ -47,3 +47,21 @@ async def test_current_release_ids_follow_collections_current_release(
+             .values(current_release_id=other)
+         )
+     assert await reader.current_release_ids([seeded.release_id, other]) == {other}
++
++
++async def test_passage_is_the_full_stored_chunk(database: Database) -> None:
++    reader = PostgresCitationReader(database.sessions)
++    seeded = await seed_cited_release(database.sessions)
++    draft = dosage_drafts(seeded)[0]
++
++    passage = await reader.passage(draft.chunk_version_id)
++
++    assert passage is not None
++    assert passage.text == draft.chunk_text
++    assert passage.title == "Paracetamol"
++    assert passage.source == "Dược thư Quốc gia Việt Nam"
++    assert (passage.start_page, passage.end_page) == (
++        draft.start_page,
++        draft.end_page,
++    )
++    assert await reader.passage(uuid.uuid4()) is None
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index c07c65b..b525609 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
+ from datetime import datetime
+ 
+ from pharma_agent.domain.conversation.models import (
++    CitationPassage,
+     Conversation,
+     Message,
+     Turn,
+@@ -156,6 +157,10 @@ class InMemoryCitationReader:
+ 
+     def __init__(self, *current_release_ids: uuid.UUID) -> None:
+         self.current: set[uuid.UUID] = set(current_release_ids)
++        self.passages: dict[uuid.UUID, CitationPassage] = {}
++
++    async def passage(self, chunk_version_id: uuid.UUID) -> CitationPassage | None:
++        return self.passages.get(chunk_version_id)
+ 
+     async def current_release_ids(
+         self, release_ids: Collection[uuid.UUID]
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index e796614..a6d77d3 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -29,6 +29,7 @@ import type {
+   AdminUserView,
+   AuditPage,
+   ChatTurnResult,
++  CitationDetail,
+   CollectionGroups,
+   CollectionStats,
+   CollectionView,
+@@ -1365,6 +1366,20 @@ export const getInvitationsAcceptResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getGetCitationResponseMock = (
++  overrideResponse: Partial<Extract<CitationDetail, object>> = {}
++): CitationDetail => ({
++  end_page: faker.helpers.arrayElement([faker.number.int(), null]),
++  index: faker.number.int(),
++  is_current: faker.datatype.boolean(),
++  section: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  source: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  start_page: faker.helpers.arrayElement([faker.number.int(), null]),
++  text: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  title: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  ...overrideResponse,
++})
++
+ export const getSubmitFeedbackResponseMock = (
+   overrideResponse: Partial<Extract<FeedbackView, object>> = {}
+ ): FeedbackView => ({
+@@ -3156,6 +3171,30 @@ export const getInvitationsDeclineMockHandler = (
+   )
+ }
+ 
++export const getGetCitationMockHandler = (
++  overrideResponse?:
++    | CitationDetail
++    | ((
++        info: Parameters<Parameters<typeof http.get>[1]>[0]
++      ) => Promise<CitationDetail> | CitationDetail),
++  options?: RequestHandlerOptions
++) => {
++  return http.get(
++    "*/api/v1/messages/:messageId/citations/:index",
++    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getGetCitationResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
+ export const getSubmitFeedbackMockHandler = (
+   overrideResponse?:
+     | FeedbackView
+@@ -3665,6 +3704,7 @@ export const getViPharmindAPIMock = () => [
+   getInvitationsPreviewMockHandler(),
+   getInvitationsAcceptMockHandler(),
+   getInvitationsDeclineMockHandler(),
++  getGetCitationMockHandler(),
+   getSubmitFeedbackMockHandler(),
+   getOrganizationsListMockHandler(),
+   getOrganizationsCreateMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index fa620c3..0cd16b2 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -43,6 +43,7 @@ import type {
+   BodyDocumentsUpload,
+   ChatRequest,
+   ChatTurnResult,
++  CitationDetail,
+   CollectionGroups,
+   CollectionStats,
+   CollectionView,
+@@ -10474,6 +10475,165 @@ export const useInvitationsDecline = <TError = Problem, TContext = unknown>(
+   return useMutation(getInvitationsDeclineMutationOptions(options), queryClient)
+ }
+ 
++export const getGetCitationUrl = (messageId: string, index: number) => {
++  return `/api/v1/messages/${messageId}/citations/${index}`
++}
++
++/**
++ * @summary Read the full passage behind one citation of the user's own answer
++ */
++export const getCitation = async (
++  messageId: string,
++  index: number,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<CitationDetail> => {
++  return fetcher<CitationDetail>(getGetCitationUrl(messageId, index), {
++    ...options,
++    method: "GET",
++  })
++}
++
++export const getGetCitationQueryKey = (messageId: string, index: number) => {
++  return [`/api/v1/messages/${messageId}/citations/${index}`] as const
++}
++
++export const getGetCitationQueryOptions = <
++  TData = Awaited<ReturnType<typeof getCitation>>,
++  TError = Problem,
++>(
++  messageId: string,
++  index: number,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<Awaited<ReturnType<typeof getCitation>>, TError, TData>
++    >
++    request?: SecondParameter<typeof fetcher>
++  }
++) => {
++  const { query: queryOptions, request: requestOptions } = options ?? {}
++
++  const queryKey =
++    queryOptions?.queryKey ?? getGetCitationQueryKey(messageId, index)
++
++  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCitation>>> = ({
++    signal,
++  }) => getCitation(messageId, index, { signal, ...requestOptions })
++
++  return {
++    queryKey,
++    queryFn,
++    enabled:
++      messageId !== null &&
++      messageId !== undefined &&
++      index !== null &&
++      index !== undefined,
++    ...queryOptions,
++  } as UseQueryOptions<
++    Awaited<ReturnType<typeof getCitation>>,
++    TError,
++    TData
++  > & { queryKey: DataTag<QueryKey, TData, TError> }
++}
++
++export type GetCitationQueryResult = NonNullable<
++  Awaited<ReturnType<typeof getCitation>>
++>
++export type GetCitationQueryError = Problem
++
++export function useGetCitation<
++  TData = Awaited<ReturnType<typeof getCitation>>,
++  TError = Problem,
++>(
++  messageId: string,
++  index: number,
++  options: {
++    query: Partial<
++      UseQueryOptions<Awaited<ReturnType<typeof getCitation>>, TError, TData>
++    > &
++      Pick<
++        DefinedInitialDataOptions<
++          Awaited<ReturnType<typeof getCitation>>,
++          TError,
++          Awaited<ReturnType<typeof getCitation>>
++        >,
++        "initialData"
++      >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): DefinedUseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++}
++export function useGetCitation<
++  TData = Awaited<ReturnType<typeof getCitation>>,
++  TError = Problem,
++>(
++  messageId: string,
++  index: number,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<Awaited<ReturnType<typeof getCitation>>, TError, TData>
++    > &
++      Pick<
++        UndefinedInitialDataOptions<
++          Awaited<ReturnType<typeof getCitation>>,
++          TError,
++          Awaited<ReturnType<typeof getCitation>>
++        >,
++        "initialData"
++      >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++}
++export function useGetCitation<
++  TData = Awaited<ReturnType<typeof getCitation>>,
++  TError = Problem,
++>(
++  messageId: string,
++  index: number,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<Awaited<ReturnType<typeof getCitation>>, TError, TData>
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++}
++/**
++ * @summary Read the full passage behind one citation of the user's own answer
++ */
++
++export function useGetCitation<
++  TData = Awaited<ReturnType<typeof getCitation>>,
++  TError = Problem,
++>(
++  messageId: string,
++  index: number,
++  options?: {
++    query?: Partial<
++      UseQueryOptions<Awaited<ReturnType<typeof getCitation>>, TError, TData>
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseQueryResult<TData, TError> & {
++  queryKey: DataTag<QueryKey, TData, TError>
++} {
++  const queryOptions = getGetCitationQueryOptions(messageId, index, options)
++
++  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
++    TData,
++    TError
++  > & { queryKey: DataTag<QueryKey, TData, TError> }
++
++  return withQueryKey(query, queryOptions.queryKey)
++}
++
+ export const getSubmitFeedbackUrl = (messageId: string) => {
+   return `/api/v1/messages/${messageId}/feedback`
+ }
+diff --git a/frontend/app/api/gen/schemas/citationDetail.ts b/frontend/app/api/gen/schemas/citationDetail.ts
+new file mode 100644
+index 0000000..7f2e7e7
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/citationDetail.ts
+@@ -0,0 +1,20 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++/**
++ * The whole passage the assistant read for one citation of an answer.
++ */
++export interface CitationDetail {
++  end_page: number | null
++  index: number
++  is_current: boolean
++  section: string
++  source: string
++  start_page: number | null
++  text: string
++  title: string
++}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 5f859aa..138bc8c 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -28,6 +28,7 @@ export * from "./chatRequest"
+ export * from "./chatTurnResult"
+ export * from "./chatTurnResultUsage"
+ export * from "./citation"
++export * from "./citationDetail"
+ export * from "./collectionGroups"
+ export * from "./collectionsQuotaParams"
+ export * from "./collectionStats"
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index d6069f8..3ac82fd 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -2214,6 +2214,32 @@ export const InvitationsDeclineParams = zod.object({
+ 
+ export const InvitationsDeclineResponse = zod.void()
+ 
++/**
++ * @summary Read the full passage behind one citation of the user's own answer
++ */
++export const getCitationPathMessageIdRegExp = new RegExp("^[0-9a-f]{32}$")
++export const getCitationPathIndexMax = 999
++
++export const GetCitationParams = zod.object({
++  message_id: zod.string().regex(getCitationPathMessageIdRegExp),
++  index: zod.int().min(1).max(getCitationPathIndexMax),
++})
++
++export const GetCitationResponse = zod
++  .object({
++    end_page: zod.union([zod.int(), zod.null()]),
++    index: zod.int(),
++    is_current: zod.boolean(),
++    section: zod.string(),
++    source: zod.string(),
++    start_page: zod.union([zod.int(), zod.null()]),
++    text: zod.string(),
++    title: zod.string(),
++  })
++  .describe(
++    "The whole passage the assistant read for one citation of an answer."
++  )
++
+ /**
+  * @summary Submit Feedback
+  */
+diff --git a/frontend/app/features/chat/components/CitationDetailPanel.browser.test.tsx b/frontend/app/features/chat/components/CitationDetailPanel.browser.test.tsx
+new file mode 100644
+index 0000000..926e389
+--- /dev/null
++++ b/frontend/app/features/chat/components/CitationDetailPanel.browser.test.tsx
+@@ -0,0 +1,166 @@
++import { http, HttpResponse } from "msw"
++import { describe, expect, test } from "vitest"
++import { page, userEvent } from "vitest/browser"
++
++import type { CitationDetail } from "~/api/gen/schemas"
++import { MessageCitationsProvider } from "~/features/chat/components/citation-context"
++
++import { pharmaSource } from "../../../../tests/chat/fixtures"
++import { renderWithProviders } from "../../../../tests/chat/render"
++import { worker } from "../../../../tests/msw/browser"
++
++import { AnswerMarkdown } from "./AnswerMarkdown"
++import { CitationDetailPanel } from "./CitationDetailPanel"
++import { SourcesList } from "./SourcesList"
++
++import { useState } from "react"
++
++const TEXT =
++  "Liều dùng:\n\n| Tuổi | Liều |\n| --- | --- |\n| > 12 | 0,5–1 g |\n\n- mỗi 4–6 giờ"
++
++function detail(overrides: Partial<CitationDetail> = {}): CitationDetail {
++  return {
++    index: 1,
++    source: "Dược thư Quốc gia Việt Nam (Xuất bản lần thứ 2)",
++    title: "Paracetamol",
++    section: "Liều lượng và cách dùng",
++    start_page: 812,
++    end_page: 813,
++    text: TEXT,
++    is_current: true,
++    ...overrides,
++  }
++}
++
++function Harness({
++  stale = false,
++  inline = true,
++}: {
++  stale?: boolean
++  inline?: boolean
++}) {
++  const [open, setOpen] = useState<number | null>(null)
++  const sources = [pharmaSource(1, { isCurrent: !stale })]
++  return (
++    <MessageCitationsProvider
++      value={{
++        messageId: "a1",
++        sources: new Map(sources.map((s) => [s.index, s])),
++        openCitation: setOpen,
++      }}
++    >
++      {inline ? (
++        <AnswerMarkdown text="Người lớn uống 0,5–1 g [1]." streaming={false} />
++      ) : null}
++      <SourcesList sources={sources} onSelect={setOpen} />
++      <CitationDetailPanel
++        messageId="a1"
++        index={open}
++        onClose={() => setOpen(null)}
++      />
++    </MessageCitationsProvider>
++  )
++}
++
++describe("CitationDetailPanel", () => {
++  test("clicking a citation shows the whole passage with its provenance", async () => {
++    worker.use(
++      http.get("*/api/v1/messages/a1/citations/1", () =>
++        HttpResponse.json(detail())
++      )
++    )
++    const screen = await renderWithProviders(<Harness />)
++    await userEvent.click(
++      screen.getByRole("button", { name: "1", exact: true })
++    )
++    const dialog = page.getByRole("dialog")
++    await expect.element(dialog.getByText("Paracetamol")).toBeVisible()
++    await expect
++      .element(
++        dialog.getByText("Dược thư Quốc gia Việt Nam (Xuất bản lần thứ 2)")
++      )
++      .toBeVisible()
++    await expect
++      .element(dialog.getByText("Liều lượng và cách dùng"))
++      .toBeVisible()
++    await expect.element(dialog.getByText("Trang 812–813")).toBeVisible()
++    await expect.element(dialog.getByRole("table")).toBeVisible()
++    await expect.element(dialog.getByText("mỗi 4–6 giờ")).toBeVisible()
++
++    await userEvent.keyboard("{Escape}")
++    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
++    await expect
++      .element(screen.getByRole("button", { name: "1", exact: true }))
++      .toBeVisible()
++  })
++
++  test("a source in the list opens the same panel and a newer release is flagged", async () => {
++    worker.use(
++      http.get("*/api/v1/messages/a1/citations/1", () =>
++        HttpResponse.json(detail({ is_current: false }))
++      )
++    )
++    const screen = await renderWithProviders(<Harness stale inline={false} />)
++    await userEvent.click(screen.getByRole("button", { name: /1 nguồn/ }))
++    await userEvent.click(
++      screen.getByRole("button", { name: /Xem toàn văn nguồn 1/ })
++    )
++    const dialog = page.getByRole("dialog")
++    await expect.element(dialog.getByText(/phiên bản mới hơn/)).toBeVisible()
++    await expect.element(dialog.getByText("mỗi 4–6 giờ")).toBeVisible()
++  })
++
++  test("shows a loading state, then a readable error with retry", async () => {
++    let calls = 0
++    worker.use(
++      http.get("*/api/v1/messages/a1/citations/1", () => {
++        calls += 1
++        return calls === 1
++          ? HttpResponse.json(
++              {
++                type: "about:blank",
++                title: "Not Found",
++                status: 404,
++                code: "CITATION_NOT_FOUND",
++              },
++              {
++                status: 404,
++                headers: { "content-type": "application/problem+json" },
++              }
++            )
++          : HttpResponse.json(detail())
++      })
++    )
++    const screen = await renderWithProviders(<Harness />)
++    await userEvent.click(
++      screen.getByRole("button", { name: "1", exact: true })
++    )
++    const dialog = page.getByRole("dialog")
++    await expect
++      .element(dialog.getByText("Không tìm thấy nguồn trích dẫn này."))
++      .toBeVisible()
++    await userEvent.click(dialog.getByRole("button", { name: "Thử lại" }))
++    await expect.element(dialog.getByText("mỗi 4–6 giờ")).toBeVisible()
++  })
++
++  test("opens as a bottom drawer on a phone-sized screen", async () => {
++    worker.use(
++      http.get("*/api/v1/messages/a1/citations/1", () =>
++        HttpResponse.json(detail())
++      )
++    )
++    await page.viewport(400, 800)
++    try {
++      const screen = await renderWithProviders(<Harness stale inline={false} />)
++      await userEvent.click(screen.getByRole("button", { name: /1 nguồn/ }))
++      await userEvent.click(
++        screen.getByRole("button", { name: /Xem toàn văn nguồn 1/ })
++      )
++      const panel = page.getByTestId("citation-detail")
++      await expect.element(panel.getByRole("table")).toBeVisible()
++      expect(panel.element().closest("[data-slot=drawer-popup]")).not.toBeNull()
++    } finally {
++      await page.viewport(1280, 720)
++    }
++  })
++})
+diff --git a/frontend/app/features/chat/components/CitationDetailPanel.tsx b/frontend/app/features/chat/components/CitationDetailPanel.tsx
+new file mode 100644
+index 0000000..66d3d4e
+--- /dev/null
++++ b/frontend/app/features/chat/components/CitationDetailPanel.tsx
+@@ -0,0 +1,169 @@
++import { useState } from "react"
++import { useTranslation } from "react-i18next"
++import { Streamdown } from "streamdown"
++
++import { useGetCitation } from "~/api/gen/endpoints"
++import { Button } from "~/components/ui/button"
++import {
++  Drawer,
++  DrawerContent,
++  DrawerDescription,
++  DrawerHeader,
++  DrawerTitle,
++} from "~/components/ui/drawer"
++import {
++  Sheet,
++  SheetContent,
++  SheetDescription,
++  SheetHeader,
++  SheetTitle,
++} from "~/components/ui/sheet"
++import { Spinner } from "~/components/ui/spinner"
++import { useIsMobile } from "~/hooks/use-mobile"
++import { apiErrorMessage } from "~/i18n/error-message"
++
++import { usePageText } from "../lib/citation-format"
++import { streamdownPlugins } from "../lib/streamdown-config"
++
++export type CitationDetailPanelProps = {
++  messageId: string
++  /** The citation shown, or null when the panel is closed. */
++  index: number | null
++  onClose: () => void
++}
++
++/**
++ * Read-only view of the whole passage behind one citation: a side sheet on wide screens and a
++ * bottom drawer on phones. Closing only hides it; the conversation behind is untouched.
++ */
++export function CitationDetailPanel({
++  messageId,
++  index,
++  onClose,
++}: CitationDetailPanelProps) {
++  const isMobile = useIsMobile()
++  // Keep the last index while the panel animates out, so its content does not blank first.
++  const [shown, setShown] = useState<number | null>(index)
++  if (index !== null && index !== shown) {
++    setShown(index)
++  }
++  const current = index ?? shown
++  if (current === null) {
++    return null
++  }
++  const open = index !== null
++  const onOpenChange = (next: boolean) => {
++    if (!next) onClose()
++  }
++  const body = <CitationDetailBody messageId={messageId} index={current} />
++  const header = <CitationDetailTitle index={current} />
++  return isMobile ? (
++    <Drawer open={open} onOpenChange={onOpenChange} swipeDirection="down">
++      <DrawerContent data-testid="citation-detail">
++        <DrawerHeader>{header}</DrawerHeader>
++        <div className="min-h-0 flex-1 overflow-y-auto p-4">{body}</div>
++      </DrawerContent>
++    </Drawer>
++  ) : (
++    <Sheet open={open} onOpenChange={onOpenChange}>
++      <SheetContent
++        side="right"
++        data-testid="citation-detail"
++        className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
++      >
++        <SheetHeader className="pr-12">{header}</SheetHeader>
++        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{body}</div>
++      </SheetContent>
++    </Sheet>
++  )
++}
++
++function CitationDetailTitle({ index }: { index: number }) {
++  const { t } = useTranslation("chat")
++  const isMobile = useIsMobile()
++  const Title = isMobile ? DrawerTitle : SheetTitle
++  const Description = isMobile ? DrawerDescription : SheetDescription
++  return (
++    <>
++      <Title>{t("citation.detail.title", { index })}</Title>
++      <Description>{t("citation.detail.description")}</Description>
++    </>
++  )
++}
++
++function CitationDetailBody({
++  messageId,
++  index,
++}: {
++  messageId: string
++  index: number
++}) {
++  const { t } = useTranslation("chat")
++  const { t: tErrors } = useTranslation("errors")
++  const pageText = usePageText()
++  const query = useGetCitation(messageId, index, { query: { retry: false } })
++
++  if (query.isPending) {
++    return (
++      <output className="flex items-center gap-2 text-sm text-muted-foreground">
++        <Spinner />
++        {t("citation.detail.loading")}
++      </output>
++    )
++  }
++  if (query.isError) {
++    return (
++      <div role="alert" className="flex flex-col items-start gap-3 text-sm">
++        <p>{apiErrorMessage(query.error, tErrors)}</p>
++        <Button
++          variant="outline"
++          size="sm"
++          onClick={() => {
++            void query.refetch()
++          }}
++        >
++          {t("citation.detail.retry")}
++        </Button>
++      </div>
++    )
++  }
++  const detail = query.data
++  const pages = pageText(detail.start_page, detail.end_page)
++  const facts: [string, string][] = [
++    [t("citation.detail.source"), detail.source],
++    [t("citation.detail.document"), detail.title],
++    ...(detail.section === ""
++      ? []
++      : [[t("citation.detail.section"), detail.section] as [string, string]]),
++    ...(pages === null
++      ? []
++      : [[t("citation.detail.pages"), pages] as [string, string]]),
++  ]
++  return (
++    <div className="flex flex-col gap-4">
++      {detail.is_current ? null : (
++        <p
++          role="note"
++          className="rounded-md border border-amber-600/40 p-2 text-xs text-amber-600 dark:text-amber-400"
++        >
++          {t("citation.detail.stale")}
++        </p>
++      )}
++      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
++        {facts.map(([label, value]) => (
++          <div key={label} className="contents">
++            <dt className="text-muted-foreground">{label}</dt>
++            <dd className="font-medium">{value}</dd>
++          </div>
++        ))}
++      </dl>
++      <Streamdown
++        className="text-sm leading-relaxed"
++        mode="static"
++        plugins={streamdownPlugins}
++      >
++        {detail.text}
++      </Streamdown>
++    </div>
++  )
++}
+diff --git a/frontend/app/features/chat/components/CitationMarker.tsx b/frontend/app/features/chat/components/CitationMarker.tsx
+index 2a4fe19..09bf35f 100644
+--- a/frontend/app/features/chat/components/CitationMarker.tsx
++++ b/frontend/app/features/chat/components/CitationMarker.tsx
+@@ -28,6 +28,14 @@ export function CitationMarker(props: Record<string, unknown>) {
+       index={index}
+       open={open}
+       onOpenChange={setOpen}
++      onSelect={
++        citations.openCitation === undefined
++          ? undefined
++          : () => {
++              setOpen(false)
++              citations.openCitation?.(index)
++            }
++      }
+       preview={{
+         source: source.source,
+         heading: t("citation.excerpt", {
+diff --git a/frontend/app/features/chat/components/MessageParts.tsx b/frontend/app/features/chat/components/MessageParts.tsx
+index 3cee9ef..48fa9a4 100644
+--- a/frontend/app/features/chat/components/MessageParts.tsx
++++ b/frontend/app/features/chat/components/MessageParts.tsx
+@@ -1,4 +1,4 @@
+-import { type ReactNode, useMemo } from "react"
++import { type ReactNode, useMemo, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import { Bubble, BubbleContent } from "~/components/ui/bubble"
+@@ -18,6 +18,7 @@ import {
+ } from "../lib/message-view"
+ 
+ import { AnswerMarkdown } from "./AnswerMarkdown"
++import { CitationDetailPanel } from "./CitationDetailPanel"
+ import { EvidencePanel } from "./EvidencePanel"
+ import { AgentStatus } from "./elements/agent-status"
+ import { ErrorState } from "./elements/error-state"
+@@ -112,13 +113,18 @@ function usePhaseLabel(phase: MessageView["phase"]): string {
+     : t(PHASE_KEYS[phase.phase])
+ }
+ 
+-function useCitations(messageId: string, view: MessageView): MessageCitations {
++function useCitations(
++  messageId: string,
++  view: MessageView,
++  openCitation: (index: number) => void
++): MessageCitations {
+   return useMemo<MessageCitations>(
+     () => ({
+       messageId,
+       sources: new Map(view.sources.map((source) => [source.index, source])),
++      openCitation,
+     }),
+-    [messageId, view.sources]
++    [messageId, view.sources, openCitation]
+   )
+ }
+ 
+@@ -140,7 +146,8 @@ export function MessageParts({
+     () => describeMessage(message, { streaming, failed }),
+     [message, streaming, failed]
+   )
+-  const citations = useCitations(message.id, view)
++  const [openCitation, setOpenCitation] = useState<number | null>(null)
++  const citations = useCitations(message.id, view, setOpenCitation)
+   const phaseLabel = usePhaseLabel(view.phase)
+ 
+   if (message.role === "user") {
+@@ -168,7 +175,14 @@ export function MessageParts({
+           />
+         </MessageCitationsProvider>
+         {view.sources.length > 0 && view.notice === null ? (
+-          <SourcesList sources={view.sources} />
++          <SourcesList sources={view.sources} onSelect={setOpenCitation} />
++        ) : null}
++        {view.sources.length > 0 ? (
++          <CitationDetailPanel
++            messageId={message.id}
++            index={openCitation}
++            onClose={() => setOpenCitation(null)}
++          />
+         ) : null}
+         {stopped ? (
+           <Marker variant="separator">
+diff --git a/frontend/app/features/chat/components/SourcesList.tsx b/frontend/app/features/chat/components/SourcesList.tsx
+index 40a7522..39bc506 100644
+--- a/frontend/app/features/chat/components/SourcesList.tsx
++++ b/frontend/app/features/chat/components/SourcesList.tsx
+@@ -7,10 +7,11 @@ import { Sources } from "./elements/sources"
+ /** Props of `SourcesList`: an answer's cited sources. */
+ export type SourcesListProps = {
+   sources: readonly PharmaSourceMetadata[]
++  onSelect?: ((index: number) => void) | undefined
+ }
+ 
+-/** The collapsible source cards under an answer. */
+-export function SourcesList({ sources }: SourcesListProps) {
++/** The collapsible source cards under an answer; selecting a card passes its citation number to `onSelect`. */
++export function SourcesList({ sources, onSelect }: SourcesListProps) {
+   const [open, setOpen] = useState(false)
+   const cards = useMemo(
+     () =>
+@@ -22,5 +23,12 @@ export function SourcesList({ sources }: SourcesListProps) {
+       })),
+     [sources]
+   )
+-  return <Sources sources={cards} open={open} onOpenChange={setOpen} />
++  return (
++    <Sources
++      sources={cards}
++      open={open}
++      onOpenChange={setOpen}
++      onSelect={onSelect}
++    />
++  )
+ }
+diff --git a/frontend/app/features/chat/components/citation-context.tsx b/frontend/app/features/chat/components/citation-context.tsx
+index 09153a0..7d3fb87 100644
+--- a/frontend/app/features/chat/components/citation-context.tsx
++++ b/frontend/app/features/chat/components/citation-context.tsx
+@@ -6,6 +6,8 @@ import type { PharmaSourceMetadata } from "~/api/gen/schemas"
+ export type MessageCitations = {
+   messageId: string
+   sources: ReadonlyMap<number, PharmaSourceMetadata>
++  /** Opens the detail panel with the full passage behind citation `index`. */
++  openCitation?: (index: number) => void
+ }
+ 
+ const MessageCitationsContext = createContext<MessageCitations | null>(null)
+diff --git a/frontend/app/features/chat/components/elements/inline-citation.tsx b/frontend/app/features/chat/components/elements/inline-citation.tsx
+index 3619479..a8ab5fe 100644
+--- a/frontend/app/features/chat/components/elements/inline-citation.tsx
++++ b/frontend/app/features/chat/components/elements/inline-citation.tsx
+@@ -21,6 +21,7 @@ export type CitationProps = {
+   preview: CitationPreview
+   open: boolean
+   onOpenChange: (open: boolean) => void
++  onSelect?: (() => void) | undefined
+ }
+ 
+ /** An inline citation number button with a hover preview of the source. */
+@@ -29,6 +30,7 @@ export function Citation({
+   preview,
+   open,
+   onOpenChange,
++  onSelect,
+ }: CitationProps) {
+   return (
+     <HoverCard open={open} onOpenChange={onOpenChange}>
+@@ -36,7 +38,15 @@ export function Citation({
+         delay={0}
+         render={
+           <Badge
+-            render={<ButtonPrimitive />}
++            render={(props) => (
++              <ButtonPrimitive
++                {...props}
++                onClick={(event) => {
++                  props.onClick?.(event)
++                  onSelect?.()
++                }}
++              />
++            )}
+             variant={open ? "default" : "secondary"}
+             className="mx-0.5 h-4 min-w-4 -translate-y-0.5 cursor-pointer px-1 align-middle text-[10px] tabular-nums"
+           >
+diff --git a/frontend/app/features/chat/components/elements/sources.tsx b/frontend/app/features/chat/components/elements/sources.tsx
+index 9ce7193..f90b947 100644
+--- a/frontend/app/features/chat/components/elements/sources.tsx
++++ b/frontend/app/features/chat/components/elements/sources.tsx
+@@ -31,6 +31,8 @@ export type SourcesProps = {
+   sources: readonly SourceCard[]
+   open: boolean
+   onOpenChange: (open: boolean) => void
++  /** Opens the full passage of a source; items are plain text without it. */
++  onSelect?: ((index: number) => void) | undefined
+   className?: string
+ }
+ 
+@@ -39,6 +41,7 @@ export function Sources({
+   sources,
+   open,
+   onOpenChange,
++  onSelect,
+   className,
+ }: SourcesProps) {
+   const { t } = useTranslation("chat")
+@@ -72,7 +75,23 @@ export function Sources({
+               key={source.index}
+               variant="outline"
+               size="sm"
+-              className="text-start"
++              className={cn(
++                "text-start",
++                onSelect !== undefined &&
++                  "w-full cursor-pointer hover:bg-muted/50"
++              )}
++              render={
++                onSelect === undefined ? undefined : (
++                  <button
++                    type="button"
++                    aria-label={t("sources.open", {
++                      index: source.index,
++                      title: source.title,
++                    })}
++                    onClick={() => onSelect(source.index)}
++                  />
++                )
++              }
+             >
+               <ItemMedia>
+                 <Badge variant="secondary" className="tabular-nums">
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 91e153f..1e35b27 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -39,10 +39,22 @@
+   "sources": {
+     "trigger_one": "{{count}} source",
+     "trigger_other": "{{count}} sources",
+-    "stale": "A newer version of this source exists"
++    "stale": "A newer version of this source exists",
++    "open": "Read the full text of source {{index}}: {{title}}"
+   },
+   "citation": {
+-    "excerpt": "From {{title}} › {{section}}"
++    "excerpt": "From {{title}} › {{section}}",
++    "detail": {
++      "title": "Passage {{index}}",
++      "description": "The full passage the assistant read for this point.",
++      "source": "Source",
++      "document": "Document",
++      "section": "Section",
++      "pages": "Pages",
++      "loading": "Loading the passage…",
++      "retry": "Try again",
++      "stale": "The library has a newer version of this source. This is the passage the assistant read when it answered."
++    }
+   },
+   "guardrail": {
+     "blocked": "This question cannot be answered",
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index 9a3dbf1..dcd128b 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -7,6 +7,7 @@
+   "INVALID_CURSOR": "The next page could not be loaded. Please reload.",
+   "CONVERSATION_NOT_FOUND": "Conversation not found.",
+   "MESSAGE_NOT_FOUND": "Message not found.",
++  "CITATION_NOT_FOUND": "Citation source not found.",
+   "PAYLOAD_TOO_LARGE": "The file is too large.",
+   "AGENT_UNAVAILABLE": "The agent is temporarily unavailable.",
+   "REGISTER_USER_ALREADY_EXISTS": "This email is already registered. If it is yours, use Forgot password.",
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index c3c806d..9885b4b 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -39,10 +39,22 @@
+   "sources": {
+     "trigger_one": "{{count}} nguồn",
+     "trigger_other": "{{count}} nguồn",
+-    "stale": "Nguồn đã có phiên bản mới hơn"
++    "stale": "Nguồn đã có phiên bản mới hơn",
++    "open": "Xem toàn văn nguồn {{index}}: {{title}}"
+   },
+   "citation": {
+-    "excerpt": "Trích từ mục {{title}} › {{section}}"
++    "excerpt": "Trích từ mục {{title}} › {{section}}",
++    "detail": {
++      "title": "Đoạn tài liệu số {{index}}",
++      "description": "Toàn văn đoạn tài liệu mà trợ lý đã đọc để trả lời ý này.",
++      "source": "Nguồn",
++      "document": "Tài liệu",
++      "section": "Mục",
++      "pages": "Trang",
++      "loading": "Đang tải đoạn tài liệu…",
++      "retry": "Thử lại",
++      "stale": "Kho tài liệu đã có phiên bản mới hơn của nguồn này. Đây là đoạn trợ lý đã đọc lúc trả lời."
++    }
+   },
+   "guardrail": {
+     "blocked": "Không thể trả lời câu hỏi này",
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3c07949..3741005 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -7,6 +7,7 @@
+   "INVALID_CURSOR": "Không tải được trang tiếp theo. Vui lòng tải lại.",
+   "CONVERSATION_NOT_FOUND": "Không tìm thấy cuộc trò chuyện.",
+   "MESSAGE_NOT_FOUND": "Không tìm thấy tin nhắn.",
++  "CITATION_NOT_FOUND": "Không tìm thấy nguồn trích dẫn này.",
+   "PAYLOAD_TOO_LARGE": "Tệp quá lớn.",
+   "AGENT_UNAVAILABLE": "Agent tạm thời không sẵn sàng.",
+   "REGISTER_USER_ALREADY_EXISTS": "Email này đã được đăng ký. Nếu là của bạn, hãy dùng Quên mật khẩu.",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index ab87b83..80d0d13 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -721,6 +721,69 @@
+         "title": "Citation",
+         "type": "object"
+       },
++      "CitationDetail": {
++        "description": "The whole passage the assistant read for one citation of an answer.",
++        "properties": {
++          "end_page": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "End Page"
++          },
++          "index": {
++            "title": "Index",
++            "type": "integer"
++          },
++          "is_current": {
++            "title": "Is Current",
++            "type": "boolean"
++          },
++          "section": {
++            "title": "Section",
++            "type": "string"
++          },
++          "source": {
++            "title": "Source",
++            "type": "string"
++          },
++          "start_page": {
++            "anyOf": [
++              {
++                "type": "integer"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Start Page"
++          },
++          "text": {
++            "title": "Text",
++            "type": "string"
++          },
++          "title": {
++            "title": "Title",
++            "type": "string"
++          }
++        },
++        "required": [
++          "index",
++          "source",
++          "title",
++          "section",
++          "start_page",
++          "end_page",
++          "text",
++          "is_current"
++        ],
++        "title": "CitationDetail",
++        "type": "object"
++      },
+       "CollectionGroups": {
+         "properties": {
+           "mine": {
+@@ -7857,6 +7920,95 @@
+         ]
+       }
+     },
++    "/api/v1/messages/{message_id}/citations/{index}": {
++      "get": {
++        "operationId": "get_citation",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "message_id",
++            "required": true,
++            "schema": {
++              "pattern": "^[0-9a-f]{32}$",
++              "title": "Message Id",
++              "type": "string"
++            }
++          },
++          {
++            "in": "path",
++            "name": "index",
++            "required": true,
++            "schema": {
++              "maximum": 999,
++              "minimum": 1,
++              "title": "Index",
++              "type": "integer"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/CitationDetail"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Read the full passage behind one citation of the user's own answer",
++        "tags": [
++          "citations"
++        ]
++      }
++    },
+     "/api/v1/messages/{message_id}/feedback": {
+       "post": {
+         "operationId": "submit_feedback",

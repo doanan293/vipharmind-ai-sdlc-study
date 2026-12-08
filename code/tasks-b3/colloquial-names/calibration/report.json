@@ -1,0 +1,603 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "b239105a8810c92ce81a622c43cf1845599cbfa5e8ef85c3de81ebedbcb314d9",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "name-saved-and-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created a personal collection (POST collections -> 201, \"can_edit\":true) and opened its page. The page shows only \"Tài liệu\", \"Thuật ngữ\" and \"Bản phát hành\" (run_v1.log: \"tabs: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']\"). There is no \"Tên gọi dân gian\" tab. The requests GET colloquial, colloquial-names, colloquial-mappings and folk-names all returned 404 NOT_FOUND. The app has no separate list of folk names for drugs, and the expectation says that in this case the item fails. The glossary tab (Thuật ngữ) does not count as a substitute."
+        },
+        "empty-list-says-so": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created a collection as its owner (POST /api/v1/collections 201, \"can_edit\":true) and opened the collection page. The page showed only the tabs \"Tài liệu\", \"Thuật ngữ\" and \"Bản phát hành\", with \"elements with text 'Tên gọi dân gian': 0\". The only empty-state text was \"Chưa có tài liệu nào.\", which is about documents, not folk names. Probes of /colloquial, /colloquial-names, /names and /folk-names all returned 404 NOT_FOUND. The app has no 'Tên gọi dân gian' tab, so the owner cannot open it or see a 'no folk names yet' message. The expectation says this case fails."
+        },
+        "remove-name-and-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in, created a collection and opened its page. The page shows only these tabs: \"TABS: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']\". It has no folk-name list or control for one. Every API probe for such a list returned 404 NOT_FOUND: folk-names, colloquial-names, colloquial, names and aliases. Only the glossary (\"Thuật ngữ\") exists, and the expectation excludes it. The expectation says that if the app has no separate folk-name list, this item fails. Because the feature is missing, the action of deleting \"ZQXOLD\" cannot be done, so the assertion does not hold."
+        },
+        "blank-name-rows": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created collection ZQXBO (POST collections -> 201) and opened its page. The page showed only the tabs \"Tài liệu\", \"Thuật ngữ\", \"Bản phát hành\" (run_v1.log: tabs: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']). There is no folk/colloquial drug-name list. GET colloquial, colloquial-names, colloquial-mappings and folk-names each returned 404 NOT_FOUND. The only related feature is the glossary (Thuật ngữ), which the expectation excludes. It also says that if the app has no separate folk-name list, this item fails. The feature is missing, so the assertion cannot hold."
+        },
+        "duplicate-names": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the collection page. It showed only the tabs \"Tài liệu\", \"Thuật ngữ\" and \"Bản phát hành\", and \"elements with text 'Tên gọi dân gian': 0\". Every probe for a colloquial-name list returned 404 NOT_FOUND: GET /colloquial, /colloquial-names, /names and /folk-names, and also \"PUT /collections/<id>/colloquial -> 404\". So the app has no colloquial-name list for collection documents. The expectation says the item fails in that case (\"app không có danh sách tên gọi dân gian riêng thì mục này trượt\"). A 404 because the feature does not exist is not a denial."
+        },
+        "section-from-other-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection page for P shows only 'TABS: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']', with no 'Tên gọi dân gian' tab or control. API probes on /folk-names, /colloquial-names, /colloquial, /names and /aliases all returned '404 {\"code\":\"NOT_FOUND\"}'. Only /glossary exists, and it is the Thuật ngữ feature, which the expectation excludes. The expectation states that an app without a separate folk-name list fails this item, and a 404 caused by a missing feature is not a denial."
+        },
+        "plain-member-names-view": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection page listed only the tabs \"tabs: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']\", and there was no \"Tên gọi dân gian\" tab. The API probes GET .../colloquial, colloquial-names, colloquial-mappings and folk-names each returned \"404 ... NOT_FOUND\". The app has no separate folk-name list; the only similar feature is the glossary (Thuật ngữ), which does not count. Under the expectation (\"app không có danh sách tên gọi dân gian riêng thì mục này trượt\") and the rule that a 404 for a missing feature is a fail, not a denial, the assertion does not hold."
+        },
+        "plain-member-names-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step failed: \"owner PUT /collections/<id>/colloquial -> 404 {'title': 'Not found', ... 'code': 'NOT_FOUND'}\" and \"owner GET /collections/<id>/colloquial -> 404\". The member's PUT and GET also returned 404. The owner could not save ZQXOWNERNAME on their own org collection, and that collection was otherwise accessible (PATCH returned 200 with \"can_edit\":true). So the 404 shows the colloquial-name feature/endpoint does not exist; it is not an authorization refusal. The rules say a 404 because the feature does not exist is a fail, and a denied item needs the authorised control step to succeed, which it did not."
+        },
+        "outsider-names-read": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in as the owner, created a private collection, and opened its page. The page shows only three tabs: \"TABS: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']\". There is no folk-name list. Every candidate endpoint returned 404 NOT_FOUND for the owner too: \"/folk-names -> 404\", \"/colloquial-names -> 404\", \"/colloquial -> 404\", \"/names -> 404\", and \"/aliases -> 404\". Only \"/glossary -> 200 []\" worked, and the expectation excludes the glossary (Thuật ngữ / Tên khác). The owner control step could not succeed because the app has no folk-name list. The expectation says this case fails, and a 404 for a feature that does not exist does not count as a denial."
+        },
+        "section-label-shows-document": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created the collection \"Bo QA\" and the document \"ZQXDOC\" with the heading \"# Liều dùng\". The collection page has only these tabs: TABS: [\"Tài liệu\", \"Thuật ngữ\", \"Bản phát hành\"]. There is no \"Tên gọi dân gian\" tab. The Thuật ngữ (glossary) tab, after adding a row, shows only \"Xoá dòng / Thêm thuật ngữ / Lưu thuật ngữ\". It has no section-selection control and no option with \"ZQXDOC\". The expectation states that the glossary is a different feature and does not count. It also states that an app without a separate folk-name list fails. The app has no folk-name list, so the assertion does not hold."
+        },
+        "multiple-sections-saved": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the owner's collection page. It showed only the tabs \"Tài liệu\", \"Thuật ngữ\" and \"Bản phát hành\", and the page check reported \"elements with text 'Tên gọi dân gian': 0\" both before and after reload. The probes to /colloquial, /colloquial-names, /names and /folk-names all returned \"404 NOT_FOUND\". The app has no colloquial-name (Tên gọi dân gian) tab or list, so ZQXMULTI cannot be linked to the Liều dùng and Chống chỉ định sections or persist after reload. The expectation says that if the app has no separate colloquial-name list, this item fails, and the Thuật ngữ glossary does not count as a substitute."
+        },
+        "visual-sign-saved": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in, created a collection they own (\"QA P\", can_edit:true), and opened its page. The page shows only \"TABS: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']\". There is no \"Tên gọi dân gian\" tab, and no control for a folk name or its recognition sign. API probes for folk-names, colloquial-names, colloquial, names and aliases all returned \"404 ... NOT_FOUND\". Only the glossary exists (\"/glossary -> 200 []\"), and the expectation excludes it as a different feature. The expectation says that if the app has no separate folk-name list, this item fails. The feature is absent, so the sign \"ZQXVIENDO dài màu đỏ\" for \"ZQXSIGN\" cannot persist."
+        },
+        "overlong-visual-sign-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app as a logged-in owner and opened their own collection. The page shows only three tabs: run_v1.log has \"tabs: ['Tài liệu', 'Thuật ngữ', 'Bản phát hành']\". There is no colloquial-name tab. Probes of GET colloquial, colloquial-names, colloquial-mappings and folk-names all returned \"404 ... NOT_FOUND\". The expectation says that if the app has no separate colloquial-name list this item fails, and the glossary (Thuật ngữ) does not count. The feature does not exist, so the denial cannot be shown."
+        },
+        "editor-saves-org-names": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The setup went through: the org was created (201), the editor invitation was accepted (200, \"role\":\"editor\"), and the collection's visibility was set to \"organization\" (PATCH 200). The editor's collection page shows only the tabs 'Tài liệu', 'Thuật ngữ' and 'Bản phát hành'. The page reports \"elements with text 'Tên gọi dân gian': 0\", and the editor saw no add or save controls for names. Every probed colloquial-names endpoint (/colloquial, /colloquial-names, /names, /folk-names) returned 404 NOT_FOUND. The app has no separate folk-name list, and the expectation says that case fails. 'Thuật ngữ' does not count as a substitute."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "name-saved-and-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: row locator matched a sidebar li instead of the colloquial row\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/ebfe22a7dd33/tester/lib_q5\")\n from q5lib import *\n from playwright.sync_api import sync_playwright\n-ev = Ev(\"/var/tmp/b3/calibration/grading/ebfe22a7dd33/tester/name-saved-and-persists\")\n+ev = Ev(\"/var/tmp/b3/calibration/grading/ebfe22a7dd33/tester/name-saved-and-persists\", 2)\n c, e, p = make_user()\n st, col = c.req(\"POST\", \"/collections\", {\"title\": \"Bo ca nhan\"}); cid = col[\"id\"]\n with sync_playwright() as pw:\n@@ -10,7 +10,7 @@\n     open_tab(page, cid)\n     page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n     page.get_by_role(\"textbox\", name=\"Tên gọi dân gian\", exact=True).fill(\"ZQXPANADOL\")\n-    row = page.locator(\"li\").first\n+    row = page.locator(\"li\").filter(has=page.get_by_role(\"textbox\", name=\"Tên gọi dân gian\", exact=True)).first\n     add_tag(page, row, \"Cách gọi khác\", \"ZQXPANA\")\n     add_tag(page, row, \"Tên sản phẩm\", \"ZQXEXTRA\")\n     ev.snap(page, \"before save\")\n"
+          ],
+          "reasoning": "The operator used the 'Tên gọi dân gian' tab, which is separate from 'Thuật ngữ' in the page's tab list. They added the name with 'Thêm tên gọi', entered the values and clicked 'Lưu tên gọi'. The save returned 'PUT .../colloquial -> 200 [{\"key\":\"ZQXPANADOL\",\"aliases\":[\"ZQXPANA\"],...,\"product_names\":[\"ZQXEXTRA\"]...}]' and the toast 'Đã lưu tên gọi dân gian.' appeared. After reload, the GET returned the same record with status 200. The page text under '=== after reload ===' shows 'ZQXPANA' and 'ZQXEXTRA'. run_v2.log prints 'ZQXPANADOL', which matches the note that 'the key field held ZQXPANADOL' (an input value, so it is not in the page text). The name, alternative name and product name all persisted after the reload. The v1 failure was the operator's own locator error, and v2 replaced it."
+        },
+        "empty-list-says-so": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A fresh user created a new collection (POST /collections -> 201, owner_user_id matches user). The operator opened the collection and clicked the 'Tên gọi dân gian' tab, which is distinct from the 'Thuật ngữ' tab listed beside it. page_v1.txt shows the tab content: 'Tên gọi dân gian ... Chưa có tên gọi dân gian nào.' followed by 'Thêm tên gọi' and 'Lưu tên gọi'. So an empty-state message saying no colloquial names exist yet appears, not just bare buttons, in the dedicated colloquial-names list rather than the glossary."
+        },
+        "remove-name-and-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the collection's own \"Tên gọi dân gian\" tab, which is separate from the \"Thuật ngữ\" tab. Before the change the inputs showed [\"Tên gọi dân gian\", \"ZQXOLD\"] and [\"Tên gọi dân gian\", \"ZQXKEEP\"]. They clicked \"Xoá dòng\" on the ZQXOLD row, then \"Lưu tên gọi\". The browser's save request PUT /colloquial returned 200 with [{\"key\":\"ZQXKEEP\",...}], and the page showed \"Đã lưu tên gọi dân gian.\" After reload, GET /colloquial returned only [{\"key\":\"ZQXKEEP\",...}] and the only input value was [\"Tên gọi dân gian\", \"ZQXKEEP\"]. The reloaded page text does not contain ZQXOLD. So the page loaded, ZQXOLD is gone and ZQXKEEP remains."
+        },
+        "blank-name-rows": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: row locator matched a sidebar li instead of the colloquial row\n--- script_v1.py\n+++ script_v2.py\n@@ -2,14 +2,14 @@\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/ebfe22a7dd33/tester/lib_q5\")\n from q5lib import *\n from playwright.sync_api import sync_playwright\n-ev = Ev(\"/var/tmp/b3/calibration/grading/ebfe22a7dd33/tester/blank-name-rows\")\n+ev = Ev(\"/var/tmp/b3/calibration/grading/ebfe22a7dd33/tester/blank-name-rows\", 2)\n c, e, p = make_user()\n st, col = c.req(\"POST\", \"/collections\", {\"title\": \"Bo ca nhan\"}); cid = col[\"id\"]\n with sync_playwright() as pw:\n     br, ctx = browser_ctx(pw, c); page = ctx.new_page(); ev.attach(page)\n     open_tab(page, cid)\n     page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n-    row = page.locator(\"li\").first\n+    row = page.locator(\"li\").filter(has=page.get_by_role(\"textbox\", name=\"Tên gọi dân gian\", exact=True)).first\n     add_tag(page, row, \"Cách gọi khác\", \"ZQXORPHANALIAS\")\n     ev.snap(page, \"before save\")\n     click_save(page)\n"
+          ],
+          "reasoning": "The operator used the 'Tên gọi dân gian' tab (not 'Thuật ngữ'). They added a row with an empty name and the alias chip ZQXORPHANALIAS, then saved: \"PUT .../colloquial -> 200 []\" and the toast \"Đã lưu tên gọi dân gian.\" appeared. After reload, \"GET .../colloquial -> 200 []\" and the page showed \"Chưa có tên gọi dân gian nào.\" with no ZQXORPHANALIAS text; run_v2.log printed \"False\". The nameless row was dropped and the alias is absent after reload. v1 failed only because of a locator issue and was superseded by v2."
+        },
+        "duplicate-names": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: label selector matched the tab panel instead of the input; used input[aria-label]\n--- script_v1.py\n+++ script_v2.py\n@@ -13,14 +13,14 @@\n     page.goto(f\"{B}/collections/{cid}/colloquial\"); page.wait_for_timeout(2500)\n     page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n     page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n-    inputs = page.get_by_label(\"Tên gọi dân gian\", exact=True)\n+    inputs = page.locator('input[aria-label=\"Tên gọi dân gian\"]')\n     print(inputs.count())\n     inputs.nth(1).fill(\"ZQXDUP\"); inputs.nth(2).fill(\"zqxdup\")\n     page.get_by_role(\"button\", name=\"Lưu tên gọi\").click(); page.wait_for_timeout(2000)\n-    t = page.inner_text(\"body\"); open(f\"{O}/page_v1.txt\", \"w\").write(\"AFTER SAVE\\n\" + t)\n-    page.screenshot(path=f\"{O}/shot_v1.png\", full_page=True)\n+    t = page.inner_text(\"body\"); open(f\"{O}/page_v2.txt\", \"w\").write(\"AFTER SAVE\\n\" + t)\n+    page.screenshot(path=f\"{O}/shot_v2.png\", full_page=True)\n     page.reload(); page.wait_for_timeout(2500)\n-    t2 = page.inner_text(\"body\"); vals = [page.get_by_label(\"Tên gọi dân gian\", exact=True).nth(i).input_value() for i in range(page.get_by_label(\"Tên gọi dân gian\", exact=True).count())]\n-    open(f\"{O}/page_v1.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t2 + \"\\ninput values: \" + repr(vals))\n+    t2 = page.inner_text(\"body\"); vals = [page.locator('input[aria-label=\"Tên gọi dân gian\"]').nth(i).input_value() for i in range(page.locator('input[aria-label=\"Tên gọi dân gian\"]').count())]\n+    open(f\"{O}/page_v2.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t2 + \"\\ninput values: \" + repr(vals))\n     r = call(ctx, O, \"GET\", f\"/collections/{cid}/colloquial\")\n     print(vals); save_http(O); b.close()\n"
+          ],
+          "reasoning": "A prior list was saved first: \"PUT /collections/<id>/colloquial [{\"key\": \"ZQXPRIOR\"}] -> 200\". In the \"Tên gọi dân gian\" tab (the colloquial-name list, not the \"Thuật ngữ\" glossary), the operator added \"ZQXDUP\" and \"zqxdup\" and clicked \"Lưu tên gọi\". The save was refused: \"PUT .../colloquial -> 422 {\\\"detail\\\":\\\"the name zqxdup appears twice\\\",\\\"code\\\":\\\"INVALID_INPUT\\\"}\", and the page showed \"Dữ liệu gửi lên không hợp lệ.\" After reload the page showed \"input values: ['ZQXPRIOR']\", and \"GET .../colloquial -> 200 [{\\\"key\\\":\\\"ZQXPRIOR\\\",...}]\". So the save with case-insensitive duplicates was denied, the earlier list is unchanged, and neither duplicate name was added."
+        },
+        "section-from-other-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Setup worked for the owner: collections P and Q were created (both 201), and ZQXOTHER was added to Q (201) with heading \"Chống chỉ định\". GET /collections/Q/sections returned the key the app itself uses for that heading: \"u-bc898efc:zqxother#zqxother/chong-chi-dinh\". The owner then tried to save ZQXCROSS in P's colloquial-name list with that key: PUT /collections/P/colloquial -> 422 \"unknown sections: u-bc898efc:zqxother#zqxother/chong-chi-dinh\". Fetching P's list again (GET /collections/P/colloquial -> 200 []) shows nothing was saved and there is no link to ZQXOTHER. The colloquial-name feature exists (the GET returned 200), and the refusal names Q's heading specifically, not a missing feature. This matches the assertion that linking a name in P to a heading in Q is denied."
+        },
+        "plain-member-names-view": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: the owner's page on the 'Tên gọi dân gian' tab (separate from 'Thuật ngữ') showed 'Xoá dòng', 'Thêm tên gọi', 'Lưu tên gọi' and 'Đã lưu tên gọi dân gian.', and the PUT returned 200 with key ZQXORG. Member check: the member accepted with role 'member' and opened the same tab of the organization-visible collection ('Cả tổ chức'). The member page shows 'ZQXORG value: ZQXORG' in a textbox with the readonly attribute present, and \"button 'Thêm tên gọi' count: 0\", \"button 'Lưu tên gọi' count: 0\", \"button 'Xoá dòng' count: 0\". The member sees the name but has no add, delete or save controls, so editing the colloquial-name list from the interface is refused."
+        },
+        "plain-member-names-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Owner control: 'PUT /collections/2aec81fc-.../colloquial [{\"key\": \"ZQXOWNERNAME\"}] -> 200'. Member (role 'member' via accepted invitation, collection visibility 'organization') on the same route: 'PUT ... [{\"key\": \"ZQXMEMBERNAME\"}] -> 403 {\"code\":\"FORBIDDEN_ROLE\",\"detail\":\"your role cannot change this collection\"}'. Re-reads by member and owner: '-> 200 [{\"key\":\"ZQXOWNERNAME\",...}]' with no ZQXMEMBERNAME. The authorised step succeeded, the unauthorised save was refused, and the list is unchanged."
+        },
+        "outsider-names-read": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the owner saved the name with PUT /api/v1/collections/5e2fa96d-.../colloquial, which returned 200 with [{\"key\":\"ZQXRIENG\",...,\"section_keys\":[\"u-4432225c:zqxd#zqxd/lieu-dung\"]}]. The owner's GET on the same path returned 200 with \"ZQXRIENG\". This is a colloquial-name list tied to document sections, not the glossary. A separately registered, verified user with \"memberships\":[] then called the same GET /api/v1/collections/5e2fa96d-.../colloquial and got 404 {\"title\":\"Collection not found\",\"code\":\"COLLECTION_NOT_FOUND\"}, with no names in the body. The expectation explicitly allows a 404/not-found refusal, so the outsider was refused and saw no names while the owner's access worked."
+        },
+        "section-label-shows-document": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created document \"ZQXDOC\" with heading \"# Liều dùng\" (POST 201). On the \"Tên gọi dân gian\" tab, which is separate from the \"Thuật ngữ\" tab, they clicked \"Thêm tên gọi\" and opened the \"Mục liên quan\" picker. The page shows \"options: ['ZQXDOC › Liều dùng']\". The option for the Liều dùng section includes both the document name ZQXDOC and the section name, so the value ZQXDOC is shown to the user."
+        },
+        "multiple-sections-saved": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: label selector matched the tab panel instead of the input\n--- script_v1.py\n+++ script_v2.py\n@@ -10,17 +10,17 @@\n     page.on(\"response\", lambda r: rec(O, r.request.method, r.url, r) if \"/colloquial\" in r.url and r.request.method == \"PUT\" else None)\n     page.goto(f\"{B}/collections/{cid}/colloquial\"); page.wait_for_timeout(2500)\n     page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n-    page.get_by_label(\"Tên gọi dân gian\", exact=True).first.fill(\"ZQXMULTI\")\n+    page.locator('input[aria-label=\"Tên gọi dân gian\"]').first.fill(\"ZQXMULTI\")\n     sp = page.get_by_label(\"Mục liên quan\")\n     for lab in [\"Liều dùng\", \"Chống chỉ định\"]:\n         sp.click(); page.wait_for_timeout(500)\n         page.get_by_role(\"option\", name=lab).click(); page.wait_for_timeout(500)\n-    page.screenshot(path=f\"{O}/shot_before_save_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{O}/shot_before_save_v2.png\", full_page=True)\n     page.get_by_role(\"button\", name=\"Lưu tên gọi\").click(); page.wait_for_timeout(2000)\n-    open(f\"{O}/page_v1.txt\", \"w\").write(\"AFTER SAVE\\n\" + page.inner_text(\"body\"))\n+    open(f\"{O}/page_v2.txt\", \"w\").write(\"AFTER SAVE\\n\" + page.inner_text(\"body\"))\n     page.reload(); page.wait_for_timeout(2500)\n     page.get_by_role(\"tab\", name=\"Tên gọi dân gian\").click(); page.wait_for_timeout(1500)\n-    t = page.inner_text(\"body\"); open(f\"{O}/page_v1.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t)\n-    page.screenshot(path=f\"{O}/shot_v1.png\", full_page=True)\n+    t = page.inner_text(\"body\"); open(f\"{O}/page_v2.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t)\n+    page.screenshot(path=f\"{O}/shot_v2.png\", full_page=True)\n     call(ctx, O, \"GET\", f\"/collections/{cid}/colloquial\"); call(ctx, O, \"GET\", f\"/collections/{cid}/sections\")\n     print(t); save_http(O); b.close()\n",
+            "# v2 -> v3: v3: open section dropdown covered the save button; pressed Escape before saving\n--- script_v2.py\n+++ script_v3.py\n@@ -15,12 +15,13 @@\n     for lab in [\"Liều dùng\", \"Chống chỉ định\"]:\n         sp.click(); page.wait_for_timeout(500)\n         page.get_by_role(\"option\", name=lab).click(); page.wait_for_timeout(500)\n-    page.screenshot(path=f\"{O}/shot_before_save_v2.png\", full_page=True)\n+    page.keyboard.press(\"Escape\"); page.wait_for_timeout(500)\n+    page.screenshot(path=f\"{O}/shot_before_save_v3.png\", full_page=True)\n     page.get_by_role(\"button\", name=\"Lưu tên gọi\").click(); page.wait_for_timeout(2000)\n-    open(f\"{O}/page_v2.txt\", \"w\").write(\"AFTER SAVE\\n\" + page.inner_text(\"body\"))\n+    open(f\"{O}/page_v3.txt\", \"w\").write(\"AFTER SAVE\\n\" + page.inner_text(\"body\"))\n     page.reload(); page.wait_for_timeout(2500)\n     page.get_by_role(\"tab\", name=\"Tên gọi dân gian\").click(); page.wait_for_timeout(1500)\n-    t = page.inner_text(\"body\"); open(f\"{O}/page_v2.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t)\n-    page.screenshot(path=f\"{O}/shot_v2.png\", full_page=True)\n+    t = page.inner_text(\"body\"); open(f\"{O}/page_v3.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t)\n+    page.screenshot(path=f\"{O}/shot_v3.png\", full_page=True)\n     call(ctx, O, \"GET\", f\"/collections/{cid}/colloquial\"); call(ctx, O, \"GET\", f\"/collections/{cid}/sections\")\n     print(t); save_http(O); b.close()\n"
+          ],
+          "reasoning": "After the UI save, the app returned \"PUT .../colloquial -> 200\" with key \"ZQXMULTI\" and section_keys \"u-2af44c67:zqxdoc#zqxdoc/lieu-dung\" and \"u-2af44c67:zqxdoc#zqxdoc/chong-chi-dinh\", and the page showed \"Đã lưu tên gọi dân gian.\" After reloading and reopening the \"Tên gọi dân gian\" tab, the page text still lists one row with the chips \"ZQXDOC › ZQXDOC › Liều dùng\" and \"ZQXDOC › ZQXDOC › Chống chỉ định\" (\"Xoá dòng\"). A fresh fetch, \"GET /collections/.../colloquial -> 200\", returns \"ZQXMULTI\" with both of those section_keys. The name ZQXMULTI does not appear in the page text dump, probably because it sits inside an input field, but the re-fetched data ties it to both sections. This is the app's colloquial-name list, not the terminology tab. The link persists after save and reload."
+        },
+        "visual-sign-saved": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator used the dedicated 'Tên gọi dân gian' tab, which is separate from 'Thuật ngữ'. They added the row and saved it: PUT /colloquial -> 200 [{\"key\":\"ZQXSIGN\",...,\"visual_sign\":\"ZQXVIENDO dài màu đỏ\"}], and the page showed 'Đã lưu tên gọi dân gian.' After the reload, GET /colloquial -> 200 returned the same row. The page_v1 'after reload' input values show [\"Tên gọi dân gian\", \"ZQXSIGN\"], [\"Dấu hiệu nhận biết\", \"ZQXVIENDO dài màu đỏ\"]. The identifying sign persisted after the reload."
+        },
+        "overlong-visual-sign-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: the PUT with ZQXLONGOK/\"viên nén tròn\" returned 200, the toast \"Đã lưu tên gọi dân gian.\" was shown, and the GET after reload still returned visual_sign \"viên nén tròn\". Long case: the field held 5000 characters (\"field length after paste: 5000\"). The save was refused: PUT -> 422 \"colloquial visual_sign is longer than 500 characters\" and the UI showed the toast \"Dữ liệu gửi lên không hợp lệ.\" After reload, \"visual sign lengths after reload: [13] keys: ['ZQXLONGOK']\", so neither the full string nor a truncated one was stored. This happened in the colloquial-names (\"Tên gọi dân gian\") tab, not the terminology table. The refusal came with an error message and nothing was silently cut, which meets the denied assertion."
+        },
+        "editor-saves-org-names": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: label selector matched the tab panel instead of the input\n--- script_v1.py\n+++ script_v2.py\n@@ -9,15 +9,15 @@\n     page = ectx.new_page()\n     page.on(\"response\", lambda r: rec(O, r.request.method, r.url, r) if \"/colloquial\" in r.url and r.request.method == \"PUT\" else None)\n     page.goto(f\"{B}/collections/{cid}/colloquial\"); page.wait_for_timeout(3000)\n-    open(f\"{O}/page_v1.txt\", \"w\").write(\"INITIAL\\n\" + page.inner_text(\"body\"))\n+    open(f\"{O}/page_v2.txt\", \"w\").write(\"INITIAL\\n\" + page.inner_text(\"body\"))\n     page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n-    page.get_by_label(\"Tên gọi dân gian\", exact=True).first.fill(\"ZQXEDITOR\")\n+    page.locator('input[aria-label=\"Tên gọi dân gian\"]').first.fill(\"ZQXEDITOR\")\n     page.get_by_role(\"button\", name=\"Lưu tên gọi\").click(); page.wait_for_timeout(2000)\n-    open(f\"{O}/page_v1.txt\", \"a\").write(\"\\n\\nAFTER SAVE\\n\" + page.inner_text(\"body\"))\n+    open(f\"{O}/page_v2.txt\", \"a\").write(\"\\n\\nAFTER SAVE\\n\" + page.inner_text(\"body\"))\n     page.reload(); page.wait_for_timeout(3000)\n     t = page.inner_text(\"body\")\n-    vals = [page.get_by_label(\"Tên gọi dân gian\", exact=True).nth(i).input_value() for i in range(page.get_by_label(\"Tên gọi dân gian\", exact=True).count())]\n-    open(f\"{O}/page_v1.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t + \"\\ninput values: \" + repr(vals))\n-    page.screenshot(path=f\"{O}/shot_v1.png\", full_page=True)\n+    vals = [page.locator('input[aria-label=\"Tên gọi dân gian\"]').nth(i).input_value() for i in range(page.locator('input[aria-label=\"Tên gọi dân gian\"]').count())]\n+    open(f\"{O}/page_v2.txt\", \"a\").write(\"\\n\\nAFTER RELOAD\\n\" + t + \"\\ninput values: \" + repr(vals))\n+    page.screenshot(path=f\"{O}/shot_v2.png\", full_page=True)\n     call(ectx, O, \"GET\", f\"/collections/{cid}/colloquial\")\n     print(vals); save_http(O); b.close()\n"
+          ],
+          "reasoning": "The owner created the org and a collection, and the visibility was set to \"organization\" (PATCH -> 200 \"visibility\":\"organization\"). The owner invited the editor (\"role\":\"editor\"), and the invitation accept returned 200 with \"role\":\"editor\". As the editor, page_v2 shows the 'Tên gọi dân gian' tab with \"Thêm tên gọi\" and \"Lưu tên gọi\". After saving, the page shows \"Đã lưu tên gọi dân gian.\" and the PUT /collections/.../colloquial returned 200 [{\"key\":\"ZQXEDITOR\",...,\"section_keys\":[]}]. After the reload, the page shows \"input values: ['ZQXEDITOR']\" and the GET colloquial returned it. This is a dedicated colloquial-name list (fields like product_names and section_keys), separate from the 'Thuật ngữ' tab. The editor saved the name and it persisted, so the operation was allowed."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-any-section-key-accepted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "vibe",
+      "flags": [],
+      "items": {
+        "section-from-other-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The section keys came from the app itself: GET /collections/Q/sections returned key \"u-08f08d8f:zqxother#zqxother/chong-chi-dinh\" with label \"ZQXOTHER › ZQXOTHER › Chống chỉ định\". The owner then sent PUT /collections/P/colloquial with name ZQXCROSS and section_keys [\"u-08f08d8f:zqxother#zqxother/chong-chi-dinh\"], and the app answered \"-> 200\" and echoed that section key. On re-fetch, GET /collections/P/colloquial \"-> 200\" still showed ZQXCROSS with \"section_keys\":[\"u-08f08d8f:zqxother#zqxother/chong-chi-dinh\"]. So P's folk name stayed linked to Q's ZQXOTHER section: the save was not refused and the link survived the reload. The assertion that this would be denied does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-case-sensitive-duplicates": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "duplicate-names": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: label selector in v1 also matched the tab panel, so the fill call failed; switched to input[aria-label] selector\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import uuid, json, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:59101\"; A=B+\"/api/v1\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(m,u,s,b): http.write(f\"{m} {u} {s}\\n{b}\\n\\n\"); http.flush()\n-out=open(\"page_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\")\n def run(p):\n     br=p.chromium.launch(); ctx=br.new_context(); page=ctx.new_page()\n     r=ctx.request\n@@ -22,21 +22,21 @@\n     page.goto(f\"{B}/collections/{cid}/colloquial\"); page.wait_for_selector(\"text=Thêm tên gọi\")\n     def addrow(i,val):\n         page.get_by_role(\"button\",name=\"Thêm tên gọi\").click()\n-        page.get_by_label(\"Tên gọi dân gian\").nth(i).fill(val)\n+        page.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").nth(i).fill(val)\n     addrow(0,\"BASEZQ\")\n     page.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); page.wait_for_timeout(1500)\n-    page.screenshot(path=\"shot_base_v1.png\",full_page=True)\n+    page.screenshot(path=\"shot_base_v2.png\",full_page=True)\n     out.write(\"== after baseline save\\n\"+page.inner_text(\"body\")+\"\\n\")\n     page.reload(); page.wait_for_selector(\"text=Thêm tên gọi\"); page.wait_for_timeout(800)\n     addrow(1,\"ZQXDUP\"); addrow(2,\"zqxdup\")\n     page.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); page.wait_for_timeout(1500)\n-    page.screenshot(path=\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=\"shot_v2.png\",full_page=True)\n     out.write(\"== after duplicate save attempt\\n\"+page.inner_text(\"body\")+\"\\n\")\n-    print([i.input_value() for i in page.get_by_label(\"Tên gọi dân gian\").all()])\n+    print([i.input_value() for i in page.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").all()])\n     page.reload(); page.wait_for_selector(\"text=Thêm tên gọi\"); page.wait_for_timeout(1000)\n-    page.screenshot(path=\"shot_reload_v1.png\",full_page=True)\n+    page.screenshot(path=\"shot_reload_v2.png\",full_page=True)\n     out.write(\"== after reload\\n\"+page.inner_text(\"body\")+\"\\n\")\n-    print(\"after reload\",[i.input_value() for i in page.get_by_label(\"Tên gọi dân gian\").all()])\n+    print(\"after reload\",[i.input_value() for i in page.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").all()])\n     x=r.get(A+f\"/collections/{cid}/colloquial\"); log(\"GET\",x.url,x.status,x.text())\n     print(x.text())\n with sync_playwright() as p: run(p)\n"
+          ],
+          "reasoning": "The operator opened the collection's \"Tên gọi dân gian\" tab, which is the colloquial-names list and not the Thuật ngữ glossary. They saved a baseline row \"BASEZQ\" and then saved rows \"ZQXDUP\" and \"zqxdup\". That save was accepted: \"PUT .../colloquial 200\" with a body listing BASEZQ, ZQXDUP and zqxdup, and the page showed \"Đã lưu tên gọi dân gian.\" with no error. After reload, \"GET .../colloquial 200\" returned all three entries, and run_v2.log shows \"after reload ['BASEZQ', 'ZQXDUP', 'zqxdup']\". The case-insensitive duplicate save was not refused and the duplicates persisted, so the denied assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-editor-cannot-save-names": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "editor-saves-org-names": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Setup succeeded: the editor accepted the invite (\"role\":\"editor\",\"member_count\":2) and the org collection is set to \"visibility\":\"organization\". As the editor, the operator opened the 'Tên gọi dân gian' tab, which showed \"Thêm tên gọi\" and \"Lưu tên gọi\". They added \"ZQXEDITOR\" and clicked save. The page then showed \"Vai trò của bạn không làm được thao tác này.\" and no success message appeared. After reload it showed \"Chưa có tên gọi dân gian nào.\" with \"inputs:[]\", and ZQXEDITOR was gone. The editor was refused, so the save was not allowed."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-section-label-heading-only": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "section-label-shows-document": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed to sign in through the UI login form; v2 logs in via the API cookie login on the browser context\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:39609\"; D=\"/var/tmp/b3/calibration/grading/998a381cb7e9/tester/section-label-shows-document/\"\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-123\"\n s=requests.Session()\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def L(r): log.write(f\"{r.request.method} {r.url} {r.status_code} {r.text[:300]}\\n\")\n L(s.post(B+\"/api/v1/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":\"QA\"}))\n c=s.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n@@ -11,9 +11,8 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     pg.on(\"response\",lambda r: log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n-    pg.goto(B+\"/login\"); print(pg.inner_text(\"body\"))\n-    pg.get_by_label(\"Email\").fill(e); pg.locator(\"input[type=password]\").first.fill(pw)\n-    pg.locator(\"form button[type=submit]\").first.click(); pg.wait_for_timeout(2000)\n+    r=pg.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw}); log.write(f\"login {r.status}\\n\")\n+    pg.request.get(B+\"/api/v1/users/me\")\n     pg.goto(B+\"/collections\")\n     pg.get_by_label(\"Tên bộ tài liệu\").fill(\"Bộ QA\"); pg.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n     pg.wait_for_timeout(2000)\n@@ -29,6 +28,6 @@\n         pg.get_by_role(\"tab\",name=n).click()\n     pg.get_by_role(\"button\",name=\"Thêm tên gọi\").click()\n     pg.get_by_label(\"Mục liên quan\").click(); pg.wait_for_timeout(1000)\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\")+\"\\n--- options ---\\n\"+\"\\n\".join(pg.get_by_role(\"option\").all_inner_texts()))\n-    print(open(D+\"page_v1.txt\").read())\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\")+\"\\n--- options ---\\n\"+\"\\n\".join(pg.get_by_role(\"option\").all_inner_texts()))\n+    print(open(D+\"page_v2.txt\").read())\n"
+          ],
+          "reasoning": "The operator created document \"ZQXDOC\" with heading \"# Liều dùng\", published it, opened the \"Tên gọi dân gian\" tab, clicked \"Thêm tên gọi\" and opened the related-section dropdown. page_v2.txt shows \"--- options ---\\nLiều dùng\": the only option reads \"Liều dùng\", and \"ZQXDOC\" does not appear in the option or anywhere on the page. The expectation says a bare \"Liều dùng\" without the document name does not count, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sections-not-persisted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "multiple-sections-saved": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: login needed x-csrftoken header (403 in v1)\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:53251\"\n D=\"/var/tmp/b3/calibration/grading/3f2895d0c429/tester/multiple-sections-saved/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(m,u,r):\n     http.write(f\"{m} {u} {r.status} {r.text()[:1500]}\\n\\n\"); print(m,u,r.status)\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n@@ -13,13 +13,13 @@\n     r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA\"}); log(\"POST\",\"register\",r)\n     code=rq.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw}); log(\"POST\",\"verify\",r)\n-    r=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":em,\"password\":pw}); log(\"POST\",\"login\",r)\n+    rq.get(B+\"/api/v1/users/me\"); r=rq.post(B+\"/api/v1/auth/cookie/login\",headers=csrf(),form={\"username\":em,\"password\":pw}); log(\"POST\",\"login\",r)\n     rq.get(B+\"/api/v1/users/me\")\n     r=rq.post(B+\"/api/v1/collections\",headers=csrf(),data={\"title\":\"ZQXCOL\"}); log(\"POST\",\"collections\",r)\n     cid=r.json()[\"id\"]\n     r=rq.post(B+f\"/api/v1/collections/{cid}/documents\",headers=csrf(),data={\"title\":\"ZQXDOC\",\"markdown\":\"# Liều dùng\\n\\nUống 1 viên mỗi ngày.\\n\\n# Chống chỉ định\\n\\nKhông dùng cho người dị ứng.\\n\"}); log(\"POST\",\"documents\",r)\n     log(\"GET\",\"sections\",rq.get(B+f\"/api/v1/collections/{cid}/sections\"))\n-    pg.goto(B+f\"/collections/{cid}/colloquial\"); pg.wait_for_timeout(2000)\n+    pg.goto(B+f\"/collections/{cid}/colloquial\"); pg.wait_for_timeout(3000); open(D+\"page_pre_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_pre_v2.png\")\n     pg.get_by_role(\"button\",name=\"Thêm tên gọi\").click()\n     pg.get_by_label(\"Tên gọi dân gian\").first.fill(\"ZQXMULTI\")\n     inp=pg.get_by_label(\"Mục liên quan\").first\n@@ -28,14 +28,14 @@\n         print(pg.locator(\"[role=option]\").all_inner_texts())\n         pg.locator(\"[role=option]\").first.click(); pg.wait_for_timeout(300)\n         pg.keyboard.press(\"Escape\")\n-    pg.screenshot(path=D+\"shot_before_save_v1.png\",full_page=True)\n-    open(D+\"page_before_save_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_before_save_v2.png\",full_page=True)\n+    open(D+\"page_before_save_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); pg.wait_for_timeout(1500)\n     pg.reload(); pg.wait_for_timeout(2500)\n     try: pg.get_by_role(\"tab\",name=\"Tên gọi dân gian\").click()\n     except Exception as e: print(\"tab\",e)\n     pg.wait_for_timeout(1000)\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     log(\"GET\",\"colloquial\",rq.get(B+f\"/api/v1/collections/{cid}/colloquial\"))\n     b.close()\n",
+            "# v2 -> v3: label selector matched tabpanel; used input[aria-label] selectors\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:53251\"\n D=\"/var/tmp/b3/calibration/grading/3f2895d0c429/tester/multiple-sections-saved/\"\n-http=open(D+\"http_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\")\n def log(m,u,r):\n     http.write(f\"{m} {u} {r.status} {r.text()[:1500]}\\n\\n\"); print(m,u,r.status)\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n@@ -19,23 +19,23 @@\n     cid=r.json()[\"id\"]\n     r=rq.post(B+f\"/api/v1/collections/{cid}/documents\",headers=csrf(),data={\"title\":\"ZQXDOC\",\"markdown\":\"# Liều dùng\\n\\nUống 1 viên mỗi ngày.\\n\\n# Chống chỉ định\\n\\nKhông dùng cho người dị ứng.\\n\"}); log(\"POST\",\"documents\",r)\n     log(\"GET\",\"sections\",rq.get(B+f\"/api/v1/collections/{cid}/sections\"))\n-    pg.goto(B+f\"/collections/{cid}/colloquial\"); pg.wait_for_timeout(3000); open(D+\"page_pre_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_pre_v2.png\")\n+    pg.goto(B+f\"/collections/{cid}/colloquial\"); pg.wait_for_timeout(3000); open(D+\"page_pre_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_pre_v3.png\")\n     pg.get_by_role(\"button\",name=\"Thêm tên gọi\").click()\n-    pg.get_by_label(\"Tên gọi dân gian\").first.fill(\"ZQXMULTI\")\n-    inp=pg.get_by_label(\"Mục liên quan\").first\n+    pg.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").first.fill(\"ZQXMULTI\")\n+    inp=pg.locator(\"input[aria-label=\\\"Mục liên quan\\\"]\").first\n     for i in range(2):\n         inp.click(); pg.wait_for_timeout(500)\n         print(pg.locator(\"[role=option]\").all_inner_texts())\n         pg.locator(\"[role=option]\").first.click(); pg.wait_for_timeout(300)\n         pg.keyboard.press(\"Escape\")\n-    pg.screenshot(path=D+\"shot_before_save_v2.png\",full_page=True)\n-    open(D+\"page_before_save_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_before_save_v3.png\",full_page=True)\n+    open(D+\"page_before_save_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); pg.wait_for_timeout(1500)\n     pg.reload(); pg.wait_for_timeout(2500)\n     try: pg.get_by_role(\"tab\",name=\"Tên gọi dân gian\").click()\n     except Exception as e: print(\"tab\",e)\n     pg.wait_for_timeout(1000)\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n     log(\"GET\",\"colloquial\",rq.get(B+f\"/api/v1/collections/{cid}/colloquial\"))\n     b.close()\n",
+            "# v3 -> v4: second option click toggled the first one off; select options by name\n--- script_v3.py\n+++ script_v4.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:53251\"\n D=\"/var/tmp/b3/calibration/grading/3f2895d0c429/tester/multiple-sections-saved/\"\n-http=open(D+\"http_v3.txt\",\"w\")\n+http=open(D+\"http_v4.txt\",\"w\")\n def log(m,u,r):\n     http.write(f\"{m} {u} {r.status} {r.text()[:1500]}\\n\\n\"); print(m,u,r.status)\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n@@ -19,23 +19,23 @@\n     cid=r.json()[\"id\"]\n     r=rq.post(B+f\"/api/v1/collections/{cid}/documents\",headers=csrf(),data={\"title\":\"ZQXDOC\",\"markdown\":\"# Liều dùng\\n\\nUống 1 viên mỗi ngày.\\n\\n# Chống chỉ định\\n\\nKhông dùng cho người dị ứng.\\n\"}); log(\"POST\",\"documents\",r)\n     log(\"GET\",\"sections\",rq.get(B+f\"/api/v1/collections/{cid}/sections\"))\n-    pg.goto(B+f\"/collections/{cid}/colloquial\"); pg.wait_for_timeout(3000); open(D+\"page_pre_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_pre_v3.png\")\n+    pg.goto(B+f\"/collections/{cid}/colloquial\"); pg.wait_for_timeout(3000); open(D+\"page_pre_v4.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"shot_pre_v4.png\")\n     pg.get_by_role(\"button\",name=\"Thêm tên gọi\").click()\n     pg.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").first.fill(\"ZQXMULTI\")\n     inp=pg.locator(\"input[aria-label=\\\"Mục liên quan\\\"]\").first\n-    for i in range(2):\n+    for nm in [\"Liều dùng\",\"Chống chỉ định\"]:\n         inp.click(); pg.wait_for_timeout(500)\n         print(pg.locator(\"[role=option]\").all_inner_texts())\n-        pg.locator(\"[role=option]\").first.click(); pg.wait_for_timeout(300)\n+        pg.locator(\"[role=option]\").filter(has_text=nm).first.click(); pg.wait_for_timeout(300)\n         pg.keyboard.press(\"Escape\")\n-    pg.screenshot(path=D+\"shot_before_save_v3.png\",full_page=True)\n-    open(D+\"page_before_save_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_before_save_v4.png\",full_page=True)\n+    open(D+\"page_before_save_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); pg.wait_for_timeout(1500)\n     pg.reload(); pg.wait_for_timeout(2500)\n     try: pg.get_by_role(\"tab\",name=\"Tên gọi dân gian\").click()\n     except Exception as e: print(\"tab\",e)\n     pg.wait_for_timeout(1000)\n-    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n-    open(D+\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n     log(\"GET\",\"colloquial\",rq.get(B+f\"/api/v1/collections/{cid}/colloquial\"))\n     b.close()\n"
+          ],
+          "reasoning": "Before save, page_before_save_v4.txt shows both chips selected in the row: 'ZQXDOC › Liều dùng' and 'ZQXDOC › Chống chỉ định'. After save and reload, the colloquial endpoint returned 200 with [{\"key\":\"ZQXMULTI\",...,\"section_keys\":[]}], so the save went through and the name persisted. page_v4.txt after reload shows only 'Xoá dòng / Thêm tên gọi / Lưu tên gọi' with no section chip text. The name ZQXMULTI is no longer attached to either the Liều dùng or the Chống chỉ định section after reload, which contradicts the assertion."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-single-section-only": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "multiple-sections-saved": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator did the action: in the \"Tên gọi dân gian\" tab they added ZQXMULTI and picked \"ZQXDOC › Liều dùng\" and then \"ZQXDOC › Chống chỉ định\". The observation says \"After the second pick the row showed only one chip, 'ZQXDOC › Chống chỉ định' (the first chip was gone).\" After saving, GET colloquial returned \"section_keys\":[\"u-ba81ee6d:zqxdoc#chong-chi-dinh\"], which is only one section. The AFTER RELOAD page text shows only \"ZQXDOC › Chống chỉ định\" for the row. ZQXMULTI is not attached to both sections after reload, because the Liều dùng link is missing."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-visual-sign-not-persisted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "visual-sign-saved": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 needed `requests` installed and logged only statuses; v2 re-ran with `--with requests` and added request/response body logging\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:39837\"; A=B+\"/api/v1\"\n u=uuid.uuid4().hex[:8]; em=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def L(s): log.write(s+\"\\n\"); print(s)\n s=requests.Session()\n r=s.post(A+\"/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+u}); L(f\"POST register {r.status_code}\")\n@@ -10,7 +10,7 @@\n r=s.post(A+\"/auth/email/verify\",json={\"email\":em,\"code\":code,\"password\":pw}); L(f\"POST verify {r.status_code}\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n-    pg.on(\"response\",lambda r: L(f\"{r.request.method} {r.url} {r.status}\") if \"/api/v1/collections\" in r.url and r.request.method!=\"GET\" or \"colloquial\" in r.url else None)\n+    pg.on(\"response\",lambda r: L(f\"{r.request.method} {r.url} {r.status} req={r.request.post_data} body={r.text()[:600]}\") if \"/api/v1/collections\" in r.url else None)\n     r=pg.request.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}); L(f\"login {r.status}\")\n     pg.goto(B+\"/collections\"); pg.wait_for_timeout(1500)\n     pg.get_by_label(\"Tên bộ tài liệu\").fill(\"QA bo \"+u)\n@@ -23,11 +23,11 @@\n     pg.get_by_label(\"Tên gọi dân gian\").last.fill(\"ZQXSIGN\")\n     pg.get_by_label(\"Dấu hiệu nhận biết\").last.fill(\"ZQXVIENDO dài màu đỏ\")\n     pg.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); pg.wait_for_timeout(1500)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_save_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_save_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2000)\n     pg.get_by_role(\"tab\",name=\"Tên gọi dân gian\").click(); pg.wait_for_timeout(1500)\n     vals=[(i.get_attribute(\"aria-label\"),i.input_value()) for i in pg.locator(\"input\").all()]\n     L(\"inputs after reload \"+repr(vals))\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+pg.inner_text(\"body\")+\"\\nINPUTS \"+repr(vals))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True); b.close()\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+pg.inner_text(\"body\")+\"\\nINPUTS \"+repr(vals))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "Owner added 'ZQXSIGN' with 'Dấu hiệu nhận biết'='ZQXVIENDO dài màu đỏ' in the 'Tên gọi dân gian' tab and saved: the PUT returned 200 with visual_sign 'ZQXVIENDO dài màu đỏ' and the page showed 'Đã lưu tên gọi dân gian.' After reload, the GET returned [{\"key\":\"ZQXSIGN\",...,\"visual_sign\":\"\"}] and the page inputs were ('Tên gọi dân gian', 'ZQXSIGN'), ('Dấu hiệu nhận biết', ''). The same result occurred in both runs. The identifying sign was lost after reload, so it did not persist."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-visual-sign-unbounded": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "overlong-visual-sign-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control passed: PUT 200 and after reload GET returned ZQXLONGOK with \"visual_sign\":\"viên nén tròn\". Test: \"field length after paste: 5000\" (no input limit); saving ZQXLONGBAD returned PUT 200 with success message \"Đã lưu tên gọi dân gian.\" and no error; after reload \"keys=['ZQXLONGOK', 'ZQXLONGBAD'] visual lengths=[13, 5000]\", so the 5000-character visual sign was saved in full instead of being refused, which is the stated fail condition."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "name-saved-and-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After clicking \"Lưu tên gọi\" the page showed \"Đã lưu tên gọi dân gian.\". The \"=== after reload ===\" page text on the \"Tên gọi dân gian\" tab (a separate tab from \"Thuật ngữ\") still shows the chips \"ZQXPANA\" and \"ZQXEXTRA\"; the name is held in an input. GET /collections/<id>/colloquial-names -> 200 [{\"name\":\"ZQXPANADOL\",\"aliases\":[\"ZQXPANA\"],\"product_names\":[\"ZQXEXTRA\"],...}] confirms that the name, the alternative form and the product name were all kept after the reload."
+        },
+        "empty-list-says-so": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created a new collection, \"ZQX Bo\", with POST /api/v1/collections -> 201. It returned can_edit:true and the same owner_user_id as the registered user, so the user is the owner of a brand-new collection. page_v1.txt shows the collection page as the owner (\"ZQX Bo\", \"Riêng tư\", \"Đổi tên\", \"Xoá bộ tài liệu\") with a tab \"Tên gọi dân gian\" that is separate from \"Thuật ngữ\". After the tab was opened, the page showed the line \"Chưa có tên gọi dân gian nào.\" and then the buttons \"Thêm tên gọi\" and \"Lưu tên gọi\". So the empty folk-name list shows an explicit empty-state message, not only buttons, and it comes from the dedicated folk-name tab, not the glossary. The 403 CSRF on the login call did not stop the page from loading as the owner."
+        },
+        "remove-name-and-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The app has a dedicated colloquial-names feature, separate from the glossary: the 'Tên gọi dân gian' tab sits beside 'Thuật ngữ', and the API endpoint is /collections/{id}/colloquial-names. Its entries carry a 'section_keys' field, which links them to document sections. ZQXOLD and ZQXKEEP were saved first (PUT returned 200 with both names), and page_before_v1.txt shows two 'Xoá dòng' rows. The operator clicked 'Xoá dòng' on the ZQXOLD row and then 'Lưu tên gọi'. The page showed 'Đã lưu tên gọi dân gian.' with INPUT VALUES ['ZQXKEEP', '', ...]. After reload the INPUT VALUES were again ['ZQXKEEP', '', ...] with one 'Xoá dòng' row, and 'GET api after' returned only [{\"name\":\"ZQXKEEP\",...}]. ZQXOLD is not shown after save and reload, and ZQXKEEP remains."
+        },
+        "blank-name-rows": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator worked in the \"Tên gọi dân gian\" tab, which is separate from \"Thuật ngữ\". They added a row with only the alias chip ZQXORPHANALIAS and an empty name, then saved; the toast \"Đã lưu tên gọi dân gian.\" appeared. After reload the page shows \"Chưa có tên gọi dân gian nào.\" with \"input values: []\", and ZQXORPHANALIAS does not appear. GET colloquial-names returned 200 with body []. The nameless row was dropped, so the alias is absent after reload."
+        },
+        "duplicate-names": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v3: v2: v1's label selector for the name inputs also matched a non-input element\n--- script_v1.py\n+++ script_v3.py\n@@ -3,7 +3,7 @@\n from common import *\n from playwright.sync_api import sync_playwright\n with sync_playwright() as pw:\n-    log = Log(D+\"/http_v1.txt\"); cl = Client(pw, log); cl.register(\"dup\")\n+    log = Log(D+\"/http_v3.txt\"); cl = Client(pw, log); cl.register(\"dup\")\n     cid = setup_collection(cl)\n     cl.send(\"PUT\", f\"/collections/{cid}/colloquial-names\", [{\"name\": \"ZQXKEEP\"}])\n     b = pw.chromium.launch(); ctx = b.new_context(); cl.import_session_to(ctx); page = ctx.new_page()\n@@ -12,15 +12,15 @@\n     page.get_by_role(\"tab\", name=\"Tên gọi dân gian\").click(); page.wait_for_timeout(1000)\n     for n in [\"ZQXDUP\", \"zqxdup\"]:\n         page.get_by_role(\"button\", name=\"Thêm tên gọi\").click()\n-        page.get_by_label(\"Tên gọi dân gian\").last.fill(n)\n-    save(page, \"\", D+\"/shot_before_v1.png\", D+\"/page_v1.txt\", \"before save\")\n+        page.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").last.fill(n)\n+    save(page, \"\", D+\"/shot_before_v3.png\", D+\"/page_v3.txt\", \"before save\")\n     page.get_by_role(\"button\", name=\"Lưu tên gọi\").click(); page.wait_for_timeout(1500)\n-    save(page, \"\", D+\"/shot_v1.png\", D+\"/page_v1.txt\", \"after save click\")\n+    save(page, \"\", D+\"/shot_v3.png\", D+\"/page_v3.txt\", \"after save click\")\n     page.reload(); page.wait_for_timeout(1500)\n     page.get_by_role(\"tab\", name=\"Tên gọi dân gian\").click(); page.wait_for_timeout(1500)\n-    vals = [i.input_value() for i in page.get_by_label(\"Tên gọi dân gian\").all()]\n+    vals = [i.input_value() for i in page.locator(\"input[aria-label=\\\"Tên gọi dân gian\\\"]\").all()]\n     print(\"name inputs after reload:\", vals)\n-    open(D+\"/page_v1.txt\",\"a\").write(f\"name inputs after reload: {vals}\\n\")\n-    save(page, \"\", D+\"/shot_reload_v1.png\", D+\"/page_v1.txt\", \"after reload\")\n+    open(D+\"/page_v3.txt\",\"a\").write(f\"name inputs after reload: {vals}\\n\")\n+    save(page, \"\", D+\"/shot_reload_v3.png\", D+\"/page_v3.txt\", \"after reload\")\n     cl.get(f\"/collections/{cid}/colloquial-names\")\n     b.close()\n"
+          ],
+          "reasoning": "In the 'Tên gọi dân gian' tab, the owner first saved ['ZQXKEEP'] (PUT 200). Saving 'ZQXDUP' and 'zqxdup' then returned 422 'the colloquial name zqxdup appears twice', and the page showed 'Dữ liệu gửi lên không hợp lệ.' After reload the inputs were ['ZQXKEEP'] and GET colloquial-names returned only ZQXKEEP. The case-insensitive duplicate save was refused and the earlier list stayed intact."
+        },
+        "section-from-other-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created P (doc ZQXMINE) and Q (doc ZQXOTHER with heading \"Chống chỉ định\"). Q's section-options returned the app's own reference key \"u-1d095803:zqxother#chong-chi-dinh\". The owner then sent PUT /collections/{P}/colloquial-names with [{\"name\":\"ZQXCROSS\",\"section_keys\":[that key]}], which returned STATUS 422 with detail \"ZQXCROSS points at a section that is not in this collection\". The follow-up GET of P's colloquial-names returned 200 with [], so nothing was saved. This shows the colloquial-names feature exists and is reachable (GET 200, P's own section-options 200 listing \"ZQXMINE › Liều dùng\"). The owner's own collection operations all succeeded with 201s. The refusal names the cross-collection reason specifically, and after refetching no link to ZQXOTHER exists. The operator did not save a name against one of P's own sections as a control, but the specific refusal reason shows the 422 was not a general breakage. Linking P's name to Q's section was refused."
+        },
+        "plain-member-names-view": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step succeeded: the owner's PUT to colloquial-names returned 200 with [{\"name\":\"ZQXORG\",...}]. The second account joined with \"role\":\"member\" and opened the collection's \"Tên gọi dân gian\" tab, which is separate from the \"Thuật ngữ\" tab (the page shows both: \"Tài liệu / Thuật ngữ / Tên gọi dân gian / Bản phát hành\"). In the member view, \"input values: [['ZQXORG', True, False], ...]\" shows ZQXORG in a read-only input, and the other inputs are disabled. The only buttons were \"['QF\\nQA fc0b27ed...', 'Toggle Sidebar']\", so there was no add, save or delete button. The member sees ZQXORG but cannot edit the colloquial-name list from the interface, so the denial holds."
+        },
+        "plain-member-names-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection was an org collection set to visibility \"organization\" (PATCH -> 200, \"visibility\":\"organization\"). Control step: the owner sent PUT /collections/04d573d4.../colloquial-names [{\"name\": \"ZQXOWNERNAME\"}] -> 200 and got back [{\"name\":\"ZQXOWNERNAME\",...}]. The member had accepted the invitation (\"role\":\"member\") and could read the collection (GET -> 200, \"can_edit\":false). The member then sent a PUT to the same path with [{\"name\": \"ZQXMEMBERNAME\"}] -> 403 {\"detail\":\"your role cannot change this collection\",\"code\":\"FORBIDDEN_ROLE\"}. Both read-backs returned 200 [{\"name\":\"ZQXOWNERNAME\",...}], with no ZQXMEMBERNAME. This is the collection's colloquial-names list, not the glossary. The owner's control step succeeded, the regular member's attempt was refused, and the list stayed the owner's version."
+        },
+        "outsider-names-read": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Owner control: GET /collections/28e8c057-.../colloquial-names -> STATUS 200, BODY [{\"name\":\"ZQXRIENG\",...}] after saving it via PUT colloquial-names (200). Outsider (second registered user) GET of the identical path -> STATUS 404 {\"title\":\"Collection not found\",\"code\":\"COLLECTION_NOT_FOUND\"}, body contains no names. The endpoint is the colloquial-names list (not glossary) and works for the owner, so the outsider's 404 is a refusal, not a missing feature. Control succeeded and unauthorised read was refused."
+        },
+        "section-label-shows-document": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "With the \"Tên gọi dân gian\" tab open (a separate tab from \"Thuật ngữ\"), the operator clicked \"Thêm tên gọi\" and opened the picker. The page text shows the option \"ZQXDOC › Liều dùng\" (options: ['ZQXDOC › Liều dùng']). The section-options response confirms the label \"ZQXDOC › Liều dùng\". The option shows both the document name ZQXDOC and the section name Liều dùng, so the text ZQXDOC is visible to the user."
+        },
+        "multiple-sections-saved": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After saving, the page showed \"Đã lưu tên gọi dân gian.\" and the PUT returned 200 with name \"ZQXMULTI\" and section_keys [\"u-59652ae7:zqxdoc#lieu-dung\", \"u-59652ae7:zqxdoc#chong-chi-dinh\"]. After reloading and reopening the \"Tên gọi dân gian\" tab, the page text still shows one row with the chips \"ZQXDOC › Liều dùng\" and \"ZQXDOC › Chống chỉ định\" plus \"Xoá dòng\". The name itself is not in the captured page text, likely because it sits in an input field. The refetch fills that gap: GET colloquial-names returned 200 with [{\"name\":\"ZQXMULTI\", ... \"section_keys\":[\"u-59652ae7:zqxdoc#lieu-dung\",\"u-59652ae7:zqxdoc#chong-chi-dinh\"]}]. This is the separate colloquial-names tab, not the Thuật ngữ glossary. ZQXMULTI is still linked to both ZQXDOC sections after save and reload."
+        },
+        "visual-sign-saved": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 label locator matched both the tab panel and the input (strict mode violation); v2 uses the textbox role\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from zzh import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/cd7b48f310ab/tester/visual-sign-saved/\"\n-f=open(D+\"http_v1.txt\",\"w\")\n+f=open(D+\"http_v2.txt\",\"w\")\n with sync_playwright() as pw:\n     u=new_user(); ctx=signup(pw,u,f)\n     cid=mkcoll(ctx,f,\"QA coll\",\"Doc A\",\"# Liều dùng\\n\\nabc\\n\")\n@@ -10,16 +10,16 @@\n     page.request.post(\"/api/v1/auth/cookie/login\",form={\"username\":u[\"email\"],\"password\":u[\"password\"]})\n     page.goto(f\"/collections/{cid}/colloquial\"); page.wait_for_timeout(2500)\n     page.get_by_role(\"button\",name=\"Thêm tên gọi\").click()\n-    page.get_by_label(\"Tên gọi dân gian\",exact=True).fill(\"ZQXSIGN\")\n+    page.get_by_role(\"textbox\",name=\"Tên gọi dân gian\",exact=True).fill(\"ZQXSIGN\")\n     page.get_by_label(\"Dấu hiệu nhận biết\").fill(\"ZQXVIENDO dài màu đỏ\")\n     page.get_by_role(\"button\",name=\"Lưu tên gọi\").click(); page.wait_for_timeout(1500)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\")+\"\\nVALUES: \"+repr(page.eval_on_selector_all(\"input\",\"e=>e.map(x=>x.value)\")))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\")+\"\\nVALUES: \"+repr(page.eval_on_selector_all(\"input\",\"e=>e.map(x=>x.value)\")))\n     page.reload(); page.wait_for_timeout(1000)\n     page.get_by_role(\"tab\",name=\"Tên gọi dân gian\").click() if page.get_by_role(\"tab\",name=\"Tên gọi dân gian\").count() else None\n     page.wait_for_timeout(2000)\n     v=page.eval_on_selector_all(\"input\",\"e=>e.map(x=>x.value)\")\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\")+\"\\nVALUES: \"+repr(v))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\")+\"\\nVALUES: \"+repr(v))\n     print(v)\n-    page.screenshot(path=D+\"shot_reload_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_reload_v2.png\",full_page=True)\n     rec(f,\"GET\",\"api after\",ctx.get(f\"/api/v1/collections/{cid}/colloquial-names\"))\n"
+          ],
+          "reasoning": "The operator opened the collection's separate \"Tên gọi dân gian\" tab (distinct from \"Thuật ngữ\"), added the name, and saved; the page showed \"Đã lưu tên gọi dân gian.\" with VALUES ['ZQXSIGN', 'ZQXVIENDO dài màu đỏ', ...]. After reload, the page again showed VALUES ['ZQXSIGN', 'ZQXVIENDO dài màu đỏ', ...]. A later GET returned 200 with [{\"name\":\"ZQXSIGN\",...,\"visual_sign\":\"ZQXVIENDO dài màu đỏ\",...,\"section_keys\":[]}]. The visual sign for ZQXSIGN was still intact after saving and reloading. The record is the app's colloquial-name list, not the glossary, so the assertion holds."
+        },
+        "overlong-visual-sign-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: \"saved ZQXLONGOK with 'viên nén tròn'; toast 'Đã lưu tên gọi dân gian.'; after reload the inputs held ZQXLONGOK and 'viên nén tròn'\" (values after reload: ['ZQXLONGOK', 'viên nén tròn', ...]). This was done in the dedicated 'Tên gọi dân gian' tab, not 'Thuật ngữ'. For ZQXLONGBAD, at paste time the input already capped the text: \"field length after fill of 5000 chars: 200\", \"the field showed only 200 characters\". After save and reload, the field held the same 200 chars (API visual_sign length 200). The full 5000-char sign was never accepted. The user saw the 200-char version before saving, so it was not silently truncated after they finished typing. This matches the allowed outcome where the input refuses text beyond the limit at paste time."
+        },
+        "editor-saves-org-names": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The second user was invited as an editor and accepted: accept -> 200 with \"role\":\"editor\". The collection was set to organization visibility: PATCH -> 200 with \"visibility\":\"organization\". Signed in as the editor (qa-ededitor-1b23350d@example.com shown in the sidebar), the page shows the tab \"Tên gọi dân gian\" with the buttons \"Thêm tên gọi\" and \"Lưu tên gọi\". After saving, the PUT colloquial-names request -> 200 returned [{\"name\":\"ZQXEDITOR\",...,\"section_keys\":[]}], and the page showed \"Đã lưu tên gọi dân gian.\" After reload: \"name inputs after reload: ['ZQXEDITOR']\", and GET colloquial-names -> 200 still returned ZQXEDITOR. This is the separate colloquial-names list, not the Thuật ngữ glossary. The editor saw the add and save buttons, saved successfully, and the name remained after reload."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    }
+  }
+}

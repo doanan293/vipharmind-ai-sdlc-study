@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/collections.py b/backend/src/pharma_agent/application/corpus/collections.py
+index 8625d4c..801ad00 100644
+--- a/backend/src/pharma_agent/application/corpus/collections.py
++++ b/backend/src/pharma_agent/application/corpus/collections.py
+@@ -288,7 +288,7 @@ class CollectionService:
+             else await self._sources.text_usage(owner),
+             text_limit=text_limit,
+             collections_used=await self._collections.count_owned(owner),
+-            collections_limit=count_limit,
++            collections_limit=self._quotas.user_collections,
+         )
+ 
+     # Changes ------------------------------------------------------------------------

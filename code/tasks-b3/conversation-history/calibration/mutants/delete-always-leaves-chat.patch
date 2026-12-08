@@ -1,0 +1,15 @@
+diff --git a/frontend/app/features/conversations/components/DeleteConversationDialog.tsx b/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
+index b8e6cfa..4ec61f3 100644
+--- a/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
++++ b/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
+@@ -53,9 +53,7 @@ export function DeleteConversationDialog({
+         onSuccess: () => {
+           removeConversationFromCache(queryClient, deletedId)
+           onClose()
+-          if (deletedId === activeConversationId) {
+-            void navigate("/chat", { replace: true })
+-          }
++          void navigate("/chat", { replace: true })
+         },
+         onError: () => {
+           toast.add({ title: t("conversations.deleteFailed"), type: "error" })

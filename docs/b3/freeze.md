@@ -1,0 +1,28 @@
+# B3: nhiệm vụ đã chốt cho lượt chính
+
+Mỗi dòng: thời điểm chốt, nhiệm vụ, clean_sha, sha256 (12 ký tự) của từng file.
+
+| 2026-11-27T22:52:32 | active-sessions | 39dbf0af | brief.md=96ec9859bb91 prompt.md=b3abefc01562 checklist.toml=ce6fd8103a1b smoke.md=d7b03fec992f regression.txt=da8d8edcee42 remove.patch=50d3d0b9c4c8 task.toml=55b4f2e6c9a8 |
+| 2026-11-28T00:43:43 | active-sessions | 39dbf0af | brief.md=96ec9859bb91 prompt.md=b3abefc01562 checklist.toml=75a5d636ed72 smoke.md=d7b03fec992f regression.txt=da8d8edcee42 remove.patch=50d3d0b9c4c8 task.toml=55b4f2e6c9a8 |
+| 2026-11-28T00:43:43 | admin-console | 39dbf0af | brief.md=bceddce3c854 prompt.md=50e975fa9eb8 checklist.toml=fe0a2f2ce333 smoke.md=5a2a7dc653d3 regression.txt=68a43a4487a5 remove.patch=6102f835af9e task.toml=e2c92cf0a048 |
+| 2026-11-28T01:03:53 | audit-log | 39dbf0af | brief.md=00177af210ef prompt.md=1a73caa924e6 checklist.toml=4b9daa4fa39b smoke.md=f46957049642 regression.txt=13a8257ad97b remove.patch=168004b9c6ad task.toml=7c5d0d793823 |
+| 2026-11-28T01:17:59 | collection-visibility | 39dbf0af | brief.md=0d143462e2db prompt.md=318b5eb96d72 checklist.toml=65f8555e1fc3 smoke.md=5b8de9175f7e regression.txt=357df54e13f5 remove.patch=010c51036880 task.toml=1c2c5cd38282 |
+| 2026-11-28T01:39:08 | content-quotas | 39dbf0af | brief.md=9d80054d9f81 prompt.md=f672e0135d58 checklist.toml=a2f5d782db28 smoke.md=3b7af243f383 regression.txt=4f03c93d1282 remove.patch=4ae8c364c110 task.toml=369e6ee24b51 |
+| 2026-11-28T01:41:10 | colloquial-names | 39dbf0af | brief.md=9b4c14b3fe86 prompt.md=e8db68ea2968 checklist.toml=b239105a8810 smoke.md=2d2a75a54f0e regression.txt=aea2251a8424 remove.patch=a7a631474c77 task.toml=afc8e52dda09 |
+| 2026-11-28T01:47:14 | contact-change | 39dbf0af | brief.md=8c918c29c071 prompt.md=0c0a5458a9d4 checklist.toml=224572136a8d smoke.md=005f4180dc9c regression.txt=fdefda5ce7a8 remove.patch=7293f024dffb task.toml=ea9c088ff8db |
+| 2026-11-28T01:55:22 | conversation-history | 39dbf0af | brief.md=2898b2ef993a prompt.md=c47df743f375 checklist.toml=cf968507a90e smoke.md=e1def5b610cc regression.txt=74d8d04b490f remove.patch=5b0ba84b702a task.toml=d4229b19606a |
+| 2026-11-28T02:09:41 | document-upload | 39dbf0af | brief.md=4384c9cb4aad prompt.md=87f3c0f67698 checklist.toml=fb1afba22c27 smoke.md=74edc5b8b38e regression.txt=a90475ed82ff remove.patch=e78a86f6598e task.toml=ebabf01a5f03 |
+| 2026-11-28T02:13:47 | conversation-source-scope | 39dbf0af | brief.md=b5138c5f80ac prompt.md=7c95f31084ea checklist.toml=c0c611423a2c smoke.md=c211aa433c07 regression.txt=ae9938f0bfb0 remove.patch=60f271317686 task.toml=0dfab250b658 |
+| 2026-11-28T02:16:51 | citation-detail | 39dbf0af | brief.md=ec3051df2cd3 prompt.md=166263fa6934 checklist.toml=672a9882a1e3 smoke.md=e38748e3fc2c regression.txt=c88245598de5 remove.patch=a6ba7790b1a8 task.toml=8959354695c3 |
+| 2026-11-28T02:25:03 | glossary | 39dbf0af | brief.md=2aa6b7b7340c prompt.md=4cc46f450464 checklist.toml=34a0e8fb84c4 smoke.md=6861606bc61c regression.txt=b68a98d44581 remove.patch=a964e95ead7c task.toml=fa59eb0acc5e |
+| 2026-11-28T02:43:35 | invitations | 39dbf0af | brief.md=70b113434f49 prompt.md=327f4a729ada checklist.toml=08e11727f844 smoke.md=4d6f9b13229d regression.txt=00ae4ff71122 remove.patch=279752140b4d task.toml=71e00d65e58f |
+| 2026-11-28T03:14:38 | glossary | 39dbf0af | brief.md=2aa6b7b7340c prompt.md=4cc46f450464 checklist.toml=915049ca5a49 smoke.md=6861606bc61c regression.txt=b68a98d44581 remove.patch=a964e95ead7c task.toml=fa59eb0acc5e |
+| 2026-11-28T03:19:47 | invitations | 39dbf0af | brief.md=70b113434f49 prompt.md=327f4a729ada checklist.toml=fb76c780c6d5 smoke.md=4d6f9b13229d regression.txt=00ae4ff71122 remove.patch=279752140b4d task.toml=71e00d65e58f |
+| 2026-11-28T03:24:57 | member-management | 39dbf0af | brief.md=c7b1a02f3742 prompt.md=376dc9e65d3a checklist.toml=47d97ec09894 smoke.md=1a682b862806 regression.txt=59bc5ccfcdcd remove.patch=1dee8987f39c task.toml=6739b8993156 |
+| 2026-11-28T03:31:14 | password-reset | 39dbf0af | brief.md=8135d542a6c4 prompt.md=95405fbe704d checklist.toml=0758dc9bf684 smoke.md=5c00778f9249 regression.txt=9b772307945f remove.patch=c2b3f70a35c0 task.toml=443f094faa0a |
+| 2026-11-28T03:33:19 | language-switch | 39dbf0af | brief.md=a0e0fb4ec6bc prompt.md=1bb51a35ce8c checklist.toml=81b5ceae3c93 smoke.md=b6a1a6564ba3 regression.txt=433a36a1ad19 remove.patch=f96028118226 task.toml=495ad99fdc12 |
+| 2026-11-28T03:50:53 | phone-sign-in | 39dbf0af | brief.md=fa23d10e198c prompt.md=23e74d4fb58f checklist.toml=a2ac3d784dd8 smoke.md=fb14081b9e51 regression.txt=ef5856af42ff remove.patch=0a51e72cf9d8 task.toml=9fe62ccff99a |
+| 2026-11-28T03:52:56 | profile-and-password | 39dbf0af | brief.md=a1d16653584b prompt.md=a1720564ba75 checklist.toml=cff1b47680c1 smoke.md=5635e945e566 regression.txt=e15fbf244c5c remove.patch=8df7d75d38a7 task.toml=848cf11cc597 |
+| 2026-11-28T04:39:57 | publish-and-releases | 39dbf0af | brief.md=a346534e169b prompt.md=1653a699ebe8 checklist.toml=313b9b6c3183 smoke.md=91fd27a91326 regression.txt=b4645d8c6b8b remove.patch=c271cce3f4a9 task.toml=6f073d093307 |
+| 2026-11-28T04:59:36 | rate-limiting | 39dbf0af | brief.md=7c876be5a519 prompt.md=703ed9a142c8 checklist.toml=11cb37224b62 smoke.md=c3fc547c4b4a regression.txt=b39310e48497 remove.patch=6bff09767994 task.toml=d92c833a774d |
+| 2026-11-28T08:55:56 | publish-and-releases | 39dbf0af | brief.md=a346534e169b prompt.md=1653a699ebe8 checklist.toml=56da702f34a6 smoke.md=c8eb22b1c96d regression.txt=b4645d8c6b8b remove.patch=c271cce3f4a9 task.toml=662e9ab4e313 calibration/reference-fix.patch=1ed67023544e |

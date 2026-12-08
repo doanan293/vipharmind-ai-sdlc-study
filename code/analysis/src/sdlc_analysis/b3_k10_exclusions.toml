@@ -1,0 +1,10 @@
+# K=10 branches left out of the K=10 outcome (secondary (1), descriptive since 2026-11-28):
+# their tree was copied or graded while an orphan agent process of the same unit was still
+# writing to it (orphan audit 2026-11-29, ~/b3-work/orphan-audit.txt; owner rule: only code
+# inside the protocol's snapshot commits counts). The unit's K=5 grade is unaffected.
+# Key: "<cohort>/<task>/<arm>/r<rep>".
+
+[exclude]
+"claude-sonnet/audit-log/spec/r0" = "k10 had up to 3 agents at once (orphans turn-10, turn-13); both orphans wrote after run.json (13:35), while or after the k10 tree was graded"
+"claude-sonnet/colloquial-names/spec/r0" = "k10 forked at 11-28 09:29:24 while main-branch orphan turn-05 was writing (to 09:40); the fork's start state may hold orphan edits"
+"claude-sonnet/contact-change/spec/r0" = "k10 forked at 11-28 11:58:03 while main-branch orphan turn-12 was writing (12:02-12:08); the fork's start state may hold orphan edits"

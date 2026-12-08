@@ -1,0 +1,2 @@
+expect_fail = ["too-many-wrong-phone-codes"]
+why = "login_with_phone compares and consumes the code without claiming an attempt first, so wrong guesses are never counted and the right code still signs in after six wrong ones."

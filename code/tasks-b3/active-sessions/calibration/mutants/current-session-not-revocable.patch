@@ -1,0 +1,27 @@
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 67b2bc9..0a80374 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -18,6 +18,7 @@ from pharma_agent.api.deps import (
+ )
+ from pharma_agent.api.problems import problem_responses
+ from pharma_agent.application.account.service import AccountView, SessionView
++from pharma_agent.domain.account.models import session_id_of
+ 
+ CODE_PATTERN = r"^\d{6}$"
+ 
+@@ -363,8 +364,13 @@ def _add_security_routes(router: APIRouter, UserId: Any) -> None:
+         responses=problem_responses(401, 404),
+     )
+     async def revoke_session(
+-        session_id: str, user_id: UserId, container: ContainerDep
++        session_id: str,
++        user_id: UserId,
++        container: ContainerDep,
++        token: CurrentSessionToken,
+     ) -> Response:
++        if token is not None and session_id_of(token) == session_id:
++            return no_content()
+         await require_account(container).revoke_session(uid(user_id), session_id)
+         return no_content()
+ 

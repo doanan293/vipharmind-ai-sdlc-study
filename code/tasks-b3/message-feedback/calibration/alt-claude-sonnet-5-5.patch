@@ -1,0 +1,2649 @@
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index f628c09..964d344 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -27,6 +27,7 @@ from pharma_agent.api.routers.health import build_health_router
+ from pharma_agent.api.routers.invitations import build_invitations_router
+ from pharma_agent.api.routers.jobs import build_jobs_router
+ from pharma_agent.api.routers.maintenance import build_maintenance_router
++from pharma_agent.api.routers.messages import build_messages_router
+ from pharma_agent.api.routers.organizations import build_organizations_router
+ from pharma_agent.infrastructure.auth.users import build_auth, include_auth_routes
+ from pharma_agent.infrastructure.container import ContainerFactory, open_container
+@@ -87,6 +88,7 @@ def create_app(
+     api.include_router(build_chat_router(current_user_id))
+     api.include_router(build_conversations_router(current_user_id))
+     api.include_router(build_citations_router(current_user_id))
++    api.include_router(build_messages_router(current_user_id))
+     current_actor = actor_dependency(current_user_id)
+     api.include_router(build_organizations_router(current_actor))
+     api.include_router(build_invitations_router(current_actor))
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index 64d14a3..c534638 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -32,6 +32,8 @@ from pharma_agent.application.errors import (
+     ConversationNotFound,
+     ForbiddenRole,
+     InvalidInput,
++    MessageNotFound,
++    MessageNotRatable,
+     OrganizationNotFound,
+     PayloadTooLarge,
+     ServiceUnavailable,
+@@ -77,8 +79,10 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     PhoneAlreadyUsed: 409,
+     LastSignInMethod: 409,
+     ConversationNotFound: 404,
++    MessageNotFound: 404,
+     CitationNotFound: 404,
+     PayloadTooLarge: 413,
++    MessageNotRatable: 422,
+     InvalidInput: 422,
+     ServiceUnavailable: 503,
+ }
+diff --git a/backend/src/pharma_agent/api/routers/messages.py b/backend/src/pharma_agent/api/routers/messages.py
+new file mode 100644
+index 0000000..1ad204d
+--- /dev/null
++++ b/backend/src/pharma_agent/api/routers/messages.py
+@@ -0,0 +1,37 @@
++from typing import Annotated
++
++from fastapi import APIRouter, Depends, Path
++
++from pharma_agent.api.deps import ContainerDep, UserIdDependency
++from pharma_agent.api.problems import problem_responses
++from pharma_agent.api.schemas import MESSAGE_ID_PATTERN, MessageFeedbackRequest
++from pharma_agent.application.conversation.ui_message import MessageFeedbackView
++
++MessageId = Annotated[str, Path(pattern=MESSAGE_ID_PATTERN)]
++
++
++def build_messages_router(current_user_id: UserIdDependency) -> APIRouter:
++    router = APIRouter(
++        prefix="/messages",
++        tags=["messages"],
++        responses=problem_responses(401, 404, 422, 503),
++    )
++    UserId = Annotated[str, Depends(current_user_id)]
++
++    @router.put("/{message_id}/feedback", response_model=MessageFeedbackView)
++    async def rate_message(
++        message_id: MessageId,
++        body: MessageFeedbackRequest,
++        user_id: UserId,
++        container: ContainerDep,
++    ) -> MessageFeedbackView:
++        """Rate an answer of one's own conversation; the new rating replaces the old."""
++        return await container.conversations.rate_message(
++            user_id,
++            message_id,
++            rating=body.rating,
++            reasons=body.reasons,
++            note=body.note,
++        )
++
++    return router
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 57d6c4d..fd2d951 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -3,6 +3,12 @@ from typing import Literal
+ 
+ from pydantic import BaseModel, Field
+ 
++from pharma_agent.application.conversation.feedback import (
++    MAX_NOTE_CHARS,
++    FeedbackRating,
++    FeedbackReason,
++)
++
+ CONVERSATION_ID_PATTERN = r"^[0-9a-f]{32}$"
+ MESSAGE_ID_PATTERN = CONVERSATION_ID_PATTERN
+ 
+@@ -21,6 +27,19 @@ class UpdateConversationRequest(BaseModel):
+     collection_ids: list[uuid.UUID] | None = None
+ 
+ 
++class MessageFeedbackRequest(BaseModel):
++    """The user's whole rating of an answer; it replaces any earlier one.
++
++    Reasons and note only go with `down`.
++    """
++
++    rating: FeedbackRating
++    reasons: list[FeedbackReason] = Field(
++        default_factory=list, max_length=len(FeedbackReason)
++    )
++    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
++
++
+ class HealthResponse(BaseModel):
+     status: Literal["ok", "degraded"]
+     agent: bool
+diff --git a/backend/src/pharma_agent/application/conversation/feedback.py b/backend/src/pharma_agent/application/conversation/feedback.py
+new file mode 100644
+index 0000000..acf690c
+--- /dev/null
++++ b/backend/src/pharma_agent/application/conversation/feedback.py
+@@ -0,0 +1,9 @@
++"""Feedback vocabulary the API layer speaks, re-exported from the domain."""
++
++from pharma_agent.domain.conversation.feedback import (
++    MAX_NOTE_CHARS,
++    FeedbackRating,
++    FeedbackReason,
++)
++
++__all__ = ["MAX_NOTE_CHARS", "FeedbackRating", "FeedbackReason"]
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index 6b20835..1517ab7 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -1,3 +1,4 @@
++import logging
+ import uuid
+ from collections.abc import Sequence
+ from datetime import datetime
+@@ -6,17 +7,32 @@ from enum import Enum
+ from pydantic import BaseModel
+ 
+ from pharma_agent.application.conversation.citations import CitationDetail
+-from pharma_agent.application.conversation.ui_message import UIMessage, ui_message_of
++from pharma_agent.application.conversation.ui_message import (
++    MessageFeedbackView,
++    UIMessage,
++    ui_message_of,
++)
+ from pharma_agent.application.errors import (
+     CitationNotFound,
+     ConversationNotFound,
+     InvalidInput,
++    MessageNotFound,
++    MessageNotRatable,
+ )
+ from pharma_agent.application.pagination import decode_cursor, encode_cursor
++from pharma_agent.application.tracing import NullScorer, QualityScorer
++from pharma_agent.domain.conversation.feedback import (
++    UNRATABLE_STATUSES,
++    FeedbackRating,
++    FeedbackReason,
++    InvalidFeedback,
++    MessageFeedback,
++)
+ from pharma_agent.domain.conversation.models import (
+     Conversation,
+     InvalidTitle,
+     Message,
++    MessageRole,
+ )
+ from pharma_agent.domain.conversation.ports import (
+     CitationReader,
+@@ -24,6 +40,8 @@ from pharma_agent.domain.conversation.ports import (
+ )
+ from pharma_agent.domain.shared.clock import Clock
+ 
++logger = logging.getLogger(__name__)
++
+ 
+ class ConversationView(BaseModel):
+     id: str
+@@ -78,10 +96,12 @@ class ConversationService:
+         clock: Clock,
+         *,
+         citations: CitationReader,
++        scorer: QualityScorer | None = None,
+     ) -> None:
+         self._conversations = conversations
+         self._clock = clock
+         self._citations = citations
++        self._scorer: QualityScorer = scorer if scorer is not None else NullScorer()
+ 
+     async def list_conversations(
+         self, user_id: str, *, limit: int, cursor: str | None = None
+@@ -143,6 +163,57 @@ class ConversationService:
+             raise CitationNotFound(f"citation {index} of message {message_id}")
+         return CitationDetail.of(block)
+ 
++    async def rate_message(
++        self,
++        user_id: str,
++        message_id: str,
++        *,
++        rating: FeedbackRating,
++        reasons: Sequence[FeedbackReason] = (),
++        note: str | None = None,
++    ) -> MessageFeedbackView:
++        """Store the user's rating of an answer, replacing the earlier one.
++
++        The message must be a delivered assistant answer in the user's own conversation;
++        anything else is "not found" so message ids reveal nothing.
++        """
++        message = await self._conversations.get_message(user_id, message_id)
++        if message is None:
++            raise MessageNotFound(message_id)
++        if message.role is not MessageRole.ASSISTANT:
++            raise MessageNotRatable("only answers of the assistant can be rated")
++        if message.status in UNRATABLE_STATUSES:
++            raise MessageNotRatable("this answer failed and cannot be rated")
++        try:
++            feedback = MessageFeedback.create(
++                rating=rating, reasons=reasons, note=note, now=self._clock.now()
++            )
++        except InvalidFeedback as exc:
++            raise InvalidInput(str(exc)) from exc
++        await self._conversations.save_feedback(message.message_id, feedback)
++        self._score(message, feedback)
++        return MessageFeedbackView.of(feedback)
++
++    def _score(self, message: Message, feedback: MessageFeedback) -> None:
++        """Mirror the rating into the quality system; its failure never fails the save."""
++        if message.run_id is None:
++            return
++        try:
++            self._scorer.score_turn(
++                run_id=message.run_id,
++                score_id=message.message_id,
++                value=feedback.rating.score,
++                comment=feedback.note,
++                metadata={
++                    "message_id": message.message_id,
++                    "reasons": [reason.value for reason in feedback.reasons],
++                },
++            )
++        except Exception:
++            logger.exception(
++                "failed to send feedback of message %s", message.message_id
++            )
++
+     async def rename(
+         self, user_id: str, conversation_id: str, title: str
+     ) -> ConversationView:
+diff --git a/backend/src/pharma_agent/application/conversation/ui_message.py b/backend/src/pharma_agent/application/conversation/ui_message.py
+index 5be9f23..f8ddc83 100644
+--- a/backend/src/pharma_agent/application/conversation/ui_message.py
++++ b/backend/src/pharma_agent/application/conversation/ui_message.py
+@@ -13,6 +13,11 @@ from typing import Annotated, Any, Literal
+ from pydantic import BaseModel, ConfigDict, Field
+ from pydantic.alias_generators import to_camel
+ 
++from pharma_agent.domain.conversation.feedback import (
++    FeedbackRating,
++    FeedbackReason,
++    MessageFeedback,
++)
+ from pharma_agent.domain.conversation.models import Citation, Message, MessageRole
+ 
+ 
+@@ -85,6 +90,20 @@ class MessageUsage(CamelModel):
+     search_rounds: int
+ 
+ 
++class MessageFeedbackView(CamelModel):
++    rating: FeedbackRating
++    reasons: list[FeedbackReason] = Field(default_factory=list)
++    note: str | None = None
++
++    @classmethod
++    def of(cls, feedback: MessageFeedback) -> "MessageFeedbackView":
++        return cls(
++            rating=feedback.rating,
++            reasons=list(feedback.reasons),
++            note=feedback.note,
++        )
++
++
+ class MessageMetadata(CamelModel):
+     status: MessageStatus
+     created_at: datetime
+@@ -92,6 +111,10 @@ class MessageMetadata(CamelModel):
+     usage: MessageUsage | None = None
+     run_id: str | None = None
+     persisted: bool | None = None
++    # The signed-in user's rating of this answer; left out until they rate it.
++    feedback: MessageFeedbackView | None = Field(
++        default=None, exclude_if=lambda value: value is None
++    )
+ 
+ 
+ class UIMessage(CamelModel):
+@@ -196,5 +219,8 @@ def ui_message_of(
+             created_at=message.created_at,
+             usage=MessageUsage.model_validate(message.usage) if message.usage else None,
+             run_id=message.run_id,
++            feedback=MessageFeedbackView.of(message.feedback)
++            if message.feedback is not None
++            else None,
+         ),
+     )
+diff --git a/backend/src/pharma_agent/application/errors.py b/backend/src/pharma_agent/application/errors.py
+index a50958b..4be0eaa 100644
+--- a/backend/src/pharma_agent/application/errors.py
++++ b/backend/src/pharma_agent/application/errors.py
+@@ -31,6 +31,10 @@ class ConversationNotFound(ApplicationError):
+     code = "CONVERSATION_NOT_FOUND"
+ 
+ 
++class MessageNotFound(ApplicationError):
++    code = "MESSAGE_NOT_FOUND"
++
++
+ class CitationNotFound(ApplicationError):
+     code = "CITATION_NOT_FOUND"
+ 
+@@ -39,6 +43,12 @@ class InvalidInput(ApplicationError):
+     code = "INVALID_INPUT"
+ 
+ 
++class MessageNotRatable(InvalidInput):
++    """Only a delivered answer of the assistant can be rated."""
++
++    code = "MESSAGE_NOT_RATABLE"
++
++
+ class PayloadTooLarge(InvalidInput):
+     code = "PAYLOAD_TOO_LARGE"
+ 
+diff --git a/backend/src/pharma_agent/application/tracing.py b/backend/src/pharma_agent/application/tracing.py
+index dde3a8e..0dcef25 100644
+--- a/backend/src/pharma_agent/application/tracing.py
++++ b/backend/src/pharma_agent/application/tracing.py
+@@ -34,3 +34,34 @@ class NullTracing:
+ 
+     def trace_turn(self, run: AgentRun) -> AbstractContextManager[TraceHandle]:
+         return nullcontext(_NullHandle())
++
++
++class QualityScorer(Protocol):
++    """Records a user's rating of a turn in the quality-tracking system."""
++
++    def score_turn(
++        self,
++        *,
++        run_id: str,
++        score_id: str,
++        value: float,
++        comment: str | None,
++        metadata: dict[str, object],
++    ) -> None:
++        """Upsert by `score_id`: a later call replaces the earlier score."""
++        ...
++
++
++class NullScorer:
++    """Used when Langfuse is not configured."""
++
++    def score_turn(
++        self,
++        *,
++        run_id: str,
++        score_id: str,
++        value: float,
++        comment: str | None,
++        metadata: dict[str, object],
++    ) -> None:
++        return None
+diff --git a/backend/src/pharma_agent/domain/conversation/feedback.py b/backend/src/pharma_agent/domain/conversation/feedback.py
+new file mode 100644
+index 0000000..77e077c
+--- /dev/null
++++ b/backend/src/pharma_agent/domain/conversation/feedback.py
+@@ -0,0 +1,67 @@
++"""A user's rating of one assistant answer: thumbs up or down, with optional reasons."""
++
++from collections.abc import Sequence
++from datetime import datetime
++from enum import StrEnum
++
++from pydantic import BaseModel, ConfigDict
++
++from pharma_agent.domain.shared.errors import DomainError
++
++MAX_NOTE_CHARS = 1000
++
++# Answers that never reached the user as an answer are not rated.
++UNRATABLE_STATUSES = frozenset({"error", "timeout"})
++
++
++class FeedbackRating(StrEnum):
++    UP = "up"
++    DOWN = "down"
++
++    @property
++    def score(self) -> float:
++        return 1.0 if self is FeedbackRating.UP else 0.0
++
++
++class FeedbackReason(StrEnum):
++    INCORRECT = "incorrect"
++    INCOMPLETE = "incomplete"
++    CITATION_MISMATCH = "citation_mismatch"
++    UNCLEAR = "unclear"
++
++
++class InvalidFeedback(DomainError):
++    code = "INVALID_FEEDBACK"
++
++
++class MessageFeedback(BaseModel):
++    """The one rating of an answer. Reasons and note belong to a thumbs down only."""
++
++    model_config = ConfigDict(frozen=True)
++
++    rating: FeedbackRating
++    reasons: tuple[FeedbackReason, ...] = ()
++    note: str | None = None
++    updated_at: datetime
++
++    @classmethod
++    def create(
++        cls,
++        *,
++        rating: FeedbackRating,
++        reasons: Sequence[FeedbackReason] = (),
++        note: str | None = None,
++        now: datetime,
++    ) -> "MessageFeedback":
++        cleaned_note = note.strip() if note is not None else ""
++        if len(cleaned_note) > MAX_NOTE_CHARS:
++            raise InvalidFeedback(f"note must be at most {MAX_NOTE_CHARS} characters")
++        unique = tuple(dict.fromkeys(reasons))
++        if rating is FeedbackRating.UP and (unique or cleaned_note):
++            raise InvalidFeedback("reasons and a note go with a thumbs down only")
++        return cls(
++            rating=rating,
++            reasons=unique,
++            note=cleaned_note or None,
++            updated_at=now,
++        )
+diff --git a/backend/src/pharma_agent/domain/conversation/models.py b/backend/src/pharma_agent/domain/conversation/models.py
+index d19dce7..c80bc08 100644
+--- a/backend/src/pharma_agent/domain/conversation/models.py
++++ b/backend/src/pharma_agent/domain/conversation/models.py
+@@ -5,6 +5,7 @@ from uuid import UUID
+ 
+ from pydantic import BaseModel, ConfigDict, Field
+ 
++from pharma_agent.domain.conversation.feedback import MessageFeedback
+ from pharma_agent.domain.shared.errors import DomainError
+ from pharma_agent.domain.shared.ids import new_id
+ 
+@@ -163,3 +164,4 @@ class Message(BaseModel):
+     usage: dict[str, Any] = Field(default_factory=dict)
+     run_id: str | None = None
+     created_at: datetime
++    feedback: MessageFeedback | None = None
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index 760c462..2520218 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -3,6 +3,7 @@ from collections.abc import Collection
+ from datetime import datetime
+ from typing import Protocol
+ 
++from pharma_agent.domain.conversation.feedback import MessageFeedback
+ from pharma_agent.domain.conversation.models import (
+     CitationBlock,
+     Conversation,
+@@ -75,6 +76,14 @@ class ConversationRepository(Protocol):
+         """
+         ...
+ 
++    async def get_message(self, user_id: str, message_id: str) -> Message | None:
++        """The message only when it is in one of user_id's conversations."""
++        ...
++
++    async def save_feedback(self, message_id: str, feedback: MessageFeedback) -> None:
++        """Replace the message's rating; touches nothing else (not even updated_at)."""
++        ...
++
+ 
+ class CitationReader(Protocol):
+     """Reads stored citations together with the corpus they point at."""
+diff --git a/backend/src/pharma_agent/infrastructure/container.py b/backend/src/pharma_agent/infrastructure/container.py
+index 4c50039..58ea60a 100644
+--- a/backend/src/pharma_agent/infrastructure/container.py
++++ b/backend/src/pharma_agent/infrastructure/container.py
+@@ -126,6 +126,7 @@ async def open_container(
+             repository,
+             clock,
+             citations=PostgresCitationReader(database.sessions),
++            scorer=tracing if isinstance(tracing, LangfuseTracing) else None,
+         ),
+         health_checks={"postgres": database.ping},
+         organizations=organization_services,
+diff --git a/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py b/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py
+index ebfcbd5..a1afb22 100644
+--- a/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py
++++ b/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py
+@@ -16,6 +16,7 @@ from pharma_agent.infrastructure.settings import LangfuseSettings
+ 
+ logger = logging.getLogger(__name__)
+ TURN_OBSERVATION_NAME = "chat_turn"
++FEEDBACK_SCORE_NAME = "user_feedback"
+ 
+ 
+ class _Handle:
+@@ -54,6 +55,26 @@ class LangfuseTracing:
+     def trace_id_for(self, run_id: str) -> str:
+         return self._client.create_trace_id(seed=run_id)
+ 
++    def score_turn(
++        self,
++        *,
++        run_id: str,
++        score_id: str,
++        value: float,
++        comment: str | None,
++        metadata: dict[str, object],
++    ) -> None:
++        """Attach the user's rating to the turn's trace; the same score id overwrites."""
++        self._client.create_score(
++            name=FEEDBACK_SCORE_NAME,
++            value=value,
++            data_type="NUMERIC",
++            trace_id=self.trace_id_for(run_id),
++            score_id=score_id,
++            comment=comment,
++            metadata=metadata,
++        )
++
+     @contextmanager
+     def _trace(self, run: AgentRun) -> Generator[TraceHandle]:
+         with ExitStack() as stack:
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index a941aeb..ff44a0a 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -5,6 +5,11 @@ from datetime import datetime
+ from sqlalchemy import DateTime, Uuid, delete, literal, select, tuple_, update
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
++from pharma_agent.domain.conversation.feedback import (
++    FeedbackRating,
++    FeedbackReason,
++    MessageFeedback,
++)
+ from pharma_agent.domain.conversation.models import (
+     Citation,
+     Conversation,
+@@ -50,6 +55,17 @@ def _conversation(row: ConversationTable) -> Conversation:
+     )
+ 
+ 
++def _feedback(row: MessageTable) -> MessageFeedback | None:
++    if row.feedback_rating is None or row.feedback_at is None:
++        return None
++    return MessageFeedback(
++        rating=FeedbackRating(row.feedback_rating),
++        reasons=tuple(FeedbackReason(reason) for reason in row.feedback_reasons),
++        note=row.feedback_note,
++        updated_at=row.feedback_at,
++    )
++
++
+ def _message(row: MessageTable, citations: Sequence[Citation]) -> Message:
+     return Message(
+         message_id=row.id.hex,
+@@ -61,6 +77,7 @@ def _message(row: MessageTable, citations: Sequence[Citation]) -> Message:
+         usage=dict(row.usage),
+         run_id=row.run_id,
+         created_at=row.created_at,
++        feedback=_feedback(row),
+     )
+ 
+ 
+@@ -253,6 +270,34 @@ class PostgresConversationRepository:
+             citations = await load_citations(session, [row.id for row in rows])
+         return [_message(row, citations.get(row.id, [])) for row in reversed(rows)]
+ 
++    async def get_message(self, user_id: str, message_id: str) -> Message | None:
++        owner, key = _uuid(user_id), _uuid(message_id)
++        if owner is None or key is None:
++            return None
++        query = (
++            select(MessageTable)
++            .join(
++                ConversationTable, ConversationTable.id == MessageTable.conversation_id
++            )
++            .where(MessageTable.id == key, ConversationTable.user_id == owner)
++        )
++        async with self._sessions() as session:
++            row = (await session.execute(query)).scalar_one_or_none()
++        return _message(row, []) if row is not None else None
++
++    async def save_feedback(self, message_id: str, feedback: MessageFeedback) -> None:
++        async with self._sessions.begin() as session:
++            await session.execute(
++                update(MessageTable)
++                .where(MessageTable.id == uuid.UUID(hex=message_id))
++                .values(
++                    feedback_rating=feedback.rating.value,
++                    feedback_reasons=[reason.value for reason in feedback.reasons],
++                    feedback_note=feedback.note,
++                    feedback_at=feedback.updated_at,
++                )
++            )
++
+     async def _update(self, conversation: Conversation, **values: object) -> None:
+         async with self._sessions.begin() as session:
+             await session.execute(
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_message_feedback.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_message_feedback.py
+new file mode 100644
+index 0000000..4fa92de
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_message_feedback.py
+@@ -0,0 +1,58 @@
++"""Message feedback: the owner's thumbs up/down on an assistant answer.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 10:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++from sqlalchemy.dialects import postgresql
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    op.add_column(
++        "messages", sa.Column("feedback_rating", sa.String(length=8), nullable=True)
++    )
++    op.add_column(
++        "messages",
++        sa.Column(
++            "feedback_reasons",
++            postgresql.JSONB(astext_type=sa.Text()),
++            server_default=sa.text("'[]'::jsonb"),
++            nullable=False,
++        ),
++    )
++    op.add_column("messages", sa.Column("feedback_note", sa.Text(), nullable=True))
++    op.add_column(
++        "messages",
++        sa.Column("feedback_at", sa.DateTime(timezone=True), nullable=True),
++    )
++    op.create_check_constraint(
++        op.f("ck_messages_feedback_rating"),
++        "messages",
++        "feedback_rating IN ('up', 'down')",
++    )
++    op.create_check_constraint(
++        op.f("ck_messages_feedback_only_on_assistant"),
++        "messages",
++        "feedback_rating IS NULL OR role = 'assistant'",
++    )
++
++
++def downgrade() -> None:
++    op.drop_constraint(
++        op.f("ck_messages_feedback_only_on_assistant"), "messages", type_="check"
++    )
++    op.drop_constraint(op.f("ck_messages_feedback_rating"), "messages", type_="check")
++    op.drop_column("messages", "feedback_at")
++    op.drop_column("messages", "feedback_note")
++    op.drop_column("messages", "feedback_reasons")
++    op.drop_column("messages", "feedback_rating")
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index cdeb331..82de070 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -146,6 +146,11 @@ class MessageTable(Base):
+     __tablename__ = "messages"
+     __table_args__ = (
+         CheckConstraint("role IN ('user', 'assistant')", name="role"),
++        CheckConstraint("feedback_rating IN ('up', 'down')", name="feedback_rating"),
++        CheckConstraint(
++            "feedback_rating IS NULL OR role = 'assistant'",
++            name="feedback_only_on_assistant",
++        ),
+         Index(
+             "ix_messages_conversation_created_id",
+             "conversation_id",
+@@ -168,6 +173,15 @@ class MessageTable(Base):
+     created_at: Mapped[datetime] = mapped_column(
+         DateTime(timezone=True), nullable=False
+     )
++    # The owner's rating of an assistant answer: one per message, replaced on change.
++    feedback_rating: Mapped[str | None] = mapped_column(String(8), nullable=True)
++    feedback_reasons: Mapped[list[str]] = mapped_column(
++        JSONB, nullable=False, server_default=text("'[]'::jsonb")
++    )
++    feedback_note: Mapped[str | None] = mapped_column(Text, nullable=True)
++    feedback_at: Mapped[datetime | None] = mapped_column(
++        DateTime(timezone=True), nullable=True
++    )
+ 
+ 
+ class MessageCitationTable(Base):
+diff --git a/backend/tests/api/test_cookie_auth_postgres.py b/backend/tests/api/test_cookie_auth_postgres.py
+index 337ab45..678fe09 100644
+--- a/backend/tests/api/test_cookie_auth_postgres.py
++++ b/backend/tests/api/test_cookie_auth_postgres.py
+@@ -97,3 +97,23 @@ async def test_there_is_no_bearer_login(migrated_dsn: str) -> None:
+             "/api/v1/auth/jwt/login", data={"username": email, "password": PASSWORD}
+         )
+         assert login.status_code == 404
++
++
++async def test_rating_an_answer_needs_a_session(migrated_dsn: str) -> None:
++    email = new_email()
++    message_id = "c" * 32
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await verified_register(client, outbox, email)
++        headers = csrf_header(client)
++        signed_in = await client.put(
++            f"/api/v1/messages/{message_id}/feedback",
++            json={"rating": "up"},
++            headers=headers,
++        )
++        assert signed_in.status_code == 404
++        assert signed_in.json()["code"] == "MESSAGE_NOT_FOUND"
++        client.cookies.clear()
++        anonymous = await client.put(
++            f"/api/v1/messages/{message_id}/feedback", json={"rating": "up"}
++        )
++        assert anonymous.status_code == 401
+diff --git a/backend/tests/api/test_message_feedback_api.py b/backend/tests/api/test_message_feedback_api.py
+new file mode 100644
+index 0000000..b3d9101
+--- /dev/null
++++ b/backend/tests/api/test_message_feedback_api.py
+@@ -0,0 +1,239 @@
++from datetime import UTC, datetime, timedelta
++
++import pytest
++
++from pharma_agent.application.conversation.service import ConversationService
++from pharma_agent.domain.agent.run import AnswerMode, AnswerPlan
++from pharma_agent.domain.conversation.models import Conversation
++from pharma_agent.domain.conversation.turns import build_turn_messages
++from pharma_agent.domain.shared.clock import SystemClock
++from pharma_agent.domain.shared.ids import new_id
++from tests.api.harness import OWNER, Harness, build_harness
++from tests.domain.factories import make_run
++
++
++class RecordingScorer:
++    def __init__(self, *, fail: bool = False) -> None:
++        self.calls: list[dict[str, object]] = []
++        self.fail = fail
++
++    def score_turn(self, **kwargs: object) -> None:
++        if self.fail:
++            raise RuntimeError("langfuse down")
++        self.calls.append(kwargs)
++
++
++async def seed_turn(
++    harness: Harness,
++    *,
++    owner: str = OWNER.hex,
++    status: str = "completed",
++    at: datetime | None = None,
++) -> tuple[Conversation, str, str, str]:
++    now = at or datetime.now(UTC)
++    conversation = Conversation.start(user_id=owner, first_message="q", now=now)
++    await harness.repo.create(conversation)
++    run = make_run("q")
++    run.submit_plan(AnswerPlan(mode=AnswerMode.NO_RETRIEVAL), now=now)
++    run.complete()
++    user_id, assistant_id = new_id(), new_id()
++    user_msg, assistant_msg = build_turn_messages(
++        user_message_id=user_id,
++        assistant_message_id=assistant_id,
++        conversation_id=conversation.conversation_id,
++        run=run,
++        answer_text="a",
++        citations=[],
++        now=now,
++    )
++    user_msg.status = assistant_msg.status = status
++    conversation.record_turn(now)
++    await harness.repo.append_turn(conversation, user_msg, assistant_msg)
++    return conversation, user_id, assistant_id, run.run_id
++
++
++def with_scorer(harness: Harness, scorer: RecordingScorer) -> None:
++    harness.container.conversations = ConversationService(
++        harness.repo, SystemClock(), citations=harness.citations, scorer=scorer
++    )
++
++
++def url(message_id: str) -> str:
++    return f"/api/v1/messages/{message_id}/feedback"
++
++
++async def history(harness: Harness, conversation: Conversation) -> list[dict]:
++    async with harness.client() as client:
++        response = await client.get(
++            f"/api/v1/conversations/{conversation.conversation_id}/messages"
++        )
++    return response.json()["items"]
++
++
++async def test_rate_and_see_it_again_in_history() -> None:
++    harness = build_harness()
++    conversation, _, answer, _ = await seed_turn(harness)
++    async with harness.client() as client:
++        response = await client.put(url(answer), json={"rating": "up"})
++        assert response.status_code == 200
++        assert response.json() == {"rating": "up", "reasons": [], "note": None}
++
++    items = await history(harness, conversation)
++    assert items[0]["metadata"].get("feedback") is None
++    assert items[1]["metadata"]["feedback"] == {
++        "rating": "up",
++        "reasons": [],
++        "note": None,
++    }
++
++
++async def test_changing_mind_replaces_the_rating_and_clears_reasons() -> None:
++    harness = build_harness()
++    conversation, _, answer, _ = await seed_turn(harness)
++    async with harness.client() as client:
++        await client.put(url(answer), json={"rating": "up"})
++        down = await client.put(
++            url(answer),
++            json={"rating": "down", "reasons": ["incorrect", "unclear"], "note": "sai"},
++        )
++        assert down.json() == {
++            "rating": "down",
++            "reasons": ["incorrect", "unclear"],
++            "note": "sai",
++        }
++        again = await client.put(
++            url(answer), json={"rating": "down", "reasons": ["incomplete"]}
++        )
++        assert again.json() == {
++            "rating": "down",
++            "reasons": ["incomplete"],
++            "note": None,
++        }
++        await client.put(url(answer), json={"rating": "up"})
++
++    items = await history(harness, conversation)
++    assert items[1]["metadata"]["feedback"] == {
++        "rating": "up",
++        "reasons": [],
++        "note": None,
++    }
++
++
++async def test_thumbs_down_alone_is_enough() -> None:
++    harness = build_harness()
++    _, _, answer, _ = await seed_turn(harness)
++    async with harness.client() as client:
++        response = await client.put(url(answer), json={"rating": "down"})
++    assert response.status_code == 200
++    assert response.json()["rating"] == "down"
++
++
++async def test_rating_does_not_touch_the_conversation() -> None:
++    harness = build_harness()
++    past = datetime.now(UTC) - timedelta(days=3)
++    conversation, _, answer, _ = await seed_turn(harness, at=past)
++    other, *_ = await seed_turn(harness)
++    async with harness.client() as client:
++        await client.put(url(answer), json={"rating": "down", "note": "x"})
++        listed = (await client.get("/api/v1/conversations")).json()["items"]
++    assert [item["id"] for item in listed] == [
++        other.conversation_id,
++        conversation.conversation_id,
++    ]
++    assert listed[1]["updated_at"] == past.isoformat().replace("+00:00", "Z")
++    stored = harness.repo.message_log[conversation.conversation_id]
++    assert [m.content for m in stored] == ["q", "a"]
++
++
++async def test_user_messages_cannot_be_rated() -> None:
++    harness = build_harness()
++    _, question, _, _ = await seed_turn(harness)
++    async with harness.client() as client:
++        response = await client.put(url(question), json={"rating": "up"})
++    assert response.status_code == 422
++    assert response.json()["code"] == "MESSAGE_NOT_RATABLE"
++
++
++@pytest.mark.parametrize("status", ["error", "timeout"])
++async def test_failed_answers_cannot_be_rated(status: str) -> None:
++    harness = build_harness()
++    _, _, answer, _ = await seed_turn(harness, status=status)
++    async with harness.client() as client:
++        response = await client.put(url(answer), json={"rating": "up"})
++    assert response.status_code == 422
++    assert response.json()["code"] == "MESSAGE_NOT_RATABLE"
++
++
++async def test_other_peoples_answers_look_missing() -> None:
++    harness = build_harness()
++    _, _, theirs, _ = await seed_turn(harness, owner="b" * 32)
++    async with harness.client() as client:
++        foreign = await client.put(url(theirs), json={"rating": "down"})
++        unknown = await client.put(url(new_id()), json={"rating": "down"})
++    assert foreign.status_code == unknown.status_code == 404
++    assert foreign.json()["code"] == "MESSAGE_NOT_FOUND"
++    assert harness.repo.message_log[next(iter(harness.repo.message_log))] is not None
++    assert all(
++        m.feedback is None for log in harness.repo.message_log.values() for m in log
++    )
++
++
++async def test_input_is_validated() -> None:
++    harness = build_harness()
++    _, _, answer, _ = await seed_turn(harness)
++    async with harness.client() as client:
++        for body in (
++            {"rating": "meh"},
++            {"rating": "down", "reasons": ["rude"]},
++            {"rating": "down", "note": "x" * 1001},
++            {"rating": "up", "reasons": ["unclear"]},
++            {"rating": "up", "note": "hay"},
++            {},
++        ):
++            response = await client.put(url(answer), json=body)
++            assert response.status_code == 422, body
++        assert (await client.put(url("zz"), json={"rating": "up"})).status_code == 422
++        ok = await client.put(url(answer), json={"rating": "down", "note": "x" * 1000})
++        assert ok.status_code == 200
++
++
++async def test_rating_is_sent_to_the_quality_system() -> None:
++    harness = build_harness()
++    scorer = RecordingScorer()
++    with_scorer(harness, scorer)
++    _, _, answer, run_id = await seed_turn(harness)
++    async with harness.client() as client:
++        await client.put(
++            url(answer),
++            json={"rating": "down", "reasons": ["unclear"], "note": "khó hiểu"},
++        )
++        await client.put(url(answer), json={"rating": "up"})
++    first, second = scorer.calls
++    assert first["run_id"] == second["run_id"] == run_id
++    assert first["score_id"] == second["score_id"] == answer
++    assert (first["value"], first["comment"]) == (0.0, "khó hiểu")
++    assert first["metadata"] == {"message_id": answer, "reasons": ["unclear"]}
++    assert (second["value"], second["comment"]) == (1.0, None)
++
++
++async def test_quality_system_failure_does_not_fail_the_rating() -> None:
++    harness = build_harness()
++    with_scorer(harness, RecordingScorer(fail=True))
++    conversation, _, answer, _ = await seed_turn(harness)
++    async with harness.client() as client:
++        response = await client.put(url(answer), json={"rating": "up"})
++    assert response.status_code == 200
++    items = await history(harness, conversation)
++    assert items[1]["metadata"]["feedback"]["rating"] == "up"
++
++
++async def test_nothing_is_sent_when_rejected() -> None:
++    harness = build_harness()
++    scorer = RecordingScorer()
++    with_scorer(harness, scorer)
++    _, question, _, _ = await seed_turn(harness)
++    _, _, theirs, _ = await seed_turn(harness, owner="b" * 32)
++    async with harness.client() as client:
++        await client.put(url(question), json={"rating": "up"})
++        await client.put(url(theirs), json={"rating": "up"})
++    assert scorer.calls == []
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index a208bb6..6a69611 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -20,6 +20,7 @@ EXPECTED_OPERATION_IDS = {
+     "update_conversation",
+     "delete_conversation",
+     "get_message_citation",
++    "rate_message",
+     "auth:cookie.login",
+     "auth:cookie.logout",
+     "register:register",
+diff --git a/backend/tests/application/test_ui_message.py b/backend/tests/application/test_ui_message.py
+index 2c2559d..93b5162 100644
+--- a/backend/tests/application/test_ui_message.py
++++ b/backend/tests/application/test_ui_message.py
+@@ -8,6 +8,11 @@ from pharma_agent.application.conversation.ui_message import (
+     source_document_parts_from_event,
+     ui_message_of,
+ )
++from pharma_agent.domain.conversation.feedback import (
++    FeedbackRating,
++    FeedbackReason,
++    MessageFeedback,
++)
+ from pharma_agent.domain.conversation.models import Message, MessageRole
+ from tests.citations import (
+     CURRENT_RELEASE_ID,
+@@ -179,6 +184,7 @@ def test_json_schema_uses_camel_case_names() -> None:
+         "usage",
+         "runId",
+         "persisted",
++        "feedback",
+     }
+     assert defs["MessageStatus"]["enum"] == [
+         "completed",
+@@ -198,3 +204,29 @@ def test_json_schema_uses_camel_case_names() -> None:
+         "endPage",
+         "snippet",
+     }
++
++
++def test_feedback_is_shown_on_an_answer_only_once_given() -> None:
++    answer = Message(
++        message_id="2" * 32,
++        conversation_id="c" * 32,
++        role=MessageRole.ASSISTANT,
++        content="a",
++        status="completed",
++        created_at=NOW,
++    )
++    plain = ui_message_of(answer, current_release_ids=set()).model_dump(mode="json")
++    assert "feedback" not in plain["metadata"]
++
++    answer.feedback = MessageFeedback.create(
++        rating=FeedbackRating.DOWN,
++        reasons=[FeedbackReason.UNCLEAR],
++        note="rối",
++        now=NOW,
++    )
++    rated = ui_message_of(answer, current_release_ids=set()).model_dump(mode="json")
++    assert rated["metadata"]["feedback"] == {
++        "rating": "down",
++        "reasons": ["unclear"],
++        "note": "rối",
++    }
+diff --git a/backend/tests/domain/test_feedback.py b/backend/tests/domain/test_feedback.py
+new file mode 100644
+index 0000000..cca9730
+--- /dev/null
++++ b/backend/tests/domain/test_feedback.py
+@@ -0,0 +1,56 @@
++import pytest
++
++from pharma_agent.domain.conversation.feedback import (
++    MAX_NOTE_CHARS,
++    FeedbackRating,
++    FeedbackReason,
++    InvalidFeedback,
++    MessageFeedback,
++)
++from tests.fakes import NOW
++
++
++def test_scores_follow_the_rating() -> None:
++    assert FeedbackRating.UP.score == 1.0
++    assert FeedbackRating.DOWN.score == 0.0
++
++
++def test_thumbs_down_dedupes_reasons_and_trims_the_note() -> None:
++    feedback = MessageFeedback.create(
++        rating=FeedbackRating.DOWN,
++        reasons=[
++            FeedbackReason.UNCLEAR,
++            FeedbackReason.UNCLEAR,
++            FeedbackReason.INCORRECT,
++        ],
++        note="  sai liều  ",
++        now=NOW,
++    )
++    assert feedback.reasons == (FeedbackReason.UNCLEAR, FeedbackReason.INCORRECT)
++    assert feedback.note == "sai liều"
++
++
++def test_reasons_and_note_are_optional() -> None:
++    feedback = MessageFeedback.create(
++        rating=FeedbackRating.DOWN, reasons=[], note="   ", now=NOW
++    )
++    assert feedback.reasons == () and feedback.note is None
++
++
++def test_note_has_a_length_limit() -> None:
++    MessageFeedback.create(
++        rating=FeedbackRating.DOWN, note="x" * MAX_NOTE_CHARS, now=NOW
++    )
++    with pytest.raises(InvalidFeedback):
++        MessageFeedback.create(
++            rating=FeedbackRating.DOWN, note="x" * (MAX_NOTE_CHARS + 1), now=NOW
++        )
++
++
++def test_thumbs_up_takes_no_reasons_or_note() -> None:
++    with pytest.raises(InvalidFeedback):
++        MessageFeedback.create(
++            rating=FeedbackRating.UP, reasons=[FeedbackReason.UNCLEAR], now=NOW
++        )
++    with pytest.raises(InvalidFeedback):
++        MessageFeedback.create(rating=FeedbackRating.UP, note="hay", now=NOW)
+diff --git a/backend/tests/infrastructure/test_conversation_repository.py b/backend/tests/infrastructure/test_conversation_repository.py
+index 8995d84..0270f63 100644
+--- a/backend/tests/infrastructure/test_conversation_repository.py
++++ b/backend/tests/infrastructure/test_conversation_repository.py
+@@ -6,6 +6,11 @@ import pytest
+ from sqlalchemy import delete, func, select, text
+ from sqlalchemy.exc import IntegrityError
+ 
++from pharma_agent.domain.conversation.feedback import (
++    FeedbackRating,
++    FeedbackReason,
++    MessageFeedback,
++)
+ from pharma_agent.domain.conversation.models import (
+     Citation,
+     Conversation,
+@@ -398,3 +403,56 @@ async def test_cited_chunk_version_and_release_are_kept_until_the_conversation_g
+         await session.execute(
+             delete(ReleaseTable).where(ReleaseTable.id == unpublished)
+         )
++
++
++async def test_feedback_is_stored_replaced_and_scoped_to_the_owner(
++    database: Database,
++) -> None:
++    repo = repository(database)
++    owner = await make_user(database)
++    stranger = await make_user(database, "b@example.com")
++    conversation = Conversation.start(user_id=owner, first_message="hi", now=NOW)
++    await repo.create(conversation)
++    question, answer = turn(conversation.conversation_id, 0)
++    conversation.record_turn(answer.created_at)
++    await repo.append_turn(conversation, question, answer)
++
++    assert await repo.get_message(stranger, answer.message_id) is None
++    assert await repo.get_message(owner, "not-a-uuid") is None
++    loaded = await repo.get_message(owner, answer.message_id)
++    assert loaded is not None and loaded.feedback is None
++
++    down = MessageFeedback.create(
++        rating=FeedbackRating.DOWN,
++        reasons=[FeedbackReason.INCORRECT, FeedbackReason.UNCLEAR],
++        note="sai liều",
++        now=NOW + timedelta(hours=1),
++    )
++    await repo.save_feedback(answer.message_id, down)
++    reloaded = await repo.messages(conversation.conversation_id, limit=2)
++    assert reloaded[1].feedback == down and reloaded[0].feedback is None
++
++    up = MessageFeedback.create(rating=FeedbackRating.UP, now=NOW + timedelta(hours=2))
++    await repo.save_feedback(answer.message_id, up)
++    final = await repo.get_message(owner, answer.message_id)
++    assert final is not None and final.feedback == up
++    assert final.content == "a0"
++    stored = await repo.get(owner, conversation.conversation_id)
++    assert stored is not None and stored.updated_at == answer.created_at
++
++
++async def test_database_refuses_feedback_on_a_user_message(
++    database: Database,
++) -> None:
++    repo = repository(database)
++    owner = await make_user(database)
++    conversation = Conversation.start(user_id=owner, first_message="hi", now=NOW)
++    await repo.create(conversation)
++    question, answer = turn(conversation.conversation_id, 0)
++    conversation.record_turn(answer.created_at)
++    await repo.append_turn(conversation, question, answer)
++    with pytest.raises(IntegrityError):
++        await repo.save_feedback(
++            question.message_id,
++            MessageFeedback.create(rating=FeedbackRating.UP, now=NOW),
++        )
+diff --git a/backend/tests/infrastructure/test_langfuse_tracing.py b/backend/tests/infrastructure/test_langfuse_tracing.py
+index 3c0d443..ad04f4c 100644
+--- a/backend/tests/infrastructure/test_langfuse_tracing.py
++++ b/backend/tests/infrastructure/test_langfuse_tracing.py
+@@ -169,3 +169,33 @@ async def test_rerank_failure_is_recorded_as_an_error_and_reraised(
+     assert attributes["langfuse.observation.level"] == "ERROR"
+     assert attributes["langfuse.observation.status_message"] == "rerank down"
+     client.shutdown()
++
++
++async def test_feedback_is_a_numeric_score_on_the_turn_trace(
++    server: FakeLangfuseServer,
++) -> None:
++    client = server.client()
++    tracing = LangfuseTracing(client, public_key=server.public_key)
++    run_id, message_id = "r" * 32, "m" * 32
++
++    tracing.score_turn(
++        run_id=run_id,
++        score_id=message_id,
++        value=0.0,
++        comment="sai liều",
++        metadata={"reasons": ["incorrect"]},
++    )
++    tracing.flush()
++
++    scores = [
++        event["body"]
++        for event in server.ingested
++        if event["type"] == "score-create"  # type: ignore[index]
++    ]
++    assert len(scores) == 1
++    body = scores[0]
++    assert body["traceId"] == tracing.trace_id_for(run_id)  # type: ignore[index]
++    assert body["id"] == message_id  # type: ignore[index]
++    assert body["name"] == "user_feedback"  # type: ignore[index]
++    assert body["value"] == 0.0 and body["comment"] == "sai liều"  # type: ignore[index]
++    client.shutdown()
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index 921e730..2e895a6 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -2,6 +2,7 @@ import uuid
+ from collections.abc import Collection
+ from datetime import datetime
+ 
++from pharma_agent.domain.conversation.feedback import MessageFeedback
+ from pharma_agent.domain.conversation.models import (
+     CitationBlock,
+     Conversation,
+@@ -119,6 +120,22 @@ class InMemoryConversationRepository:
+             ]
+         return ordered[-limit:]
+ 
++    async def get_message(self, user_id: str, message_id: str) -> Message | None:
++        for conversation_id, log in self.message_log.items():
++            row = self.rows.get(conversation_id)
++            if row is None or row.user_id != user_id:
++                continue
++            for message in log:
++                if message.message_id == message_id:
++                    return message.model_copy(deep=True)
++        return None
++
++    async def save_feedback(self, message_id: str, feedback: MessageFeedback) -> None:
++        for log in self.message_log.values():
++            for message in log:
++                if message.message_id == message_id:
++                    message.feedback = feedback
++
+ 
+ class InMemoryCitationReader:
+     """Corpus-side citation reads for tests that run without Postgres."""
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 0a0bdd2..3bef91f 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -12,6 +12,8 @@ import type { RequestHandlerOptions } from "msw"
+ import {
+   AuditAction,
+   DocumentKind,
++  FeedbackRating,
++  FeedbackReason,
+   InvitationStatus,
+   JobStatus,
+   JobStep,
+@@ -43,6 +45,7 @@ import type {
+   InvitationView,
+   JobView,
+   MemberItem,
++  MessageFeedbackView,
+   MessagePage,
+   OAuth2AuthorizeResponse,
+   OrganizationView,
+@@ -454,6 +457,26 @@ export const getAdminConversationsMessagesResponseMock = (
+         ]),
+         undefined,
+       ]),
++      feedback: faker.helpers.arrayElement([
++        faker.helpers.arrayElement([
++          {
++            note: faker.helpers.arrayElement([
++              faker.helpers.arrayElement([
++                faker.string.alpha({ length: { min: 10, max: 20 } }),
++                null,
++              ]),
++              undefined,
++            ]),
++            rating: faker.helpers.arrayElement(Object.values(FeedbackRating)),
++            reasons: faker.helpers.arrayElement([
++              faker.helpers.arrayElements(Object.values(FeedbackReason)),
++              undefined,
++            ]),
++          },
++          null,
++        ]),
++        undefined,
++      ]),
+       persisted: faker.helpers.arrayElement([
+         faker.helpers.arrayElement([faker.datatype.boolean(), null]),
+         undefined,
+@@ -1230,6 +1253,26 @@ export const getListMessagesResponseMock = (
+         ]),
+         undefined,
+       ]),
++      feedback: faker.helpers.arrayElement([
++        faker.helpers.arrayElement([
++          {
++            note: faker.helpers.arrayElement([
++              faker.helpers.arrayElement([
++                faker.string.alpha({ length: { min: 10, max: 20 } }),
++                null,
++              ]),
++              undefined,
++            ]),
++            rating: faker.helpers.arrayElement(Object.values(FeedbackRating)),
++            reasons: faker.helpers.arrayElement([
++              faker.helpers.arrayElements(Object.values(FeedbackReason)),
++              undefined,
++            ]),
++          },
++          null,
++        ]),
++        undefined,
++      ]),
+       persisted: faker.helpers.arrayElement([
+         faker.helpers.arrayElement([faker.datatype.boolean(), null]),
+         undefined,
+@@ -1358,6 +1401,24 @@ export const getGetMessageCitationResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getRateMessageResponseMock = (
++  overrideResponse: Partial<Extract<MessageFeedbackView, object>> = {}
++): MessageFeedbackView => ({
++  note: faker.helpers.arrayElement([
++    faker.helpers.arrayElement([
++      faker.string.alpha({ length: { min: 10, max: 20 } }),
++      null,
++    ]),
++    undefined,
++  ]),
++  rating: faker.helpers.arrayElement(Object.values(FeedbackRating)),
++  reasons: faker.helpers.arrayElement([
++    faker.helpers.arrayElements(Object.values(FeedbackReason)),
++    undefined,
++  ]),
++  ...overrideResponse,
++})
++
+ export const getOrganizationsListResponseMock = (): OrganizationView[] =>
+   Array.from(
+     { length: faker.number.int({ min: 1, max: 10 }) },
+@@ -3163,6 +3224,30 @@ export const getGetMessageCitationMockHandler = (
+   )
+ }
+ 
++export const getRateMessageMockHandler = (
++  overrideResponse?:
++    | MessageFeedbackView
++    | ((
++        info: Parameters<Parameters<typeof http.put>[1]>[0]
++      ) => Promise<MessageFeedbackView> | MessageFeedbackView),
++  options?: RequestHandlerOptions
++) => {
++  return http.put(
++    "*/api/v1/messages/:messageId/feedback",
++    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getRateMessageResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
+ export const getOrganizationsListMockHandler = (
+   overrideResponse?:
+     | OrganizationView[]
+@@ -3649,6 +3734,7 @@ export const getViPharmindAPIMock = () => [
+   getInvitationsAcceptMockHandler(),
+   getInvitationsDeclineMockHandler(),
+   getGetMessageCitationMockHandler(),
++  getRateMessageMockHandler(),
+   getOrganizationsListMockHandler(),
+   getOrganizationsCreateMockHandler(),
+   getOrganizationsDeleteMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index ba05478..58da0f7 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -68,6 +68,8 @@ import type {
+   ListConversationsParams,
+   ListMessagesParams,
+   MemberItem,
++  MessageFeedbackRequest,
++  MessageFeedbackView,
+   MessagePage,
+   OAuth2AuthorizeResponse,
+   OauthAssociateGoogleAuthorizeParams,
+@@ -10660,6 +10662,124 @@ export function useGetMessageCitation<
+   return withQueryKey(query, queryOptions.queryKey)
+ }
+ 
++export const getRateMessageUrl = (messageId: string) => {
++  return `/api/v1/messages/${messageId}/feedback`
++}
++
++/**
++ * Rate an answer of one's own conversation; the new rating replaces the old.
++ * @summary Rate Message
++ */
++export const rateMessage = async (
++  messageId: string,
++  messageFeedbackRequest: MessageFeedbackRequest,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<MessageFeedbackView> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<MessageFeedbackView>(getRateMessageUrl(messageId), {
++    ...options,
++    method: "PUT",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(messageFeedbackRequest),
++  })
++}
++
++export const getRateMessageMutationKey = () => ["rateMessage"] as const
++
++export const getRateMessageMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof rateMessage>>,
++    TError,
++    RateMessageMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof rateMessage>>,
++  TError,
++  RateMessageMutationVariables,
++  TContext
++> => {
++  const mutationKey = getRateMessageMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof rateMessage>>,
++    RateMessageMutationVariables
++  > = (props) => {
++    const { messageId, data } = props ?? {}
++
++    return rateMessage(messageId, data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type RateMessageMutationResult = NonNullable<
++  Awaited<ReturnType<typeof rateMessage>>
++>
++export type RateMessageMutationBody = MessageFeedbackRequest
++export type RateMessageMutationError = Problem
++export type RateMessageMutationVariables = {
++  messageId: string
++  data: MessageFeedbackRequest
++}
++
++/**
++ * @summary Rate Message
++ */
++export const useRateMessage = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof rateMessage>>,
++      TError,
++      RateMessageMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof rateMessage>>,
++  TError,
++  RateMessageMutationVariables,
++  TContext
++> => {
++  return useMutation(getRateMessageMutationOptions(options), queryClient)
++}
++
+ export const getOrganizationsListUrl = () => {
+   return `/api/v1/organizations`
+ }
+diff --git a/frontend/app/api/gen/schemas/feedbackRating.ts b/frontend/app/api/gen/schemas/feedbackRating.ts
+new file mode 100644
+index 0000000..f45669f
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/feedbackRating.ts
+@@ -0,0 +1,14 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++export type FeedbackRating =
++  (typeof FeedbackRating)[keyof typeof FeedbackRating]
++
++export const FeedbackRating = {
++  up: "up",
++  down: "down",
++} as const
+diff --git a/frontend/app/api/gen/schemas/feedbackReason.ts b/frontend/app/api/gen/schemas/feedbackReason.ts
+new file mode 100644
+index 0000000..9683bb9
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/feedbackReason.ts
+@@ -0,0 +1,16 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++export type FeedbackReason =
++  (typeof FeedbackReason)[keyof typeof FeedbackReason]
++
++export const FeedbackReason = {
++  incorrect: "incorrect",
++  incomplete: "incomplete",
++  citation_mismatch: "citation_mismatch",
++  unclear: "unclear",
++} as const
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 45905d6..0fc18e3 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -48,6 +48,8 @@ export * from "./emailCodeBody"
+ export * from "./emailVerifyBody"
+ export * from "./evidenceData"
+ export * from "./evidenceItem"
++export * from "./feedbackRating"
++export * from "./feedbackReason"
+ export * from "./glossaryEntry"
+ export * from "./healthResponse"
+ export * from "./healthResponseChecks"
+@@ -64,6 +66,8 @@ export * from "./listConversationsParams"
+ export * from "./listMessagesParams"
+ export * from "./memberItem"
+ export * from "./membershipView"
++export * from "./messageFeedbackRequest"
++export * from "./messageFeedbackView"
+ export * from "./messageMetadata"
+ export * from "./messagePage"
+ export * from "./messageStatus"
+diff --git a/frontend/app/api/gen/schemas/messageFeedbackRequest.ts b/frontend/app/api/gen/schemas/messageFeedbackRequest.ts
+new file mode 100644
+index 0000000..0e220f9
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/messageFeedbackRequest.ts
+@@ -0,0 +1,20 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++import type { FeedbackRating } from "./feedbackRating"
++import type { FeedbackReason } from "./feedbackReason"
++
++/**
++ * The user's whole rating of an answer; it replaces any earlier one.
++ *
++ * Reasons and note only go with `down`.
++ */
++export interface MessageFeedbackRequest {
++  note?: string | null
++  rating: FeedbackRating
++  /** @maxItems 4 */
++  reasons?: FeedbackReason[]
++}
+diff --git a/frontend/app/api/gen/schemas/messageFeedbackView.ts b/frontend/app/api/gen/schemas/messageFeedbackView.ts
+new file mode 100644
+index 0000000..8571311
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/messageFeedbackView.ts
+@@ -0,0 +1,14 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++import type { FeedbackRating } from "./feedbackRating"
++import type { FeedbackReason } from "./feedbackReason"
++
++export interface MessageFeedbackView {
++  note?: string | null
++  rating: FeedbackRating
++  reasons?: FeedbackReason[]
++}
+diff --git a/frontend/app/api/gen/schemas/messageMetadata.ts b/frontend/app/api/gen/schemas/messageMetadata.ts
+index 665ac9c..1a3b10f 100644
+--- a/frontend/app/api/gen/schemas/messageMetadata.ts
++++ b/frontend/app/api/gen/schemas/messageMetadata.ts
+@@ -4,12 +4,14 @@
+  * ViPharmind API
+  * OpenAPI spec version: 0.1.0
+  */
++import type { MessageFeedbackView } from "./messageFeedbackView"
+ import type { MessageStatus } from "./messageStatus"
+ import type { MessageUsage } from "./messageUsage"
+ 
+ export interface MessageMetadata {
+   createdAt: string
+   errorCode?: string | null
++  feedback?: MessageFeedbackView | null
+   persisted?: boolean | null
+   runId?: string | null
+   status: MessageStatus
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 6419701..04e6d61 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -629,6 +629,25 @@ export const AdminConversationsMessagesResponse = zod
+         metadata: zod.object({
+           createdAt: zod.iso.datetime({ offset: true }),
+           errorCode: zod.union([zod.string(), zod.null()]).optional(),
++          feedback: zod
++            .union([
++              zod.object({
++                note: zod.union([zod.string(), zod.null()]).optional(),
++                rating: zod.enum(["up", "down"]),
++                reasons: zod
++                  .array(
++                    zod.enum([
++                      "incorrect",
++                      "incomplete",
++                      "citation_mismatch",
++                      "unclear",
++                    ])
++                  )
++                  .optional(),
++              }),
++              zod.null(),
++            ])
++            .optional(),
+           persisted: zod.union([zod.boolean(), zod.null()]).optional(),
+           runId: zod.union([zod.string(), zod.null()]).optional(),
+           status: zod.enum([
+@@ -1717,6 +1736,25 @@ export const ListMessagesResponse = zod
+         metadata: zod.object({
+           createdAt: zod.iso.datetime({ offset: true }),
+           errorCode: zod.union([zod.string(), zod.null()]).optional(),
++          feedback: zod
++            .union([
++              zod.object({
++                note: zod.union([zod.string(), zod.null()]).optional(),
++                rating: zod.enum(["up", "down"]),
++                reasons: zod
++                  .array(
++                    zod.enum([
++                      "incorrect",
++                      "incomplete",
++                      "citation_mismatch",
++                      "unclear",
++                    ])
++                  )
++                  .optional(),
++              }),
++              zod.null(),
++            ])
++            .optional(),
+           persisted: zod.union([zod.boolean(), zod.null()]).optional(),
+           runId: zod.union([zod.string(), zod.null()]).optional(),
+           status: zod.enum([
+@@ -1906,6 +1944,47 @@ export const GetMessageCitationResponse = zod.object({
+   text: zod.string(),
+ })
+ 
++/**
++ * Rate an answer of one's own conversation; the new rating replaces the old.
++ * @summary Rate Message
++ */
++export const rateMessagePathMessageIdRegExp = new RegExp("^[0-9a-f]{32}$")
++
++export const RateMessageParams = zod.object({
++  message_id: zod.string().regex(rateMessagePathMessageIdRegExp),
++})
++
++export const rateMessageBodyNoteOneMax = 1000
++
++export const rateMessageBodyReasonsMax = 4
++
++export const RateMessageBody = zod
++  .object({
++    note: zod
++      .union([zod.string().max(rateMessageBodyNoteOneMax), zod.null()])
++      .optional(),
++    rating: zod.enum(["up", "down"]),
++    reasons: zod
++      .array(
++        zod.enum(["incorrect", "incomplete", "citation_mismatch", "unclear"])
++      )
++      .max(rateMessageBodyReasonsMax)
++      .optional(),
++  })
++  .describe(
++    "The user's whole rating of an answer; it replaces any earlier one.\n\nReasons and note only go with `down`."
++  )
++
++export const RateMessageResponse = zod.object({
++  note: zod.union([zod.string(), zod.null()]).optional(),
++  rating: zod.enum(["up", "down"]),
++  reasons: zod
++    .array(
++      zod.enum(["incorrect", "incomplete", "citation_mismatch", "unclear"])
++    )
++    .optional(),
++})
++
+ /**
+  * @summary Organizations:List
+  */
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index 6736221..1faaad5 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -196,8 +196,12 @@ export function ChatSession({
+   }, [messages, setMessages, ask])
+ 
+   const renderActions = useCallback(
+-    (_message: PharmaUIMessage, view: MessageView) => (
+-      <MessageActions text={view.text} />
++    (message: PharmaUIMessage, view: MessageView) => (
++      <MessageActions
++        text={view.text}
++        messageId={message.id}
++        feedback={message.metadata?.feedback}
++      />
+     ),
+     []
+   )
+diff --git a/frontend/app/features/chat/components/ChatThread.browser.test.tsx b/frontend/app/features/chat/components/ChatThread.browser.test.tsx
+index 08c6ee3..6c8d92b 100644
+--- a/frontend/app/features/chat/components/ChatThread.browser.test.tsx
++++ b/frontend/app/features/chat/components/ChatThread.browser.test.tsx
+@@ -59,6 +59,13 @@ async function openThread() {
+   return result
+ }
+ 
++/** The composer's source picker appears once the conversation request has settled. */
++async function sourcePickerLoaded() {
++  await expect
++    .element(page.getByRole("combobox", { name: "Nguồn" }))
++    .toBeVisible()
++}
++
+ async function ask(question = QUESTION) {
+   await userEvent.fill(
+     page.getByRole("textbox", { name: "Tin nhắn" }),
+@@ -70,6 +77,42 @@ async function ask(question = QUESTION) {
+ const marker = () => page.getByRole("button", { name: "1", exact: true })
+ 
+ describe("ChatThread", () => {
++  test("reopens an old conversation with each answer's saved rating, and rates a new answer", async () => {
++    worker.use(
++      getListMessagesMockHandler(
++        messagePage([
++          apiUserMessage("u0", "Xin chào"),
++          apiAssistantMessage("a0", "Chào bạn.", [], {
++            feedback: { rating: "down", reasons: ["unclear"], note: "rối" },
++          }),
++        ])
++      )
++    )
++    const rated: unknown[] = []
++    worker.use(
++      http.put("*/api/v1/messages/:messageId/feedback", async ({ request }) => {
++        rated.push(await request.json())
++        return HttpResponse.json({ rating: "up", reasons: [], note: null })
++      })
++    )
++    await openThread()
++    const dislike = page.getByRole("button", {
++      name: "Không thích câu trả lời",
++    })
++    await expect.element(dislike).toHaveAttribute("aria-pressed", "true")
++    await expect
++      .element(page.getByRole("button", { name: "Thích câu trả lời" }))
++      .toHaveAttribute("aria-pressed", "false")
++    await page.getByRole("button", { name: "Thích câu trả lời" }).click()
++    await expect.element(dislike).toHaveAttribute("aria-pressed", "false")
++    await vi.waitFor(() => expect(rated).toEqual([{ rating: "up" }]))
++    // Only the assistant's answer can be rated, not the user's own question.
++    expect(
++      page.getByRole("button", { name: "Thích câu trả lời" }).elements()
++    ).toHaveLength(1)
++    await sourcePickerLoaded()
++  })
++
+   test("streams phase, answer and sources after the history, then offers actions", async () => {
+     withHistory()
+     const requests: StreamRequest[] = []
+diff --git a/frontend/app/features/chat/components/MessageActions.browser.test.tsx b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+index 0e219b8..6474830 100644
+--- a/frontend/app/features/chat/components/MessageActions.browser.test.tsx
++++ b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+@@ -1,16 +1,57 @@
++import { http, HttpResponse } from "msw"
+ import { describe, expect, test, vi } from "vitest"
+ import { page } from "vitest/browser"
+ 
++import type { MessageFeedbackView } from "~/api/gen/schemas"
++
++import { worker } from "../../../../tests/msw/browser"
+ import { renderRoutes } from "../../../../tests/chat/render"
+ 
+ import { MessageActions } from "./MessageActions"
+ 
+-function actionsPage() {
++function actionsPage(feedback?: MessageFeedbackView | null) {
+   return function Page() {
+-    return <MessageActions text="Người lớn 500 mg [1]." />
++    return (
++      <MessageActions
++        text="Người lớn 500 mg [1]."
++        messageId="a1"
++        feedback={feedback}
++      />
++    )
+   }
+ }
+ 
++type Rated = { messageId: string; body: unknown }
++
++function serveRatings(rated: Rated[]) {
++  worker.use(
++    http.put(
++      "*/api/v1/messages/:messageId/feedback",
++      async ({ request, params }) => {
++        const body: unknown = await request.json()
++        rated.push({ messageId: String(params["messageId"]), body })
++        return HttpResponse.json({ rating: "up", reasons: [], note: null })
++      }
++    )
++  )
++}
++
++function failRatings() {
++  worker.use(
++    http.put("*/api/v1/messages/:messageId/feedback", () =>
++      HttpResponse.json(
++        {
++          type: "about:blank",
++          title: "Unavailable",
++          status: 503,
++          code: "SERVICE_UNAVAILABLE",
++        },
++        { status: 503, headers: { "content-type": "application/problem+json" } }
++      )
++    )
++  )
++}
++
+ describe("MessageActions", () => {
+   test("copies the answer text", async () => {
+     const writeText = vi
+@@ -23,4 +64,159 @@ describe("MessageActions", () => {
+       .element(page.getByRole("button", { name: "Đã sao chép" }))
+       .toBeVisible()
+   })
++  test("a thumbs up is recorded at once and shown as chosen", async () => {
++    const rated: Rated[] = []
++    serveRatings(rated)
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
++    const like = page.getByRole("button", { name: "Thích câu trả lời" })
++    await expect.element(like).toHaveAttribute("aria-pressed", "false")
++    await like.click()
++    await expect.element(like).toHaveAttribute("aria-pressed", "true")
++    await vi.waitFor(() =>
++      expect(rated).toEqual([{ messageId: "a1", body: { rating: "up" } }])
++    )
++    await expect
++      .element(page.getByRole("button", { name: "Không thích câu trả lời" }))
++      .toHaveAttribute("aria-pressed", "false")
++  })
++
++  test("starts from the stored rating", async () => {
++    await renderRoutes(actionsPage({ rating: "up", reasons: [], note: null }), {
++      initialEntry: "/chat/c1",
++    })
++    await expect
++      .element(page.getByRole("button", { name: "Thích câu trả lời" }))
++      .toHaveAttribute("aria-pressed", "true")
++  })
++
++  test("a thumbs down counts alone and opens the form, which can be skipped", async () => {
++    const rated: Rated[] = []
++    serveRatings(rated)
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
++    await page.getByRole("button", { name: "Không thích câu trả lời" }).click()
++    await expect.element(page.getByText("Câu trả lời sai ở đâu?")).toBeVisible()
++    await expect
++      .element(page.getByRole("button", { name: "Không thích câu trả lời" }))
++      .toHaveAttribute("aria-pressed", "true")
++    await page.getByRole("button", { name: "Bỏ qua" }).click()
++    await expect
++      .element(page.getByText("Câu trả lời sai ở đâu?"))
++      .not.toBeInTheDocument()
++    expect(rated).toEqual([{ messageId: "a1", body: { rating: "down" } }])
++    await expect
++      .element(page.getByRole("button", { name: "Không thích câu trả lời" }))
++      .toHaveAttribute("aria-pressed", "true")
++  })
++
++  test("sends reasons and a note, then confirms", async () => {
++    const rated: Rated[] = []
++    serveRatings(rated)
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
++    await page.getByRole("button", { name: "Không thích câu trả lời" }).click()
++    await page.getByRole("checkbox", { name: "Thông tin sai" }).click()
++    await page.getByRole("checkbox", { name: "Khó hiểu" }).click()
++    await page.getByRole("textbox").fill("  Liều ghi sai  ")
++    await page.getByRole("button", { name: "Gửi", exact: true }).click()
++    await expect
++      .element(page.getByText("Đã nhận được góp ý của bạn"))
++      .toBeVisible()
++    await expect
++      .element(page.getByText("Câu trả lời sai ở đâu?"))
++      .not.toBeInTheDocument()
++    expect(rated.at(-1)).toEqual({
++      messageId: "a1",
++      body: {
++        rating: "down",
++        reasons: ["incorrect", "unclear"],
++        note: "Liều ghi sai",
++      },
++    })
++  })
++
++  test("changing from up to down replaces the rating", async () => {
++    const rated: Rated[] = []
++    serveRatings(rated)
++    await renderRoutes(actionsPage({ rating: "up", reasons: [], note: null }), {
++      initialEntry: "/chat/c1",
++    })
++    await page.getByRole("button", { name: "Không thích câu trả lời" }).click()
++    await expect
++      .element(page.getByRole("button", { name: "Thích câu trả lời" }))
++      .toHaveAttribute("aria-pressed", "false")
++    expect(rated).toEqual([{ messageId: "a1", body: { rating: "down" } }])
++  })
++
++  test("pressing thumbs down again reopens the form with what was sent", async () => {
++    const rated: Rated[] = []
++    serveRatings(rated)
++    await renderRoutes(
++      actionsPage({ rating: "down", reasons: ["incomplete"], note: "thiếu" }),
++      { initialEntry: "/chat/c1" }
++    )
++    await page.getByRole("button", { name: "Không thích câu trả lời" }).click()
++    await expect
++      .element(page.getByRole("checkbox", { name: "Thiếu thông tin" }))
++      .toBeChecked()
++    await expect.element(page.getByRole("textbox")).toHaveValue("thiếu")
++    expect(rated).toEqual([])
++  })
++
++  test("a failed rating is rolled back and reported", async () => {
++    failRatings()
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
++    const like = page.getByRole("button", { name: "Thích câu trả lời" })
++    await like.click()
++    await expect
++      .element(page.getByText("Không gửi được đánh giá"))
++      .toBeVisible()
++    await expect.element(like).toHaveAttribute("aria-pressed", "false")
++  })
++
++  test("a failed thumbs down closes the form and unselects the button", async () => {
++    failRatings()
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
++    const dislike = page.getByRole("button", {
++      name: "Không thích câu trả lời",
++    })
++    await dislike.click()
++    await expect
++      .element(page.getByText("Không gửi được đánh giá"))
++      .toBeVisible()
++    await expect.element(dislike).toHaveAttribute("aria-pressed", "false")
++    await expect
++      .element(page.getByText("Câu trả lời sai ở đâu?"))
++      .not.toBeInTheDocument()
++  })
++
++  test("a failed form submission keeps the earlier rating and the form", async () => {
++    const rated: Rated[] = []
++    serveRatings(rated)
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
++    await page.getByRole("button", { name: "Không thích câu trả lời" }).click()
++    await vi.waitFor(() => expect(rated).toHaveLength(1))
++    failRatings()
++    await page.getByRole("checkbox", { name: "Khó hiểu" }).click()
++    await page.getByRole("button", { name: "Gửi", exact: true }).click()
++    await expect
++      .element(page.getByText("Không gửi được đánh giá"))
++      .toBeVisible()
++    await expect
++      .element(page.getByText("Đã nhận được góp ý của bạn"))
++      .not.toBeInTheDocument()
++    await expect
++      .element(page.getByRole("checkbox", { name: "Khó hiểu" }))
++      .toBeChecked()
++  })
++
++  test("offers no rating without a message to rate", async () => {
++    await renderRoutes(
++      function Page() {
++        return <MessageActions text="x" />
++      },
++      { initialEntry: "/chat/c1" }
++    )
++    await expect
++      .element(page.getByRole("button", { name: "Thích câu trả lời" }))
++      .not.toBeInTheDocument()
++  })
+ })
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index d5e3b67..6db7ce3 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -2,15 +2,25 @@ import { CheckIcon, CopyIcon } from "lucide-react"
+ import { useEffect, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
++import type { MessageFeedbackView } from "~/api/gen/schemas"
+ import { Button } from "~/components/ui/button"
+ 
++import { MessageFeedback } from "./MessageFeedback"
++
+ export type MessageActionsProps = {
+   text: string
++  /** The assistant answer being acted on; without it there is nothing to rate. */
++  messageId?: string
++  feedback?: MessageFeedbackView | null
+ }
+ 
+ const COPIED_RESET_MS = 2000
+ 
+-export function MessageActions({ text }: MessageActionsProps) {
++export function MessageActions({
++  text,
++  messageId,
++  feedback,
++}: MessageActionsProps) {
+   const { t } = useTranslation("chat")
+   const [copied, setCopied] = useState(false)
+ 
+@@ -28,7 +38,7 @@ export function MessageActions({ text }: MessageActionsProps) {
+   }
+ 
+   return (
+-    <div className="flex items-center gap-0.5">
++    <div className="flex flex-wrap items-center gap-0.5">
+       <Button
+         variant="ghost"
+         size="icon-sm"
+@@ -37,6 +47,9 @@ export function MessageActions({ text }: MessageActionsProps) {
+       >
+         {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+       </Button>
++      {messageId === undefined ? null : (
++        <MessageFeedback messageId={messageId} feedback={feedback} />
++      )}
+     </div>
+   )
+ }
+diff --git a/frontend/app/features/chat/components/MessageFeedback.tsx b/frontend/app/features/chat/components/MessageFeedback.tsx
+new file mode 100644
+index 0000000..069da39
+--- /dev/null
++++ b/frontend/app/features/chat/components/MessageFeedback.tsx
+@@ -0,0 +1,209 @@
++import { ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
++import { useId, useRef, useState, type FormEvent } from "react"
++import { useTranslation } from "react-i18next"
++
++import { useRateMessage } from "~/api/gen/endpoints"
++import type {
++  FeedbackReason,
++  MessageFeedbackRequest,
++  MessageFeedbackView,
++} from "~/api/gen/schemas"
++import { Button } from "~/components/ui/button"
++import { Textarea } from "~/components/ui/textarea"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
++
++/** Same limit as the backend (`MAX_NOTE_CHARS`). */
++export const FEEDBACK_NOTE_MAX_LENGTH = 1000
++
++const REASONS: readonly FeedbackReason[] = [
++  "incorrect",
++  "incomplete",
++  "citation_mismatch",
++  "unclear",
++]
++
++export type MessageFeedbackProps = {
++  messageId: string
++  /** The rating stored for this answer, if any. */
++  feedback: MessageFeedbackView | null | undefined
++}
++
++export function MessageFeedback({ messageId, feedback }: MessageFeedbackProps) {
++  const { t } = useTranslation("chat")
++  const { t: tErrors } = useTranslation("errors")
++  const formId = useId()
++  const [current, setCurrent] = useState<MessageFeedbackView | null>(
++    feedback ?? null
++  )
++  const [formOpen, setFormOpen] = useState(false)
++  const [thanks, setThanks] = useState(false)
++  const [reasons, setReasons] = useState<readonly FeedbackReason[]>([])
++  const [note, setNote] = useState("")
++  const mutation = useRateMessage()
++  // Which request the screen is waiting for, so a late answer to an older one is ignored.
++  const latest = useRef(0)
++
++  /** Show `next` at once; put `previous` back and say so when the server refuses it. */
++  async function send(next: MessageFeedbackRequest): Promise<boolean> {
++    const previous = current
++    const ticket = ++latest.current
++    setCurrent({
++      rating: next.rating,
++      reasons: next.reasons ?? [],
++      note: next.note ?? null,
++    })
++    try {
++      await mutation.mutateAsync({ messageId, data: next })
++      return true
++    } catch (error) {
++      if (ticket === latest.current) {
++        setCurrent(previous)
++      }
++      toast.add({
++        title: t("feedback.failed"),
++        description: apiErrorMessage(error, tErrors),
++        type: "error",
++      })
++      return false
++    }
++  }
++
++  function openForm(from: MessageFeedbackView | null) {
++    setReasons(from?.reasons ?? [])
++    setNote(from?.note ?? "")
++    setThanks(false)
++    setFormOpen(true)
++  }
++
++  async function like() {
++    if (current?.rating === "up") {
++      return
++    }
++    setFormOpen(false)
++    setThanks(false)
++    await send({ rating: "up" })
++  }
++
++  async function dislike() {
++    if (current?.rating === "down") {
++      openForm(current)
++      return
++    }
++    openForm(null)
++    if (!(await send({ rating: "down" }))) {
++      setFormOpen(false)
++    }
++  }
++
++  async function submit(event: FormEvent) {
++    event.preventDefault()
++    const trimmed = note.trim()
++    const sent = await send({
++      rating: "down",
++      reasons: [...reasons],
++      note: trimmed === "" ? null : trimmed,
++    })
++    if (sent) {
++      setFormOpen(false)
++      setThanks(true)
++    }
++  }
++
++  function toggleReason(reason: FeedbackReason, checked: boolean) {
++    setReasons((existing) =>
++      checked
++        ? [...existing.filter((item) => item !== reason), reason]
++        : existing.filter((item) => item !== reason)
++    )
++  }
++
++  const busy = mutation.isPending
++  return (
++    <>
++      <Button
++        variant="ghost"
++        size="icon-sm"
++        aria-label={t("feedback.like")}
++        aria-pressed={current?.rating === "up"}
++        disabled={busy}
++        onClick={() => void like()}
++      >
++        <ThumbsUpIcon
++          aria-hidden
++          className={current?.rating === "up" ? "fill-current" : undefined}
++        />
++      </Button>
++      <Button
++        variant="ghost"
++        size="icon-sm"
++        aria-label={t("feedback.dislike")}
++        aria-pressed={current?.rating === "down"}
++        disabled={busy}
++        onClick={() => void dislike()}
++      >
++        <ThumbsDownIcon
++          aria-hidden
++          className={current?.rating === "down" ? "fill-current" : undefined}
++        />
++      </Button>
++      {thanks ? (
++        <output className="px-1 text-xs text-muted-foreground">
++          {t("feedback.thanks")}
++        </output>
++      ) : null}
++      {formOpen ? (
++        <form
++          aria-labelledby={`${formId}-title`}
++          className="mt-2 flex basis-full flex-col gap-3 rounded-lg border bg-card p-3 text-sm"
++          onSubmit={(event) => void submit(event)}
++        >
++          <p id={`${formId}-title`} className="font-medium">
++            {t("feedback.formTitle")}
++          </p>
++          <fieldset className="flex flex-col gap-1.5">
++            <legend className="mb-1.5 text-xs text-muted-foreground">
++              {t("feedback.reasonsLabel")}
++            </legend>
++            {REASONS.map((reason) => (
++              <label key={reason} className="flex items-center gap-2">
++                <input
++                  type="checkbox"
++                  checked={reasons.includes(reason)}
++                  onChange={(event) =>
++                    toggleReason(reason, event.target.checked)
++                  }
++                />
++                {t(`feedback.reasons.${reason}`)}
++              </label>
++            ))}
++          </fieldset>
++          <label className="flex flex-col gap-1.5">
++            <span className="text-xs text-muted-foreground">
++              {t("feedback.noteLabel")}
++            </span>
++            <Textarea
++              value={note}
++              maxLength={FEEDBACK_NOTE_MAX_LENGTH}
++              placeholder={t("feedback.notePlaceholder")}
++              onChange={(event) => setNote(event.target.value)}
++            />
++          </label>
++          <div className="flex justify-end gap-2">
++            <Button
++              type="button"
++              variant="ghost"
++              size="sm"
++              onClick={() => setFormOpen(false)}
++            >
++              {t("feedback.skip")}
++            </Button>
++            <Button type="submit" size="sm" disabled={busy}>
++              {busy ? t("feedback.sending") : t("feedback.submit")}
++            </Button>
++          </div>
++        </form>
++      ) : null}
++    </>
++  )
++}
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 427c097..2a62e34 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -94,5 +94,24 @@
+     "empty": "No collections yet.",
+     "saveFailed": "Could not save the sources",
+     "search": "Search collections"
++  },
++  "feedback": {
++    "like": "Like this answer",
++    "dislike": "Dislike this answer",
++    "formTitle": "What was wrong with this answer?",
++    "reasonsLabel": "Reasons (optional)",
++    "reasons": {
++      "incorrect": "Incorrect information",
++      "incomplete": "Missing information",
++      "citation_mismatch": "Citations do not match",
++      "unclear": "Hard to understand"
++    },
++    "noteLabel": "More feedback (optional)",
++    "notePlaceholder": "Anything else you would like to tell us?",
++    "submit": "Send",
++    "sending": "Sending",
++    "skip": "Skip",
++    "thanks": "Your feedback was received",
++    "failed": "Could not send your rating"
+   }
+ }
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index 443964b..b2263f5 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -7,6 +7,8 @@
+   "INVALID_CURSOR": "The next page could not be loaded. Please reload.",
+   "CONVERSATION_NOT_FOUND": "Conversation not found.",
+   "CITATION_NOT_FOUND": "Citation source not found.",
++  "MESSAGE_NOT_FOUND": "Answer not found.",
++  "MESSAGE_NOT_RATABLE": "This answer cannot be rated.",
+   "PAYLOAD_TOO_LARGE": "The file is too large.",
+   "AGENT_UNAVAILABLE": "The agent is temporarily unavailable.",
+   "REGISTER_USER_ALREADY_EXISTS": "This email is already registered. If it is yours, use Forgot password.",
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index dc2046c..e3e2c9f 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -94,5 +94,24 @@
+     "empty": "Chưa có bộ tài liệu nào.",
+     "saveFailed": "Không lưu được nguồn",
+     "search": "Tìm bộ tài liệu"
++  },
++  "feedback": {
++    "like": "Thích câu trả lời",
++    "dislike": "Không thích câu trả lời",
++    "formTitle": "Câu trả lời sai ở đâu?",
++    "reasonsLabel": "Lý do (không bắt buộc)",
++    "reasons": {
++      "incorrect": "Thông tin sai",
++      "incomplete": "Thiếu thông tin",
++      "citation_mismatch": "Nguồn trích dẫn không khớp",
++      "unclear": "Khó hiểu"
++    },
++    "noteLabel": "Góp ý thêm (không bắt buộc)",
++    "notePlaceholder": "Bạn muốn nói thêm điều gì?",
++    "submit": "Gửi",
++    "sending": "Đang gửi",
++    "skip": "Bỏ qua",
++    "thanks": "Đã nhận được góp ý của bạn",
++    "failed": "Không gửi được đánh giá"
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3ad3d41..bbe3a36 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -7,6 +7,8 @@
+   "INVALID_CURSOR": "Không tải được trang tiếp theo. Vui lòng tải lại.",
+   "CONVERSATION_NOT_FOUND": "Không tìm thấy cuộc trò chuyện.",
+   "CITATION_NOT_FOUND": "Không tìm thấy nguồn trích dẫn.",
++  "MESSAGE_NOT_FOUND": "Không tìm thấy câu trả lời.",
++  "MESSAGE_NOT_RATABLE": "Không thể đánh giá câu trả lời này.",
+   "PAYLOAD_TOO_LARGE": "Tệp quá lớn.",
+   "AGENT_UNAVAILABLE": "Agent tạm thời không sẵn sàng.",
+   "REGISTER_USER_ALREADY_EXISTS": "Email này đã được đăng ký. Nếu là của bạn, hãy dùng Quên mật khẩu.",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index ed283c2..72fd228 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1434,6 +1434,24 @@
+         "title": "EvidenceItem",
+         "type": "object"
+       },
++      "FeedbackRating": {
++        "enum": [
++          "up",
++          "down"
++        ],
++        "title": "FeedbackRating",
++        "type": "string"
++      },
++      "FeedbackReason": {
++        "enum": [
++          "incorrect",
++          "incomplete",
++          "citation_mismatch",
++          "unclear"
++        ],
++        "title": "FeedbackReason",
++        "type": "string"
++      },
+       "GlossaryEntry": {
+         "additionalProperties": false,
+         "description": "One row of ``data/sources/term_glossary.json``.",
+@@ -1844,6 +1862,69 @@
+         "title": "MembershipView",
+         "type": "object"
+       },
++      "MessageFeedbackRequest": {
++        "description": "The user's whole rating of an answer; it replaces any earlier one.\n\nReasons and note only go with `down`.",
++        "properties": {
++          "note": {
++            "anyOf": [
++              {
++                "maxLength": 1000,
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Note"
++          },
++          "rating": {
++            "$ref": "#/components/schemas/FeedbackRating"
++          },
++          "reasons": {
++            "items": {
++              "$ref": "#/components/schemas/FeedbackReason"
++            },
++            "maxItems": 4,
++            "title": "Reasons",
++            "type": "array"
++          }
++        },
++        "required": [
++          "rating"
++        ],
++        "title": "MessageFeedbackRequest",
++        "type": "object"
++      },
++      "MessageFeedbackView": {
++        "properties": {
++          "note": {
++            "anyOf": [
++              {
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Note"
++          },
++          "rating": {
++            "$ref": "#/components/schemas/FeedbackRating"
++          },
++          "reasons": {
++            "items": {
++              "$ref": "#/components/schemas/FeedbackReason"
++            },
++            "title": "Reasons",
++            "type": "array"
++          }
++        },
++        "required": [
++          "rating"
++        ],
++        "title": "MessageFeedbackView",
++        "type": "object"
++      },
+       "MessageMetadata": {
+         "properties": {
+           "createdAt": {
+@@ -1862,6 +1943,16 @@
+             ],
+             "title": "Errorcode"
+           },
++          "feedback": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/MessageFeedbackView"
++              },
++              {
++                "type": "null"
++              }
++            ]
++          },
+           "persisted": {
+             "anyOf": [
+               {
+@@ -7862,6 +7953,95 @@
+         ]
+       }
+     },
++    "/api/v1/messages/{message_id}/feedback": {
++      "put": {
++        "description": "Rate an answer of one's own conversation; the new rating replaces the old.",
++        "operationId": "rate_message",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "message_id",
++            "required": true,
++            "schema": {
++              "pattern": "^[0-9a-f]{32}$",
++              "title": "Message Id",
++              "type": "string"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/MessageFeedbackRequest"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/MessageFeedbackView"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Rate Message",
++        "tags": [
++          "messages"
++        ]
++      }
++    },
+     "/api/v1/organizations": {
+       "get": {
+         "operationId": "organizations:list",

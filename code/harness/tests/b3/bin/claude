@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Fake claude for session tests: records argv, echoes stdin, keeps sessions in $CLAUDE_CONFIG_DIR."""
+
+import json
+import os
+import sys
+import uuid
+from pathlib import Path
+
+args = sys.argv[1:]
+text = sys.stdin.read()
+cfg = Path(os.environ["CLAUDE_CONFIG_DIR"])
+log = cfg / "argv.jsonl"
+with log.open("a") as f:
+    f.write(json.dumps({"argv": args, "cwd": os.getcwd()}) + "\n")
+sid = None
+history: list[str] = []
+if "--resume" in args:
+    old = args[args.index("--resume") + 1]
+    history = json.loads((cfg / "sessions" / f"{old}.json").read_text())
+    sid = old if "--fork-session" not in args else None
+sid = sid or str(uuid.uuid4())
+history.append(text)
+(cfg / "sessions").mkdir(exist_ok=True)
+(cfg / "sessions" / f"{sid}.json").write_text(json.dumps(history))
+print(json.dumps({"type": "system", "subtype": "init", "session_id": sid, "plugins": []}))
+mode = os.environ.get("FAKE_CLAUDE_MODE", "")
+if mode == "quota":
+    print(
+        json.dumps(
+            {
+                "type": "result",
+                "is_error": True,
+                "result": "Claude usage limit reached",
+                "session_id": sid,
+            }
+        )
+    )
+    sys.exit(1)
+if mode == "hang":
+    import time
+
+    time.sleep(30)
+print(json.dumps({"type": "assistant", "message": {"model": "fake-model", "content": []}}))
+print(
+    json.dumps(
+        {
+            "type": "result",
+            "subtype": "success",
+            "is_error": False,
+            "session_id": sid,
+            "result": f"seen {len(history)}: {text}",
+            "num_turns": 1,
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+        }
+    )
+)
+if mode == "background":  # the CLI killing a background task as it exits
+    print(
+        json.dumps(
+            {
+                "type": "system",
+                "subtype": "task_updated",
+                "task_id": "bg1",
+                "patch": {"status": "killed"},
+            }
+        )
+    )
+    print(
+        json.dumps(
+            {
+                "type": "system",
+                "subtype": "task_notification",
+                "task_id": "bg1",
+                "status": "stopped",
+            }
+        )
+    )

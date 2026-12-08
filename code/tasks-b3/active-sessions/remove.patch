@@ -1,0 +1,1921 @@
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..468b740 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -77,7 +77,7 @@ Cần `PHARMA_AUTH__JWT_SECRET` và `PHARMA_AUTH__CSRF_SECRET` (mỗi giá trị
+   vì Vercel ghi đè header bằng IP người gọi; đo bằng IP mà bucket rate limit ghi lại).
+   Mặc định 0 là dùng IP của kết nối TCP và bỏ qua header, để khách không tự giả IP.
+ - **Cài đặt tài khoản**: `GET/PATCH /users/me`, `PUT /account/password`,
+-  `DELETE /account/oauth/google`, `GET/DELETE /account/sessions`.
++  `DELETE /account/oauth/google`.
+ - **Gửi mã**: `PHARMA_EMAIL__PROVIDER` là `log` (mã chỉ hiện trong log backend, dùng khi chạy
+   local), hoặc `resend`. Chưa xác minh domain gửi thư trên Resend thì chỉ gửi được từ
+   `onboarding@resend.dev` tới email của chính chủ tài khoản Resend. SMS hiện chỉ có `log`;
+diff --git a/backend/src/pharma_agent/api/deps.py b/backend/src/pharma_agent/api/deps.py
+index 4b6a159..97a17ad 100644
+--- a/backend/src/pharma_agent/api/deps.py
++++ b/backend/src/pharma_agent/api/deps.py
+@@ -24,7 +24,6 @@ from pharma_agent.application.errors import (
+ from pharma_agent.application.feedback.service import FeedbackService
+ from pharma_agent.infrastructure.auth.client_ip import request_client_ip
+ from pharma_agent.infrastructure.auth.users import (
+-    SESSION_COOKIE_NAME,
+     Auth,
+     SessionLogin,
+ )
+@@ -164,12 +163,7 @@ def client_ip(request: Request) -> str | None:
+     return request_client_ip(request)
+ 
+ 
+-def current_session_token(request: Request) -> str | None:
+-    return request.cookies.get(SESSION_COOKIE_NAME)
+-
+-
+ RequestLocale = Annotated[Locale, Depends(request_locale)]
+ ClientIp = Annotated[str | None, Depends(client_ip)]
+-CurrentSessionToken = Annotated[str | None, Depends(current_session_token)]
+ 
+ __all__ = ["MaintenanceReport", "SessionLogin"]
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index d325350..06606bd 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -19,7 +19,6 @@ from pharma_agent.application.account.errors import (
+     LastSignInMethod,
+     PhoneAlreadyUsed,
+     RateLimited,
+-    SessionNotFound,
+ )
+ from pharma_agent.application.corpus.errors import (
+     CollectionNotFoundForActor,
+@@ -72,7 +71,6 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     InvitationEmailMismatch: 409,
+     InvitationAlreadyOpen: 409,
+     AccountNotFound: 404,
+-    SessionNotFound: 404,
+     AccountDisabled: 403,
+     EmailAlreadyUsed: 409,
+     PhoneAlreadyUsed: 409,
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 67b2bc9..f2bc1f1 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -10,14 +10,13 @@ from pydantic import BaseModel, EmailStr, Field
+ from pharma_agent.api.deps import (
+     ClientIp,
+     ContainerDep,
+-    CurrentSessionToken,
+     RequestLocale,
+     SessionLogin,
+     UserIdDependency,
+     require_account,
+ )
+ from pharma_agent.api.problems import problem_responses
+-from pharma_agent.application.account.service import AccountView, SessionView
++from pharma_agent.application.account.service import AccountView
+ 
+ CODE_PATTERN = r"^\d{6}$"
+ 
+@@ -309,7 +308,7 @@ def _add_contact_routes(router: APIRouter, UserId: Any) -> None:
+ 
+ 
+ def _add_security_routes(router: APIRouter, UserId: Any) -> None:
+-    """Register the password, linked Google account and session routes.
++    """Register the password and linked Google account routes.
+ 
+     Args:
+         router: Router the routes are added to.
+@@ -343,50 +342,11 @@ def _add_security_routes(router: APIRouter, UserId: Any) -> None:
+     async def unlink_google(user_id: UserId, container: ContainerDep) -> AccountView:
+         return await require_account(container).unlink_google(uid(user_id))
+ 
+-    @router.get(
+-        "/account/sessions",
+-        name="account:sessions.list",
+-        tags=["account"],
+-        responses=problem_responses(401),
+-    )
+-    async def list_sessions(
+-        user_id: UserId, container: ContainerDep, token: CurrentSessionToken
+-    ) -> list[SessionView]:
+-        return await require_account(container).list_sessions(uid(user_id), token)
+-
+-    @router.delete(
+-        "/account/sessions/{session_id}",
+-        status_code=204,
+-        name="account:sessions.revoke",
+-        tags=["account"],
+-        response_class=Response,
+-        responses=problem_responses(401, 404),
+-    )
+-    async def revoke_session(
+-        session_id: str, user_id: UserId, container: ContainerDep
+-    ) -> Response:
+-        await require_account(container).revoke_session(uid(user_id), session_id)
+-        return no_content()
+-
+-    @router.delete(
+-        "/account/sessions",
+-        status_code=204,
+-        name="account:sessions.revoke_others",
+-        tags=["account"],
+-        response_class=Response,
+-        responses=problem_responses(401),
+-    )
+-    async def revoke_other_sessions(
+-        user_id: UserId, container: ContainerDep, token: CurrentSessionToken
+-    ) -> Response:
+-        await require_account(container).revoke_other_sessions(uid(user_id), token)
+-        return no_content()
+-
+ 
+ def build_account_router(
+     current_user_id: UserIdDependency, session_login: Callable[..., Any]
+ ) -> APIRouter:
+-    """Routes for one-time-code flows, the current user's profile, sign-in methods and sessions."""
++    """Routes for one-time-code flows, the current user's profile and sign-in methods."""
+     router = APIRouter()
+     UserId = Annotated[str, Depends(current_user_id)]
+     Login = Annotated[SessionLogin, Depends(session_login)]
+diff --git a/backend/src/pharma_agent/application/account/errors.py b/backend/src/pharma_agent/application/account/errors.py
+index c58ed6c..ea33d4d 100644
+--- a/backend/src/pharma_agent/application/account/errors.py
++++ b/backend/src/pharma_agent/application/account/errors.py
+@@ -46,10 +46,6 @@ class AccountDisabled(ApplicationError):
+     code = "ACCOUNT_DISABLED"
+ 
+ 
+-class SessionNotFound(ApplicationError):
+-    code = "SESSION_NOT_FOUND"
+-
+-
+ class PasswordInvalid(InvalidInput):
+     code = "PASSWORD_INVALID"
+ 
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..4b9bd17 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -1,12 +1,10 @@
+ """Account use cases over one-time codes: verification, password reset, phone sign-in."""
+ 
+-import hmac
+ import logging
+ import secrets
+ import uuid
+ from collections.abc import Sequence
+ from dataclasses import dataclass
+-from datetime import datetime
+ 
+ from pydantic import BaseModel
+ 
+@@ -25,7 +23,6 @@ from pharma_agent.application.account.errors import (
+     PhoneNumberInvalid,
+     PhoneSignInDisabled,
+     RateLimited,
+-    SessionNotFound,
+ )
+ from pharma_agent.application.account.messages import (
+     Locale,
+@@ -50,7 +47,6 @@ from pharma_agent.domain.account.models import (
+     OtpPurpose,
+     SignInMethod,
+     normalize_email,
+-    session_id_of,
+ )
+ from pharma_agent.domain.account.passwords import password_problem
+ from pharma_agent.domain.account.phone import InvalidPhoneNumber, normalize_phone
+@@ -131,17 +127,6 @@ class AccountView(BaseModel):
+         )
+ 
+ 
+-class SessionView(BaseModel):
+-    """An active sign-in session; `current` marks the one making the request."""
+-
+-    id: str
+-    created_at: datetime
+-    last_used_at: datetime | None
+-    user_agent: str
+-    ip_address: str
+-    current: bool
+-
+-
+ @dataclass(frozen=True)
+ class AccountPolicy:
+     """Account settings: the OTP secret, SMS regions, send and sign-in limits, enabled methods."""
+@@ -670,40 +655,3 @@ class AccountService:
+                 )
+             await self._accounts.unlink_oauth(user_id, SignInMethod.GOOGLE.value)
+         return await self.get_account(user_id)
+-
+-    # Sessions -------------------------------------------------------------------------
+-
+-    async def list_sessions(
+-        self, user_id: uuid.UUID, current_token: str | None
+-    ) -> list[SessionView]:
+-        """List the user's unexpired sessions, newest first, marking the one of `current_token`."""
+-        return [
+-            SessionView(
+-                id=session_id_of(record.token),
+-                created_at=record.created_at,
+-                last_used_at=record.last_used_at,
+-                user_agent=record.user_agent,
+-                ip_address=record.ip_address,
+-                current=current_token is not None
+-                and hmac.compare_digest(record.token, current_token),
+-            )
+-            for record in await self._sessions.for_user(user_id)
+-        ]
+-
+-    async def revoke_session(self, user_id: uuid.UUID, session_id: str) -> None:
+-        """Sign out one of the user's sessions by its public id.
+-
+-        Raises:
+-            SessionNotFound: If the user has no such session.
+-        """
+-        for record in await self._sessions.for_user(user_id):
+-            if hmac.compare_digest(session_id_of(record.token), session_id):
+-                await self._sessions.delete(user_id, record.token)
+-                return
+-        raise SessionNotFound(session_id)
+-
+-    async def revoke_other_sessions(
+-        self, user_id: uuid.UUID, current_token: str | None
+-    ) -> int:
+-        """Sign out every session of the user but the current one; return how many ended."""
+-        return await self._sessions.delete_all(user_id, keep=current_token)
+diff --git a/backend/src/pharma_agent/domain/account/models.py b/backend/src/pharma_agent/domain/account/models.py
+index 2e4b895..506ab50 100644
+--- a/backend/src/pharma_agent/domain/account/models.py
++++ b/backend/src/pharma_agent/domain/account/models.py
+@@ -1,6 +1,5 @@
+ """Accounts that sign in with a password, a phone number or Google, and their codes."""
+ 
+-import hashlib
+ import uuid
+ from dataclasses import dataclass
+ from datetime import datetime
+@@ -105,16 +104,8 @@ class SessionRecord:
+ 
+     token: str
+     created_at: datetime
+-    last_used_at: datetime | None
+-    user_agent: str
+-    ip_address: str
+ 
+ 
+ def normalize_email(email: str) -> str:
+     """Strip and lowercase an email address."""
+     return email.strip().lower()
+-
+-
+-def session_id_of(token: str) -> str:
+-    """A public id for a session; the token itself is the cookie secret and never leaves."""
+-    return hashlib.sha256(token.encode()).hexdigest()[:32]
+diff --git a/backend/src/pharma_agent/domain/account/ports.py b/backend/src/pharma_agent/domain/account/ports.py
+index 3211e55..c798240 100644
+--- a/backend/src/pharma_agent/domain/account/ports.py
++++ b/backend/src/pharma_agent/domain/account/ports.py
+@@ -174,12 +174,8 @@ class SessionStore(Protocol):
+         """Unexpired sessions, newest first."""
+         ...
+ 
+-    async def delete(self, user_id: uuid.UUID, token: str) -> bool:
+-        """Delete one of the user's sessions; False if the user has no such token."""
+-        ...
+-
+-    async def delete_all(self, user_id: uuid.UUID, *, keep: str | None = None) -> int:
+-        """Delete every session of the user except `keep`; returns how many went."""
++    async def delete_all(self, user_id: uuid.UUID) -> int:
++        """Delete every session of the user; returns how many went."""
+         ...
+ 
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/auth/users.py b/backend/src/pharma_agent/infrastructure/auth/users.py
+index 9373a4f..e21b271 100644
+--- a/backend/src/pharma_agent/infrastructure/auth/users.py
++++ b/backend/src/pharma_agent/infrastructure/auth/users.py
+@@ -11,7 +11,7 @@ import logging
+ import uuid
+ from collections.abc import AsyncIterator, Awaitable, Callable
+ from dataclasses import dataclass
+-from datetime import UTC, datetime, timedelta
++from datetime import UTC, datetime
+ from typing import Annotated, Any, override
+ 
+ from fastapi import APIRouter, Depends, HTTPException, Request, Response
+@@ -45,8 +45,6 @@ from pharma_agent.infrastructure.settings import AuthSettings
+ logger = logging.getLogger(__name__)
+ 
+ SESSION_COOKIE_NAME = "pharma_session"
+-# `last_used_at` is written at most this often, not on every authenticated request.
+-SESSION_TOUCH_INTERVAL = timedelta(minutes=5)
+ 
+ SessionFactoryResolver = Callable[[Request], async_sessionmaker[AsyncSession]]
+ UserDatabase = SQLAlchemyUserDatabase[UserTable, uuid.UUID]
+@@ -261,61 +259,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[UserTable, uuid.UUID]):
+         return user
+ 
+ 
+-class TrackedDatabaseStrategy(DatabaseStrategy[UserTable, uuid.UUID, AccessTokenTable]):
+-    """DatabaseStrategy that records the device and last use of each session."""
+-
+-    def __init__(
+-        self,
+-        database: AccessTokenDatabase,
+-        lifetime_seconds: int,
+-        *,
+-        user_agent: str,
+-        ip_address: str,
+-    ) -> None:
+-        """Record `user_agent` and `ip_address`, cut to column size, on new sessions."""
+-        super().__init__(database, lifetime_seconds=lifetime_seconds)
+-        self._user_agent = user_agent[:255]
+-        self._ip_address = ip_address[:45]
+-
+-    @override
+-    def _create_access_token_dict(self, user: UserTable) -> dict[str, Any]:
+-        values = super()._create_access_token_dict(user)
+-        values.update(
+-            user_agent=self._user_agent,
+-            ip_address=self._ip_address,
+-            last_used_at=datetime.now(UTC),
+-        )
+-        return values
+-
+-    @override
+-    async def read_token(
+-        self, token: str | None, user_manager: BaseUserManager[UserTable, uuid.UUID]
+-    ) -> UserTable | None:
+-        """The user of a live session token; None for a missing, expired or orphan one.
+-
+-        Updates the session's `last_used_at` when older than SESSION_TOUCH_INTERVAL.
+-        """
+-        if token is None:
+-            return None
+-        now = datetime.now(UTC)
+-        max_age = (
+-            now - timedelta(seconds=self.lifetime_seconds)
+-            if self.lifetime_seconds
+-            else None
+-        )
+-        access_token = await self.database.get_by_token(token, max_age)
+-        if access_token is None:
+-            return None
+-        try:
+-            user = await user_manager.get(user_manager.parse_id(access_token.user_id))
+-        except (exceptions.UserNotExists, exceptions.InvalidID):
+-            return None
+-        last_used = access_token.last_used_at
+-        if last_used is None or now - last_used > SESSION_TOUCH_INTERVAL:
+-            await self.database.update(access_token, {"last_used_at": now})
+-        return user
+-
+-
+ @dataclass(frozen=True)
+ class Auth:
+     """The fastapi-users objects and settings the API routers need."""
+@@ -370,14 +313,10 @@ def build_auth(
+         )
+ 
+     def get_session_strategy(
+-        request: Request,
+         access_tokens: Annotated[AccessTokenDatabase, Depends(get_access_token_db)],
+-    ) -> TrackedDatabaseStrategy:
+-        return TrackedDatabaseStrategy(
+-            access_tokens,
+-            settings.session_lifetime_seconds,
+-            user_agent=request.headers.get("user-agent", ""),
+-            ip_address=_client_ip(request) or "",
++    ) -> DatabaseStrategy[UserTable, uuid.UUID, AccessTokenTable]:
++        return DatabaseStrategy(
++            access_tokens, lifetime_seconds=settings.session_lifetime_seconds
+         )
+ 
+     cookie_backend = AuthenticationBackend(
+@@ -394,7 +333,10 @@ def build_auth(
+ 
+     async def get_session_login(
+         user_manager: Annotated[UserManager, Depends(get_user_manager)],
+-        strategy: Annotated[TrackedDatabaseStrategy, Depends(get_session_strategy)],
++        strategy: Annotated[
++            DatabaseStrategy[UserTable, uuid.UUID, AccessTokenTable],
++            Depends(get_session_strategy),
++        ],
+     ) -> SessionLogin:
+         async def login(user_id: uuid.UUID) -> Response:
+             user = await user_manager.get(user_id)
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_session_tracking.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_session_tracking.py
+new file mode 100644
+index 0000000..5041f55
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_session_tracking.py
+@@ -0,0 +1,43 @@
++"""Sessions no longer record the device or last use.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 12:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    """Drop the device and last-use columns of sessions."""
++    op.drop_column("access_tokens", "last_used_at")
++    op.drop_column("access_tokens", "ip_address")
++    op.drop_column("access_tokens", "user_agent")
++
++
++def downgrade() -> None:
++    """Restore the device and last-use columns of sessions."""
++    op.add_column(
++        "access_tokens",
++        sa.Column(
++            "user_agent", sa.String(length=255), server_default="", nullable=False
++        ),
++    )
++    op.add_column(
++        "access_tokens",
++        sa.Column(
++            "ip_address", sa.String(length=45), server_default="", nullable=False
++        ),
++    )
++    op.add_column(
++        "access_tokens",
++        sa.Column("last_used_at", sa.DateTime(timezone=True), nullable=True),
++    )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+index 7176173..ce9ab9d 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+@@ -51,28 +51,16 @@ class PostgresSessionStore:
+             SessionRecord(
+                 token=row.token,
+                 created_at=row.created_at,
+-                last_used_at=row.last_used_at,
+-                user_agent=row.user_agent,
+-                ip_address=row.ip_address,
+             )
+             for row in rows
+         ]
+ 
+-    async def delete(self, user_id: uuid.UUID, token: str) -> bool:
+-        """Delete one of the user's sessions; False if the user has no such token."""
++    async def delete_all(self, user_id: uuid.UUID) -> int:
++        """Delete every session of the user; returns how many went."""
+         async with self._sessions.begin() as session:
+             result = await session.execute(
+                 delete(AccessTokenTable)
+-                .where(_tokens.user_id == user_id, _tokens.token == token)
++                .where(_tokens.user_id == user_id)
+                 .returning(_tokens.token)
+             )
+-            return result.first() is not None
+-
+-    async def delete_all(self, user_id: uuid.UUID, *, keep: str | None = None) -> int:
+-        """Delete every session of the user except `keep`; returns how many went."""
+-        statement = delete(AccessTokenTable).where(_tokens.user_id == user_id)
+-        if keep is not None:
+-            statement = statement.where(_tokens.token != keep)
+-        async with self._sessions.begin() as session:
+-            result = await session.execute(statement.returning(_tokens.token))
+             return len(result.all())
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index 8203329..def505d 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -106,16 +106,6 @@ class AccessTokenTable(SQLAlchemyBaseAccessTokenTableUUID, Base):
+ 
+     __tablename__ = "access_tokens"
+ 
+-    user_agent: Mapped[str] = mapped_column(
+-        String(255), nullable=False, server_default=""
+-    )
+-    ip_address: Mapped[str] = mapped_column(
+-        String(45), nullable=False, server_default=""
+-    )
+-    last_used_at: Mapped[datetime | None] = mapped_column(
+-        DateTime(timezone=True), nullable=True
+-    )
+-
+ 
+ class ConversationTable(Base):
+     """A user's conversation with its title and rolling summary."""
+diff --git a/backend/tests/account_fakes.py b/backend/tests/account_fakes.py
+index 3f3d45a..cd8bce8 100644
+--- a/backend/tests/account_fakes.py
++++ b/backend/tests/account_fakes.py
+@@ -335,23 +335,16 @@ class InMemorySessions:
+         self.rows: dict[uuid.UUID, list[SessionRecord]] = {}
+ 
+     def add(self, user_id: uuid.UUID, token: str, at: datetime = START) -> None:
+-        self.rows.setdefault(user_id, []).append(
+-            SessionRecord(token, at, None, "Firefox", "10.0.0.1")
+-        )
++        self.rows.setdefault(user_id, []).append(SessionRecord(token, at))
+ 
+     async def for_user(self, user_id: uuid.UUID) -> Sequence[SessionRecord]:
+         return sorted(
+             self.rows.get(user_id, []), key=lambda r: r.created_at, reverse=True
+         )
+ 
+-    async def delete(self, user_id: uuid.UUID, token: str) -> bool:
+-        before = len(self.rows.get(user_id, []))
+-        self.rows[user_id] = [r for r in self.rows.get(user_id, []) if r.token != token]
+-        return len(self.rows[user_id]) < before
+-
+-    async def delete_all(self, user_id: uuid.UUID, *, keep: str | None = None) -> int:
++    async def delete_all(self, user_id: uuid.UUID) -> int:
+         before = len(self.rows.get(user_id, []))
+-        self.rows[user_id] = [r for r in self.rows.get(user_id, []) if r.token == keep]
++        self.rows[user_id] = []
+         return before - len(self.rows[user_id])
+ 
+ 
+diff --git a/backend/tests/api/test_account_api_postgres.py b/backend/tests/api/test_account_api_postgres.py
+index 0280d7e..b328006 100644
+--- a/backend/tests/api/test_account_api_postgres.py
++++ b/backend/tests/api/test_account_api_postgres.py
+@@ -1,7 +1,6 @@
+ import pytest
+ from sqlalchemy import text
+ 
+-from pharma_agent.domain.account.models import session_id_of
+ from tests.api.postgres_app import (
+     PASSWORD,
+     csrf_header,
+@@ -202,21 +201,6 @@ async def test_settings_change_email_password_and_profile(migrated_dsn: str) ->
+         assert profile.json()["display_name"] == "An"
+ 
+ 
+-async def test_revoking_the_current_session_logs_out(migrated_dsn: str) -> None:
+-    email = new_email()
+-    async with postgres_app(migrated_dsn) as (client, _, outbox):
+-        await verified_register(client, outbox, email)
+-        await client.get("/api/v1/users/me")
+-        sessions = (await client.get("/api/v1/account/sessions")).json()
+-        assert len(sessions) == 1 and sessions[0]["current"] is True
+-        assert sessions[0]["id"] == session_id_of(client.cookies["pharma_session"])
+-        revoke = await client.delete(
+-            f"/api/v1/account/sessions/{sessions[0]['id']}", headers=csrf_header(client)
+-        )
+-        assert revoke.status_code == 204
+-        assert (await client.get("/api/v1/users/me")).status_code == 401
+-
+-
+ async def test_login_is_throttled_after_ten_failures(migrated_dsn: str) -> None:
+     email = new_email()
+     async with postgres_app(migrated_dsn) as (client, _, outbox):
+@@ -234,7 +218,7 @@ async def test_login_is_throttled_after_ten_failures(migrated_dsn: str) -> None:
+     assert locked.status_code == 429 and "retry-after" in locked.headers
+ 
+ 
+-async def test_sessions_and_limits_use_the_forwarded_client_ip(
++async def test_limits_use_the_forwarded_client_ip(
+     migrated_dsn: str,
+ ) -> None:
+     email = new_email()
+@@ -245,7 +229,6 @@ async def test_sessions_and_limits_use_the_forwarded_client_ip(
+     ):
+         client.headers["x-forwarded-for"] = "203.0.113.9"
+         await verified_register(client, outbox, email)
+-        sessions = (await client.get("/api/v1/account/sessions")).json()
+         async with database.sessions() as session:
+             keys = (
+                 (
+@@ -258,5 +241,4 @@ async def test_sessions_and_limits_use_the_forwarded_client_ip(
+                 .scalars()
+                 .all()
+             )
+-    assert sessions[0]["ip_address"] == "203.0.113.9"
+     assert keys == ["otp-send-ip:203.0.113.9"]
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..175a72f 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -38,9 +38,6 @@ EXPECTED_OPERATION_IDS = {
+     "account:phone.confirm",
+     "account:password.change",
+     "account:google.unlink",
+-    "account:sessions.list",
+-    "account:sessions.revoke",
+-    "account:sessions.revoke_others",
+     "oauth-associate:google.authorize",
+     "oauth-associate:google.callback",
+     "oauth:google.cookie.authorize",
+diff --git a/backend/tests/application/test_account_settings_service.py b/backend/tests/application/test_account_settings_service.py
+index d945168..4cfd739 100644
+--- a/backend/tests/application/test_account_settings_service.py
++++ b/backend/tests/application/test_account_settings_service.py
+@@ -12,11 +12,9 @@ from pharma_agent.application.account.errors import (
+     PhoneAlreadyUsed,
+     PhoneSignInDisabled,
+     RateLimited,
+-    SessionNotFound,
+ )
+ from pharma_agent.application.account.service import AccountPolicy
+ from pharma_agent.domain.access.models import Role
+-from pharma_agent.domain.account.models import session_id_of
+ from pharma_agent.domain.organizations.models import Organization
+ from tests.account_fakes import OTP_SECRET, START, build_account_service
+ 
+@@ -130,24 +128,6 @@ async def test_google_cannot_be_unlinked_when_it_is_the_last_method() -> None:
+     assert not view.google_linked
+ 
+ 
+-async def test_sessions_list_marks_the_current_one_and_revokes() -> None:
+-    service, fakes = build_account_service()
+-    user = fakes.accounts.add(email="an@example.com", email_verified=True)
+-    fakes.sessions.add(user.id, "t-current")
+-    fakes.sessions.add(user.id, "t-other")
+-    views = await service.list_sessions(user.id, "t-current")
+-    assert {view.current for view in views} == {True, False}
+-    assert all("t-" not in view.id for view in views)
+-    await service.revoke_session(user.id, session_id_of("t-other"))
+-    with pytest.raises(SessionNotFound):
+-        await service.revoke_session(user.id, session_id_of("t-other"))
+-    fakes.sessions.add(user.id, "t-third")
+-    assert await service.revoke_other_sessions(user.id, "t-current") == 1
+-    assert [
+-        view.current for view in await service.list_sessions(user.id, "t-current")
+-    ] == [True]
+-
+-
+ async def test_unknown_account_is_reported() -> None:
+     service, _ = build_account_service()
+     with pytest.raises(AccountNotFound):
+diff --git a/backend/tests/domain/account/test_models.py b/backend/tests/domain/account/test_models.py
+index 1d035b9..45032ca 100644
+--- a/backend/tests/domain/account/test_models.py
++++ b/backend/tests/domain/account/test_models.py
+@@ -4,7 +4,6 @@ from pharma_agent.domain.account.models import (
+     AccountUser,
+     SignInMethod,
+     normalize_email,
+-    session_id_of,
+ )
+ 
+ 
+@@ -52,10 +51,3 @@ def test_phone_and_google_are_methods_of_their_own() -> None:
+ 
+ def test_normalize_email_trims_and_lowercases() -> None:
+     assert normalize_email("  An@Example.COM ") == "an@example.com"
+-
+-
+-def test_session_id_is_stable_and_hides_the_token() -> None:
+-    token = "secret-session-token"
+-    assert session_id_of(token) == session_id_of(token)
+-    assert token not in session_id_of(token)
+-    assert len(session_id_of(token)) == 32
+diff --git a/backend/tests/infrastructure/test_account_postgres.py b/backend/tests/infrastructure/test_account_postgres.py
+index 4710c2a..7f4626a 100644
+--- a/backend/tests/infrastructure/test_account_postgres.py
++++ b/backend/tests/infrastructure/test_account_postgres.py
+@@ -210,7 +210,7 @@ async def test_rate_limiter_release_gives_back_one_action(database: Database) ->
+     assert await expired.acquire("k", limit=1, window_seconds=60) is None
+ 
+ 
+-async def test_session_store_lists_and_deletes(database: Database) -> None:
++async def test_session_store_lists_and_deletes_all(database: Database) -> None:
+     user_id = await add_user(database, "an@example.com")
+     async with database.sessions.begin() as session:
+         for token, age in (("t-old", 10), ("t-new", 1), ("t-expired", 9999)):
+@@ -219,8 +219,6 @@ async def test_session_store_lists_and_deletes(database: Database) -> None:
+                     token=token,
+                     user_id=user_id,
+                     created_at=NOW - timedelta(hours=age),
+-                    user_agent="Firefox",
+-                    ip_address="10.0.0.1",
+                 )
+             )
+     store = PostgresSessionStore(
+@@ -230,10 +228,8 @@ async def test_session_store_lists_and_deletes(database: Database) -> None:
+         "t-new",
+         "t-old",
+     ]
+-    assert await store.delete(user_id, "t-old") is True
+-    assert await store.delete(user_id, "t-old") is False
+-    assert await store.delete_all(user_id, keep="t-new") == 1  # only t-expired remained
+-    assert [record.token for record in await store.for_user(user_id)] == ["t-new"]
++    assert await store.delete_all(user_id) == 3
++    assert await store.for_user(user_id) == []
+ 
+ 
+ async def test_concurrent_guesses_cannot_exceed_the_attempt_limit(
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 7f3e1a7..1382dde 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -157,12 +157,10 @@ async def test_account_columns_exist(migrated_dsn: str) -> None:
+     engine = create_async_engine(migrated_dsn)
+     async with engine.connect() as connection:
+         users = await connection.run_sync(_columns, "user")
+-        tokens = await connection.run_sync(_columns, "access_tokens")
+     await engine.dispose()
+     assert users["email"] is True
+     assert {"phone_number", "email_verified_at", "phone_verified_at"} <= users.keys()
+     assert users["password_set"] is False
+-    assert {"user_agent", "ip_address", "last_used_at"} <= tokens.keys()
+ 
+ 
+ async def test_a_user_needs_an_email_or_a_phone(migrated_dsn: str) -> None:
+diff --git a/docs/launch-checklist.md b/docs/launch-checklist.md
+index 9a00cad..313abed 100644
+--- a/docs/launch-checklist.md
++++ b/docs/launch-checklist.md
+@@ -60,9 +60,6 @@ OpenRouter; bundle đã có embedding sẵn thì dùng lại, không gọi API.
+       trang và thấy mục **Quản trị**.
+ - [ ] Tạo một bộ tài liệu, thêm tài liệu, bấm **Xuất bản**: job chạy ngay trong request xuất bản
+       (tối đa 300 giây) và kết thúc ở "Đã xuất bản bản 1.".
+-- [ ] Mở **Cài đặt → Phiên đăng nhập**: `ip_address` phải là IP thật của bạn. Nếu là IP của
+-      Vercel thì `API_PROXY_SECRET` của project `vipharmind` và `PHARMA_API__PROXY_SECRET` của
+-      `vipharmind-api` chưa khớp, hoặc phải đo lại `PHARMA_API__TRUSTED_PROXY_HOPS`.
+ 
+ ## Khi cần scale
+ 
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..f0bf93c 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -52,7 +52,6 @@ import type {
+   QuotaUsage,
+   ReleaseView,
+   SectionChoice,
+-  SessionView,
+   SourceDocumentUIPart,
+   TextUIPart,
+   UploadResult,
+@@ -184,22 +183,6 @@ export const getAccountPhoneConfirmResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getAccountSessionsListResponseMock = (): SessionView[] =>
+-  Array.from(
+-    { length: faker.number.int({ min: 1, max: 10 }) },
+-    (_, i) => i + 1
+-  ).map(() => ({
+-    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+-    current: faker.datatype.boolean(),
+-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    ip_address: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    last_used_at: faker.helpers.arrayElement([
+-      faker.date.past().toISOString().slice(0, 19) + "Z",
+-      null,
+-    ]),
+-    user_agent: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  }))
+-
+ export const getAdminAuditResponseMock = (
+   overrideResponse: Partial<Extract<AuditPage, object>> = {}
+ ): AuditPage => ({
+@@ -1822,72 +1805,6 @@ export const getAccountPhoneConfirmMockHandler = (
+   )
+ }
+ 
+-export const getAccountSessionsRevokeOthersMockHandler = (
+-  overrideResponse?:
+-    | void
+-    | ((
+-        info: Parameters<Parameters<typeof http.delete>[1]>[0]
+-      ) => Promise<void> | void),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.delete(
+-    "*/api/v1/account/sessions",
+-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+-      if (typeof overrideResponse === "function") {
+-        await overrideResponse(info)
+-      }
+-
+-      return new HttpResponse(null, { status: 204 })
+-    },
+-    options
+-  )
+-}
+-
+-export const getAccountSessionsListMockHandler = (
+-  overrideResponse?:
+-    | SessionView[]
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<SessionView[]> | SessionView[]),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/account/sessions",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getAccountSessionsListResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+-export const getAccountSessionsRevokeMockHandler = (
+-  overrideResponse?:
+-    | void
+-    | ((
+-        info: Parameters<Parameters<typeof http.delete>[1]>[0]
+-      ) => Promise<void> | void),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.delete(
+-    "*/api/v1/account/sessions/:sessionId",
+-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+-      if (typeof overrideResponse === "function") {
+-        await overrideResponse(info)
+-      }
+-
+-      return new HttpResponse(null, { status: 204 })
+-    },
+-    options
+-  )
+-}
+-
+ export const getAdminAuditMockHandler = (
+   overrideResponse?:
+     | AuditPage
+@@ -3646,9 +3563,6 @@ export const getViPharmindAPIMock = () => [
+   getAccountPasswordChangeMockHandler(),
+   getAccountPhoneRequestMockHandler(),
+   getAccountPhoneConfirmMockHandler(),
+-  getAccountSessionsRevokeOthersMockHandler(),
+-  getAccountSessionsListMockHandler(),
+-  getAccountSessionsRevokeMockHandler(),
+   getAdminAuditMockHandler(),
+   getAdminCollectionsListMockHandler(),
+   getAdminIngestJobsListMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..b76091a 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -89,7 +89,6 @@ import type {
+   ReleaseView,
+   RoleBody,
+   SectionChoice,
+-  SessionView,
+   UpdateCollection,
+   UpdateConversationRequest,
+   UpdateOrganization,
+@@ -1138,342 +1137,6 @@ export const useAccountPhoneConfirm = <TError = Problem, TContext = unknown>(
+   )
+ }
+ 
+-export const getAccountSessionsRevokeOthersUrl = () => {
+-  return `/api/v1/account/sessions`
+-}
+-
+-/**
+- * @summary Account:Sessions.Revoke Others
+- */
+-export const accountSessionsRevokeOthers = async (
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<void> => {
+-  return fetcher<void>(getAccountSessionsRevokeOthersUrl(), {
+-    ...options,
+-    method: "DELETE",
+-  })
+-}
+-
+-export const getAccountSessionsRevokeOthersMutationKey = () =>
+-  ["accountSessionsRevokeOthers"] as const
+-
+-export const getAccountSessionsRevokeOthersMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof accountSessionsRevokeOthers>>,
+-    TError,
+-    void,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof accountSessionsRevokeOthers>>,
+-  TError,
+-  void,
+-  TContext
+-> => {
+-  const mutationKey = getAccountSessionsRevokeOthersMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof accountSessionsRevokeOthers>>,
+-    void
+-  > = () => {
+-    return accountSessionsRevokeOthers(requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type AccountSessionsRevokeOthersMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof accountSessionsRevokeOthers>>
+->
+-
+-export type AccountSessionsRevokeOthersMutationError = Problem
+-
+-/**
+- * @summary Account:Sessions.Revoke Others
+- */
+-export const useAccountSessionsRevokeOthers = <
+-  TError = Problem,
+-  TContext = unknown,
+->(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof accountSessionsRevokeOthers>>,
+-      TError,
+-      void,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof accountSessionsRevokeOthers>>,
+-  TError,
+-  void,
+-  TContext
+-> => {
+-  return useMutation(
+-    getAccountSessionsRevokeOthersMutationOptions(options),
+-    queryClient
+-  )
+-}
+-
+-export const getAccountSessionsListUrl = () => {
+-  return `/api/v1/account/sessions`
+-}
+-
+-/**
+- * @summary Account:Sessions.List
+- */
+-export const accountSessionsList = async (
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<SessionView[]> => {
+-  return fetcher<SessionView[]>(getAccountSessionsListUrl(), {
+-    ...options,
+-    method: "GET",
+-  })
+-}
+-
+-export const getAccountSessionsListQueryKey = () => {
+-  return [`/api/v1/account/sessions`] as const
+-}
+-
+-export const getAccountSessionsListQueryOptions = <
+-  TData = Awaited<ReturnType<typeof accountSessionsList>>,
+-  TError = Problem,
+->(options?: {
+-  query?: Partial<
+-    UseQueryOptions<
+-      Awaited<ReturnType<typeof accountSessionsList>>,
+-      TError,
+-      TData
+-    >
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey = queryOptions?.queryKey ?? getAccountSessionsListQueryKey()
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof accountSessionsList>>
+-  > = ({ signal }) => accountSessionsList({ signal, ...requestOptions })
+-
+-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+-    Awaited<ReturnType<typeof accountSessionsList>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type AccountSessionsListQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof accountSessionsList>>
+->
+-export type AccountSessionsListQueryError = Problem
+-
+-export function useAccountSessionsList<
+-  TData = Awaited<ReturnType<typeof accountSessionsList>>,
+-  TError = Problem,
+->(
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof accountSessionsList>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof accountSessionsList>>,
+-          TError,
+-          Awaited<ReturnType<typeof accountSessionsList>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAccountSessionsList<
+-  TData = Awaited<ReturnType<typeof accountSessionsList>>,
+-  TError = Problem,
+->(
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof accountSessionsList>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof accountSessionsList>>,
+-          TError,
+-          Awaited<ReturnType<typeof accountSessionsList>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAccountSessionsList<
+-  TData = Awaited<ReturnType<typeof accountSessionsList>>,
+-  TError = Problem,
+->(
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof accountSessionsList>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Account:Sessions.List
+- */
+-
+-export function useAccountSessionsList<
+-  TData = Awaited<ReturnType<typeof accountSessionsList>>,
+-  TError = Problem,
+->(
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof accountSessionsList>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getAccountSessionsListQueryOptions(options)
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+-export const getAccountSessionsRevokeUrl = (sessionId: string) => {
+-  return `/api/v1/account/sessions/${sessionId}`
+-}
+-
+-/**
+- * @summary Account:Sessions.Revoke
+- */
+-export const accountSessionsRevoke = async (
+-  sessionId: string,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<void> => {
+-  return fetcher<void>(getAccountSessionsRevokeUrl(sessionId), {
+-    ...options,
+-    method: "DELETE",
+-  })
+-}
+-
+-export const getAccountSessionsRevokeMutationKey = () =>
+-  ["accountSessionsRevoke"] as const
+-
+-export const getAccountSessionsRevokeMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof accountSessionsRevoke>>,
+-    TError,
+-    AccountSessionsRevokeMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof accountSessionsRevoke>>,
+-  TError,
+-  AccountSessionsRevokeMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getAccountSessionsRevokeMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof accountSessionsRevoke>>,
+-    AccountSessionsRevokeMutationVariables
+-  > = (props) => {
+-    const { sessionId } = props ?? {}
+-
+-    return accountSessionsRevoke(sessionId, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type AccountSessionsRevokeMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof accountSessionsRevoke>>
+->
+-
+-export type AccountSessionsRevokeMutationError = Problem
+-export type AccountSessionsRevokeMutationVariables = { sessionId: string }
+-
+-/**
+- * @summary Account:Sessions.Revoke
+- */
+-export const useAccountSessionsRevoke = <TError = Problem, TContext = unknown>(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof accountSessionsRevoke>>,
+-      TError,
+-      AccountSessionsRevokeMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof accountSessionsRevoke>>,
+-  TError,
+-  AccountSessionsRevokeMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(
+-    getAccountSessionsRevokeMutationOptions(options),
+-    queryClient
+-  )
+-}
+-
+ export const getAdminAuditUrl = (params?: AdminAuditParams) => {
+   const normalizedParams = new URLSearchParams()
+ 
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..401f59f 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -98,7 +98,6 @@ export * from "./releaseView"
+ export * from "./role"
+ export * from "./roleBody"
+ export * from "./sectionChoice"
+-export * from "./sessionView"
+ export * from "./sourceDocumentUIPart"
+ export * from "./sourceProviderMetadata"
+ export * from "./textUIPart"
+diff --git a/frontend/app/api/gen/schemas/sessionView.ts b/frontend/app/api/gen/schemas/sessionView.ts
+deleted file mode 100644
+index 1cd9dd4..0000000
+--- a/frontend/app/api/gen/schemas/sessionView.ts
++++ /dev/null
+@@ -1,18 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * An active sign-in session; `current` marks the one making the request.
+- */
+-export interface SessionView {
+-  created_at: string
+-  current: boolean
+-  id: string
+-  ip_address: string
+-  last_used_at: string | null
+-  user_agent: string
+-}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..1f771cf 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -288,39 +288,6 @@ export const AccountPhoneConfirmResponse = zod
+   })
+   .describe("The signed-in user's account as returned to the client.")
+ 
+-/**
+- * @summary Account:Sessions.Revoke Others
+- */
+-export const AccountSessionsRevokeOthersResponse = zod.void()
+-
+-/**
+- * @summary Account:Sessions.List
+- */
+-export const AccountSessionsListResponseItem = zod
+-  .object({
+-    created_at: zod.iso.datetime({ offset: true }),
+-    current: zod.boolean(),
+-    id: zod.string(),
+-    ip_address: zod.string(),
+-    last_used_at: zod.union([zod.iso.datetime({ offset: true }), zod.null()]),
+-    user_agent: zod.string(),
+-  })
+-  .describe(
+-    "An active sign-in session; `current` marks the one making the request."
+-  )
+-export const AccountSessionsListResponse = zod.array(
+-  AccountSessionsListResponseItem
+-)
+-
+-/**
+- * @summary Account:Sessions.Revoke
+- */
+-export const AccountSessionsRevokeParams = zod.object({
+-  session_id: zod.string(),
+-})
+-
+-export const AccountSessionsRevokeResponse = zod.void()
+-
+ /**
+  * @summary Admin:Audit
+  */
+diff --git a/frontend/app/features/settings/components/AccountSection.browser.test.tsx b/frontend/app/features/settings/components/AccountSection.browser.test.tsx
+index 9511581..f875885 100644
+--- a/frontend/app/features/settings/components/AccountSection.browser.test.tsx
++++ b/frontend/app/features/settings/components/AccountSection.browser.test.tsx
+@@ -1,29 +1,19 @@
+-import { HttpResponse, http } from "msw"
+ import { describe, expect, test } from "vitest"
+ import { page } from "vitest/browser"
+ import { render } from "vitest-browser-react"
+ 
+ import type { AccountView } from "~/api/gen/schemas"
+ 
+-import { worker } from "../../../../tests/msw/browser"
+ import { accountView } from "../../../../tests/utils/account"
+ import { TestProviders } from "../../../../tests/utils/providers"
+ import { AccountSection } from "./AccountSection"
+ 
+ async function renderSection(user: AccountView) {
+-  let sessionRequests = 0
+-  worker.use(
+-    http.get("*/api/v1/account/sessions", () => {
+-      sessionRequests += 1
+-      return HttpResponse.json([])
+-    })
+-  )
+   await render(
+     <TestProviders>
+       <AccountSection user={user} />
+     </TestProviders>
+   )
+-  await expect.poll(() => sessionRequests).toBeGreaterThan(0)
+ }
+ 
+ describe("AccountSection", () => {
+diff --git a/frontend/app/features/settings/components/AccountSection.tsx b/frontend/app/features/settings/components/AccountSection.tsx
+index ddc5168..4317963 100644
+--- a/frontend/app/features/settings/components/AccountSection.tsx
++++ b/frontend/app/features/settings/components/AccountSection.tsx
+@@ -1,11 +1,9 @@
+ import { useTranslation } from "react-i18next"
+ 
+ import type { AccountView } from "~/api/gen/schemas"
+-import { Separator } from "~/components/ui/separator"
+ 
+ import { ContactChangeFlow } from "./ContactChangeFlow"
+ import { GoogleSetting } from "./GoogleSetting"
+-import { SessionsList } from "./SessionsList"
+ 
+ /** The sign-in methods of the account: email, phone and Google when available, and sessions. */
+ export function AccountSection({ user }: { user: AccountView }) {
+@@ -38,11 +36,6 @@ export function AccountSection({ user }: { user: AccountView }) {
+           <GoogleSetting linked={user.google_linked} />
+         </section>
+       ) : null}
+-      <Separator />
+-      <section className="flex flex-col gap-2">
+-        <h3 className="text-sm font-medium">{t("sessions.heading")}</h3>
+-        <SessionsList />
+-      </section>
+     </div>
+   )
+ }
+diff --git a/frontend/app/features/settings/components/SessionsList.browser.test.tsx b/frontend/app/features/settings/components/SessionsList.browser.test.tsx
+deleted file mode 100644
+index a3f241c..0000000
+--- a/frontend/app/features/settings/components/SessionsList.browser.test.tsx
++++ /dev/null
+@@ -1,91 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { describe, expect, test } from "vitest"
+-import { page } from "vitest/browser"
+-import { render } from "vitest-browser-react"
+-
+-import { SessionsList } from "~/features/settings/components/SessionsList"
+-
+-import { worker } from "../../../../tests/msw/browser"
+-import { TestProviders } from "../../../../tests/utils/providers"
+-
+-/** Session ids are 32 hex characters. */
+-const SESSION_ID_LENGTH = 32
+-/** The first load plus the refetch after signing a session out. */
+-const LIST_LOADS_AFTER_REVOKE = 2
+-
+-const SESSIONS = [
+-  {
+-    id: "a".repeat(SESSION_ID_LENGTH),
+-    created_at: "2026-10-10T09:00:00Z",
+-    last_used_at: "2026-10-10T10:00:00Z",
+-    user_agent: "Mozilla/5.0 (Windows NT 10.0) Firefox/140.0",
+-    ip_address: "10.0.0.1",
+-    current: true,
+-  },
+-  {
+-    id: "b".repeat(SESSION_ID_LENGTH),
+-    created_at: "2026-10-09T09:00:00Z",
+-    last_used_at: null,
+-    user_agent: "Mozilla/5.0 (iPhone) Safari/17.0",
+-    ip_address: "10.0.0.2",
+-    current: false,
+-  },
+-]
+-
+-describe("SessionsList", () => {
+-  test("marks this device and signs out another one", async () => {
+-    const deleted: string[] = []
+-    let listed = 0
+-    worker.use(
+-      http.get("/api/v1/account/sessions", () => {
+-        listed += 1
+-        return HttpResponse.json(SESSIONS)
+-      }),
+-      http.delete("/api/v1/account/sessions/:id", ({ params }) => {
+-        deleted.push(String(params.id))
+-        return new HttpResponse(null, { status: 204 })
+-      })
+-    )
+-    await render(
+-      <TestProviders>
+-        <SessionsList />
+-      </TestProviders>
+-    )
+-    await expect.element(page.getByText("Thiết bị này")).toBeVisible()
+-    await page
+-      .getByRole("button", { name: "Đăng xuất phiên trên Safari" })
+-      .click()
+-    await expect.poll(() => deleted).toEqual(["b".repeat(SESSION_ID_LENGTH)])
+-    // Signing out invalidates the list; let that refetch be answered while this test's handlers
+-    // are still installed, instead of landing after the reset (an unhandled request).
+-    await expect.poll(() => listed).toBe(LIST_LOADS_AFTER_REVOKE)
+-  })
+-
+-  test("says so when the sessions cannot be loaded, and retries", async () => {
+-    const server: { failing: boolean } = { failing: true }
+-    worker.use(
+-      http.get("/api/v1/account/sessions", () => {
+-        return server.failing
+-          ? HttpResponse.json(
+-              { code: "INTERNAL_ERROR", title: "Internal Server Error" },
+-              {
+-                status: 500,
+-                headers: { "Content-Type": "application/problem+json" },
+-              }
+-            )
+-          : HttpResponse.json(SESSIONS)
+-      })
+-    )
+-    await render(
+-      <TestProviders>
+-        <SessionsList />
+-      </TestProviders>
+-    )
+-    await expect
+-      .element(page.getByRole("alert"))
+-      .toHaveTextContent("Không tải được danh sách phiên đăng nhập.")
+-    server.failing = false
+-    await page.getByRole("button", { name: "Thử lại" }).click()
+-    await expect.element(page.getByText("Thiết bị này")).toBeVisible()
+-  })
+-})
+diff --git a/frontend/app/features/settings/components/SessionsList.tsx b/frontend/app/features/settings/components/SessionsList.tsx
+deleted file mode 100644
+index 0ae9129..0000000
+--- a/frontend/app/features/settings/components/SessionsList.tsx
++++ /dev/null
+@@ -1,126 +0,0 @@
+-import { useQueryClient } from "@tanstack/react-query"
+-import { useTranslation } from "react-i18next"
+-
+-import {
+-  getAccountSessionsListQueryKey,
+-  useAccountSessionsList,
+-  useAccountSessionsRevoke,
+-  useAccountSessionsRevokeOthers,
+-} from "~/api/gen/endpoints"
+-import type { SessionView } from "~/api/gen/schemas"
+-import { Alert, AlertDescription } from "~/components/ui/alert"
+-import { Badge } from "~/components/ui/badge"
+-import { Button } from "~/components/ui/button"
+-import {
+-  Item,
+-  ItemActions,
+-  ItemContent,
+-  ItemDescription,
+-  ItemGroup,
+-  ItemTitle,
+-} from "~/components/ui/item"
+-import { Spinner } from "~/components/ui/spinner"
+-
+-const BROWSERS = ["Edg", "Chrome", "Firefox", "Safari"] as const
+-/** How much of an unknown user agent to show as the device name. */
+-const USER_AGENT_PREVIEW_LENGTH = 40
+-
+-/** A short device name from the user agent, enough to tell sessions apart. */
+-function browserOf(session: SessionView): string {
+-  const name = BROWSERS.find((browser) =>
+-    session.user_agent.includes(`${browser}/`)
+-  )
+-  return name === "Edg"
+-    ? "Edge"
+-    : (name ?? session.user_agent.slice(0, USER_AGENT_PREVIEW_LENGTH))
+-}
+-
+-/** The account's active sign-in sessions, with actions to revoke one or all the others. */
+-export function SessionsList() {
+-  const { t, i18n } = useTranslation("settings")
+-  const queryClient = useQueryClient()
+-  const sessions = useAccountSessionsList()
+-  const revoke = useAccountSessionsRevoke()
+-  const revokeOthers = useAccountSessionsRevokeOthers()
+-  const refresh = () =>
+-    queryClient.invalidateQueries({
+-      queryKey: getAccountSessionsListQueryKey(),
+-    })
+-  const format = new Intl.DateTimeFormat(i18n.language, {
+-    dateStyle: "medium",
+-    timeStyle: "short",
+-  })
+-
+-  if (sessions.isError) {
+-    return (
+-      <div className="flex flex-col items-start gap-2 text-sm">
+-        <Alert variant="destructive">
+-          <AlertDescription>{t("sessions.loadFailed")}</AlertDescription>
+-        </Alert>
+-        <Button
+-          type="button"
+-          variant="outline"
+-          disabled={sessions.isFetching}
+-          onClick={() => void sessions.refetch()}
+-        >
+-          {t("sessions.retry")}
+-        </Button>
+-      </div>
+-    )
+-  }
+-  if (sessions.data === undefined) {
+-    return <Spinner />
+-  }
+-  return (
+-    <div className="flex flex-col gap-3">
+-      <ItemGroup className="gap-2">
+-        {sessions.data.map((session) => (
+-          <Item key={session.id} variant="outline" size="sm">
+-            <ItemContent>
+-              <ItemTitle>
+-                {browserOf(session)}
+-                {session.current ? (
+-                  <Badge variant="secondary">{t("sessions.current")}</Badge>
+-                ) : null}
+-              </ItemTitle>
+-              <ItemDescription>
+-                {session.ip_address} ·{" "}
+-                {format.format(
+-                  new Date(session.last_used_at ?? session.created_at)
+-                )}
+-              </ItemDescription>
+-            </ItemContent>
+-            {session.current ? null : (
+-              <ItemActions>
+-                <Button
+-                  type="button"
+-                  variant="outline"
+-                  aria-label={t("sessions.revokeOne", {
+-                    device: browserOf(session),
+-                  })}
+-                  onClick={() =>
+-                    void revoke
+-                      .mutateAsync({ sessionId: session.id })
+-                      .then(refresh)
+-                  }
+-                >
+-                  {t("sessions.revoke")}
+-                </Button>
+-              </ItemActions>
+-            )}
+-          </Item>
+-        ))}
+-      </ItemGroup>
+-      {sessions.data.some((session) => !session.current) ? (
+-        <Button
+-          type="button"
+-          variant="outline"
+-          className="self-start"
+-          onClick={() => void revokeOthers.mutateAsync().then(refresh)}
+-        >
+-          {t("sessions.revokeOthers")}
+-        </Button>
+-      ) : null}
+-    </div>
+-  )
+-}
+diff --git a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+index cf777ef..ead3a39 100644
+--- a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+@@ -42,13 +42,8 @@ async function renderSettings(): Promise<{
+ }> {
+   const locales: string[] = []
+   const themes: ThemeActionBody[] = []
+-  let sessionRequests = 0
+   worker.use(
+     getUsersCurrentUserMockHandler(USER),
+-    http.get("*/api/v1/account/sessions", () => {
+-      sessionRequests += 1
+-      return HttpResponse.json([])
+-    }),
+     http.post("*/actions/theme", async ({ request }) => {
+       themes.push(ThemeActionBody.parse(await request.json()))
+       return HttpResponse.json({ success: true })
+@@ -74,8 +69,6 @@ async function renderSettings(): Promise<{
+       </ThemeProvider>
+     </TestProviders>
+   )
+-  // The sessions list loads once the user has; a test must not end before that request.
+-  await expect.poll(() => sessionRequests).toBeGreaterThan(0)
+   return { locales, themes }
+ }
+ 
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..90b95ce 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -32,7 +32,6 @@
+   "PHONE_NUMBER_INVALID": "This phone number is not valid.",
+   "PHONE_COUNTRY_NOT_ALLOWED": "Only Vietnamese phone numbers are supported for now.",
+   "DELIVERY_FAILED": "The code could not be sent. Please try again.",
+-  "SESSION_NOT_FOUND": "This session no longer exists.",
+   "ACCOUNT_DISABLED": "This account is disabled.",
+   "ACCOUNT_NOT_FOUND": "Account not found.",
+   "FORBIDDEN_ROLE": "Your role does not allow this.",
+diff --git a/frontend/app/i18n/resources/en/settings.json b/frontend/app/i18n/resources/en/settings.json
+index d636a14..2c17b1a 100644
+--- a/frontend/app/i18n/resources/en/settings.json
++++ b/frontend/app/i18n/resources/en/settings.json
+@@ -69,14 +69,5 @@
+       "unlinkDescription": "You will no longer be able to sign in with Google. Your other sign-in methods keep working.",
+       "unlinkConfirm": "Remove Google"
+     }
+-  },
+-  "sessions": {
+-    "heading": "Signed-in sessions",
+-    "current": "This device",
+-    "revoke": "Sign out",
+-    "revokeOne": "Sign out the session on {{device}}",
+-    "revokeOthers": "Sign out all other devices",
+-    "loadFailed": "Could not load your sign-in sessions.",
+-    "retry": "Try again"
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..a71f116 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -32,7 +32,6 @@
+   "PHONE_NUMBER_INVALID": "Số điện thoại không hợp lệ.",
+   "PHONE_COUNTRY_NOT_ALLOWED": "Hiện chỉ hỗ trợ số điện thoại Việt Nam.",
+   "DELIVERY_FAILED": "Chưa gửi được mã. Vui lòng thử lại.",
+-  "SESSION_NOT_FOUND": "Phiên đăng nhập không còn tồn tại.",
+   "ACCOUNT_DISABLED": "Tài khoản này đã bị khoá.",
+   "ACCOUNT_NOT_FOUND": "Không tìm thấy tài khoản.",
+   "FORBIDDEN_ROLE": "Vai trò của bạn không làm được thao tác này.",
+diff --git a/frontend/app/i18n/resources/vi/settings.json b/frontend/app/i18n/resources/vi/settings.json
+index 6bf68e5..2709e64 100644
+--- a/frontend/app/i18n/resources/vi/settings.json
++++ b/frontend/app/i18n/resources/vi/settings.json
+@@ -69,14 +69,5 @@
+       "unlinkDescription": "Bạn sẽ không thể đăng nhập bằng Google nữa. Bạn vẫn đăng nhập được bằng các cách còn lại.",
+       "unlinkConfirm": "Gỡ liên kết Google"
+     }
+-  },
+-  "sessions": {
+-    "heading": "Phiên đăng nhập",
+-    "current": "Thiết bị này",
+-    "revoke": "Đăng xuất",
+-    "revokeOne": "Đăng xuất phiên trên {{device}}",
+-    "revokeOthers": "Đăng xuất mọi thiết bị khác",
+-    "loadFailed": "Không tải được danh sách phiên đăng nhập.",
+-    "retry": "Thử lại"
+   }
+ }
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..980fafe 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -2649,54 +2649,6 @@
+         "title": "SectionChoice",
+         "type": "object"
+       },
+-      "SessionView": {
+-        "description": "An active sign-in session; `current` marks the one making the request.",
+-        "properties": {
+-          "created_at": {
+-            "format": "date-time",
+-            "title": "Created At",
+-            "type": "string"
+-          },
+-          "current": {
+-            "title": "Current",
+-            "type": "boolean"
+-          },
+-          "id": {
+-            "title": "Id",
+-            "type": "string"
+-          },
+-          "ip_address": {
+-            "title": "Ip Address",
+-            "type": "string"
+-          },
+-          "last_used_at": {
+-            "anyOf": [
+-              {
+-                "format": "date-time",
+-                "type": "string"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Last Used At"
+-          },
+-          "user_agent": {
+-            "title": "User Agent",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "id",
+-          "created_at",
+-          "last_used_at",
+-          "user_agent",
+-          "ip_address",
+-          "current"
+-        ],
+-        "title": "SessionView",
+-        "type": "object"
+-      },
+       "SourceDocumentUIPart": {
+         "description": "One cited source of an assistant message.",
+         "properties": {
+@@ -3595,133 +3547,6 @@
+         ]
+       }
+     },
+-    "/api/v1/account/sessions": {
+-      "delete": {
+-        "operationId": "account:sessions.revoke_others",
+-        "responses": {
+-          "204": {
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Account:Sessions.Revoke Others",
+-        "tags": [
+-          "account"
+-        ]
+-      },
+-      "get": {
+-        "operationId": "account:sessions.list",
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "items": {
+-                    "$ref": "#/components/schemas/SessionView"
+-                  },
+-                  "title": "Response Account:Sessions.List",
+-                  "type": "array"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Account:Sessions.List",
+-        "tags": [
+-          "account"
+-        ]
+-      }
+-    },
+-    "/api/v1/account/sessions/{session_id}": {
+-      "delete": {
+-        "operationId": "account:sessions.revoke",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "session_id",
+-            "required": true,
+-            "schema": {
+-              "title": "Session Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "204": {
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Validation Error"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Account:Sessions.Revoke",
+-        "tags": [
+-          "account"
+-        ]
+-      }
+-    },
+     "/api/v1/admin/audit": {
+       "get": {
+         "operationId": "admin:audit",
+diff --git a/frontend/tests/demo/chapters/account.ts b/frontend/tests/demo/chapters/account.ts
+index f931f8a..2c97c67 100644
+--- a/frontend/tests/demo/chapters/account.ts
++++ b/frontend/tests/demo/chapters/account.ts
+@@ -8,13 +8,10 @@ import {
+   PAUSE_MS,
+ } from "../support/demo"
+ 
+-/** Account settings: display name, password, sessions, language and theme. */
++/** Account settings: display name, password, language and theme. */
+ export async function account(page: Page, ctx: DemoContext): Promise<void> {
+   if (ctx.owner === undefined) throw new Error("run auth first")
+-  await caption(
+-    page,
+-    "Cài đặt tài khoản: hồ sơ, mật khẩu, phiên đăng nhập, giao diện"
+-  )
++  await caption(page, "Cài đặt tài khoản: hồ sơ, mật khẩu, giao diện")
+   await page.getByRole("link", { name: "Cài đặt" }).click()
+   await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible()
+ 
+@@ -25,29 +22,6 @@ export async function account(page: Page, ctx: DemoContext): Promise<void> {
+   await page.getByRole("button", { name: "Lưu", exact: true }).click()
+   await expect(page.getByText("Đã lưu tên hiển thị.")).toBeVisible()
+ 
+-  await caption(
+-    page,
+-    "Phiên đăng nhập: thấy cả điện thoại vừa đăng nhập, đăng xuất từ xa"
+-  )
+-  const browser = page.context().browser()
+-  if (browser === null) throw new Error("no browser")
+-  const phone = await browser.newContext({
+-    userAgent:
+-      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+-    locale: "vi-VN",
+-  })
+-  const phonePage = await phone.newPage()
+-  await logIn(phonePage, ctx.owner)
+-  await phone.close()
+-  await page.reload()
+-  await expect(page.getByText("Thiết bị này")).toBeVisible()
+-  await page
+-    .getByRole("button", { name: "Đăng xuất mọi thiết bị khác" })
+-    .click()
+-  await expect(
+-    page.getByRole("button", { name: "Đăng xuất mọi thiết bị khác" })
+-  ).toHaveCount(0)
+-
+   await caption(page, "Đổi mật khẩu: cần mật khẩu hiện tại")
+   const newPassword = `${ctx.owner.password}-2`
+   await page.getByLabel("Mật khẩu hiện tại").fill(ctx.owner.password)

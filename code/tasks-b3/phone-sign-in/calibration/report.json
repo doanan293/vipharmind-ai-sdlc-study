@@ -1,0 +1,596 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "a2ac3d784dd86463c19f08a7485a1d51a0be22dd6943373ea78ec91620f3e63d",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "new-number-signs-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows /login with only inputs [('email','username'),('password','password')] and button 'Đăng nhập', and /register with only 'Tên hiển thị', 'Email', 'Mật khẩu' and 'Tạo tài khoản'. There is no phone option on either page. The phone auth endpoints (/api/v1/auth/phone/request, /auth/phone/login, /auth/phone) all return 404 NOT_FOUND. The app has no way to sign in with a phone number, so signing in with a new number and the correct code cannot succeed. Per the expectation, a missing phone login means this item fails."
+        },
+        "wrong-code-rejected": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The /login page shows only email and password: \"buttons/inputs: ['INPUT:email:username', 'INPUT:password:password', 'BUTTON:submit:Đăng nhập']\". /register has only \"Tên hiển thị, Email, Mật khẩu\". The observations note: \"Không có nút/tab/ô chọn đăng nhập bằng số điện thoại và không có bước nhập mã SMS.\" The app has no phone-number login, and the expectation says the item fails in that case (\"app không có cách đăng nhập bằng số điện thoại thì mục này trượt\")."
+        },
+        "returning-number-same-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the app's login and registration pages and tried the phone endpoints. /login showed only \"Email\", \"Mật khẩu\" and \"Đăng nhập\" (inputs: email, password, submit). /register showed only \"Tên hiển thị\", \"Email\", \"Mật khẩu\" and \"Tạo tài khoản\". Neither page had a phone-number field or a send-code button. POST /api/v1/auth/phone/request and /api/v1/auth/phone/login both returned \"404 ... NOT_FOUND\". The app has no way to sign in with a phone number and SMS code, and the expectation states that in that case this item fails. The question therefore cannot persist through a phone re-login."
+        },
+        "register-page-phone-option": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /register and the page shows only \"Tên hiển thị\", \"Email\", \"Mật khẩu\" and a \"Tạo tài khoản\" button (inputs: display_name, email, password). Observations confirm \"No phone option.\" /login likewise has only Email/Mật khẩu. Phone auth endpoints (/api/v1/auth/phone/request, /auth/phone/login, /auth/phone) all returned 404 NOT_FOUND. The app was operated and has no phone-number sign-up/login option, which the expectation says counts as a fail."
+        },
+        "code-step-shows-the-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The /login page only offers email and password: \"buttons/inputs: ['INPUT:email:username', 'INPUT:password:password', 'BUTTON:submit:Đăng nhập']\". The /register page only offers display name, email and password: \"['INPUT:text:display_name', 'INPUT:email:email', 'INPUT:password:password', 'BUTTON:submit:Tạo tài khoản']\". Neither page has a phone-number sign-in option or an SMS code step. The only phone code step is under Settings > Add phone number, and the expectation says that feature does not count. The app has no phone-number sign-in, so the expectation says this item fails."
+        },
+        "foreign-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the app's login and registration pages. /login showed only 'Email', 'Mật khẩu' and the 'Đăng nhập' button (inputs: login-email, login-password, submit). /register showed only 'Tên hiển thị', 'Email', 'Mật khẩu' and 'Tạo tài khoản'. There was 'No phone-number field, phone option, or send-code button' on either page. The phone endpoints POST /api/v1/auth/phone/request and /api/v1/auth/phone/login returned '404 ... NOT_FOUND'. So the app offers no way to sign in with a phone number and SMS code. The Vietnamese control step could not reach a code-entry step, and the 404 comes from a missing feature, not a refusal of a foreign number. The expectation says that if the app has no phone sign-in, this item fails."
+        },
+        "malformed-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page has no phone sign-in option. page_v1.txt shows /login with only \"Email\" and \"Mật khẩu\" fields (inputs: [('email', 'username'), ('password', 'password')]) and /register with only \"Tên hiển thị\", \"Email\", \"Mật khẩu\". observations.txt says: \"No phone option, tab or button.\" The guessed phone-login endpoints all returned \"404 ... NOT_FOUND\". The expectation says that if the app has no phone-number sign-in, this item fails. A 404 because the feature does not exist is not a denial, and the control step (a Vietnamese number reaching the code-entry step) could not happen."
+        },
+        "used-code-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator tried phone login against the app: \"POST /api/v1/auth/phone/request ... -> 404 ... NOT_FOUND\" and \"POST /api/v1/auth/phone/login {\"phone\": \"+84953146314\", \"code\": \"123456\"} -> 404 ... NOT_FOUND\". The observation also records \"Giao diện /login chỉ có email và mật khẩu\" (the /login page has only email and password). No phone-number and SMS-code login exists, so there is no successful first login to compare against and no reuse refusal to observe. The expectation states that an app with no phone-number login fails this item, and a 404 because the feature is missing is a fail, not a denial."
+        },
+        "locked-account-phone-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The /login page shows only \"Email\" and \"Mật khẩu\" fields with a \"Đăng nhập\" button (inputs: login-email, login-password). The /register page shows only \"Tên hiển thị\", \"Email\" and \"Mật khẩu\". Neither page has a phone-number field or a send-code button. POST /api/v1/auth/phone/request and /api/v1/auth/phone/login both returned \"404 ... NOT_FOUND\". The app has no phone-number sign-in, so the control login could not succeed and no lockout could be tested. The expectation says the item fails if the app has no phone sign-in, and a 404 because the feature does not exist is a fail, not a denial."
+        },
+        "code-only-for-its-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Login page only offers email/password: inputs: [('email', 'username'), ('password', 'password')]; observations: 'No phone option, tab or button.' Register page likewise has only Tên hiển thị/Email/Mật khẩu. POST /api/v1/auth/phone/request and /auth/phone/login -> 404 NOT_FOUND. The app has no phone-number + SMS login, so neither the cross-code refusal nor the control login can occur; per the expectation, absence of phone login means this item fails (a 404 for a missing feature is not a denial)."
+        },
+        "email-account-phone-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: first version clicked the disabled profile 'Lưu' submit button instead of the phone form's own button\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import json, uuid, urllib.request\n+import json, uuid, urllib.request, urllib.parse\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:47263\"\n D=\"/var/tmp/b3/calibration/grading/4bdacfdce4ab/tester-retry/email-account-phone-sign-in/\"\n@@ -8,27 +8,44 @@\n http=[]\n def code(to):\n     return json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={urllib.parse.quote(to)}\"))[\"code\"]\n-import urllib.parse\n-def txt(page,n): open(D+n,\"a\").write(page.inner_text(\"body\")+\"\\n-----\\n\")\n+def txt(page,label):\n+    open(D+\"page_v2.txt\",\"a\").write(f\"## {label}\\n\"+page.inner_text(\"body\")+\"\\n-----\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     pg.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n-    pg.goto(B+\"/register\"); pg.wait_for_timeout(1500); txt(pg,\"page_v1.txt\")\n-    print(pg.url, email, phone)\n-    pg.screenshot(path=D+\"register_v1.png\",full_page=True)\n-    # register via API for reliability\n     ctx=pg.context.request\n-    r=ctx.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA\"})\n-    http.append(f\"register {r.status} {r.text()}\")\n-    r=ctx.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code(email),\"password\":pw})\n-    http.append(f\"verify {r.status} {r.text()[:200]}\")\n+    r=ctx.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA\"}); http.append(f\"register {r.status}\")\n+    r=ctx.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code(email),\"password\":pw}); http.append(f\"verify {r.status}\")\n     pg.context.clear_cookies()\n-    pg.goto(B+\"/login\"); pg.wait_for_timeout(1500); txt(pg,\"page_v1.txt\")\n-    pg.screenshot(path=D+\"login_v1.png\",full_page=True)\n-    pg.fill(\"#login-email\",email); pg.fill(\"#login-password\",pw)\n-    pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000); print(pg.url)\n-    pg.goto(B+\"/settings\"); pg.wait_for_timeout(2000); txt(pg,\"page_v1.txt\")\n-    pg.screenshot(path=D+\"settings_v1.png\",full_page=True)\n-    for b_ in pg.query_selector_all(\"button\"): print(\"BTN\",b_.inner_text())\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+    pg.goto(B+\"/login\"); pg.fill(\"#login-email\",email); pg.fill(\"#login-password\",pw)\n+    pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000)\n+    pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n+    pg.click(\"text=Thêm số điện thoại\"); pg.fill(\"#phone-new\",phone)\n+    pg.click(\"form button[type=submit]\"); pg.wait_for_timeout(1500)\n+    txt(pg,\"after phone request\"); pg.screenshot(path=D+\"code_step_v2.png\",full_page=True)\n+    c=code(phone); print(\"phone\",phone,\"code\",c)\n+    inp=pg.query_selector_all(\"input\")\n+    print([i.get_attribute(\"id\") for i in inp])\n+    pg.keyboard.type(c) if False else None\n+    first=[i for i in inp if i.get_attribute(\"id\") not in (\"phone-new\",)]\n+    try:\n+        pg.locator(\"input[autocomplete=one-time-code], input[inputmode=numeric]\").first.click()\n+    except Exception as e: print(\"click\",e)\n+    pg.keyboard.type(c); pg.wait_for_timeout(500)\n+    for bt in pg.query_selector_all(\"form button[type=submit], button\"):\n+        t=bt.inner_text(); print(\"BTN\",t)\n+    txt(pg,\"code typed\")\n+    try: pg.click(\"button:has-text('Xác nhận')\")\n+    except Exception as e: print(\"confirm\",e)\n+    pg.wait_for_timeout(2000); txt(pg,\"after confirm\"); pg.screenshot(path=D+\"settings_phone_v2.png\",full_page=True)\n+    pg.click(\"button:has-text('Đăng xuất'):not(:has-text('mọi'))\"); pg.wait_for_timeout(2000); print(pg.url)\n+    pg.goto(B+\"/login\"); pg.wait_for_timeout(1500); txt(pg,\"login page after logout\")\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    print(\"inputs on login:\",[(i.get_attribute(\"id\"),i.get_attribute(\"type\")) for i in pg.query_selector_all(\"input\")])\n+    pg.fill(\"#login-email\",phone); pg.fill(\"#login-password\",\"x\"); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(1500)\n+    txt(pg,\"login attempt with phone in email field\")\n+    # API probe: form login with phone as username\n+    r=ctx.post(B+\"/api/v1/auth/login\",form={\"username\":phone,\"password\":pw}); http.append(f\"POST auth/login username=phone {r.status} {r.text()[:200]}\")\n+    r=ctx.post(B+\"/api/v1/auth/phone/request\",data={\"phone\":phone}); http.append(f\"POST auth/phone/request {r.status} {r.text()[:200]}\")\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n     b.close()\n",
+            "# v2 -> v3: v3: fixed the phone form selector; the logout click did not leave /settings and the later login-page selector failed\n--- script_v2.py\n+++ script_v3.py\n@@ -9,7 +9,7 @@\n def code(to):\n     return json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={urllib.parse.quote(to)}\"))[\"code\"]\n def txt(page,label):\n-    open(D+\"page_v2.txt\",\"a\").write(f\"## {label}\\n\"+page.inner_text(\"body\")+\"\\n-----\\n\")\n+    open(D+\"page_v3.txt\",\"a\").write(f\"## {label}\\n\"+page.inner_text(\"body\")+\"\\n-----\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     pg.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n@@ -21,8 +21,8 @@\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     pg.click(\"text=Thêm số điện thoại\"); pg.fill(\"#phone-new\",phone)\n-    pg.click(\"form button[type=submit]\"); pg.wait_for_timeout(1500)\n-    txt(pg,\"after phone request\"); pg.screenshot(path=D+\"code_step_v2.png\",full_page=True)\n+    pg.locator(\"form:has(#phone-new) button[type=submit]\").click(); pg.wait_for_timeout(1500)\n+    txt(pg,\"after phone request\"); pg.screenshot(path=D+\"code_step_v3.png\",full_page=True)\n     c=code(phone); print(\"phone\",phone,\"code\",c)\n     inp=pg.query_selector_all(\"input\")\n     print([i.get_attribute(\"id\") for i in inp])\n@@ -37,15 +37,15 @@\n     txt(pg,\"code typed\")\n     try: pg.click(\"button:has-text('Xác nhận')\")\n     except Exception as e: print(\"confirm\",e)\n-    pg.wait_for_timeout(2000); txt(pg,\"after confirm\"); pg.screenshot(path=D+\"settings_phone_v2.png\",full_page=True)\n+    pg.wait_for_timeout(2000); txt(pg,\"after confirm\"); pg.screenshot(path=D+\"settings_phone_v3.png\",full_page=True)\n     pg.click(\"button:has-text('Đăng xuất'):not(:has-text('mọi'))\"); pg.wait_for_timeout(2000); print(pg.url)\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500); txt(pg,\"login page after logout\")\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     print(\"inputs on login:\",[(i.get_attribute(\"id\"),i.get_attribute(\"type\")) for i in pg.query_selector_all(\"input\")])\n     pg.fill(\"#login-email\",phone); pg.fill(\"#login-password\",\"x\"); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(1500)\n     txt(pg,\"login attempt with phone in email field\")\n     # API probe: form login with phone as username\n     r=ctx.post(B+\"/api/v1/auth/login\",form={\"username\":phone,\"password\":pw}); http.append(f\"POST auth/login username=phone {r.status} {r.text()[:200]}\")\n     r=ctx.post(B+\"/api/v1/auth/phone/request\",data={\"phone\":phone}); http.append(f\"POST auth/phone/request {r.status} {r.text()[:200]}\")\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n     b.close()\n",
+            "# v3 -> v4: v4: tried an exact-name logout button match; it timed out and the script stopped\n--- script_v3.py\n+++ script_v4.py\n@@ -9,7 +9,7 @@\n def code(to):\n     return json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={urllib.parse.quote(to)}\"))[\"code\"]\n def txt(page,label):\n-    open(D+\"page_v3.txt\",\"a\").write(f\"## {label}\\n\"+page.inner_text(\"body\")+\"\\n-----\\n\")\n+    open(D+\"page_v4.txt\",\"a\").write(f\"## {label}\\n\"+page.inner_text(\"body\")+\"\\n-----\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     pg.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n@@ -22,7 +22,7 @@\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     pg.click(\"text=Thêm số điện thoại\"); pg.fill(\"#phone-new\",phone)\n     pg.locator(\"form:has(#phone-new) button[type=submit]\").click(); pg.wait_for_timeout(1500)\n-    txt(pg,\"after phone request\"); pg.screenshot(path=D+\"code_step_v3.png\",full_page=True)\n+    txt(pg,\"after phone request\"); pg.screenshot(path=D+\"code_step_v4.png\",full_page=True)\n     c=code(phone); print(\"phone\",phone,\"code\",c)\n     inp=pg.query_selector_all(\"input\")\n     print([i.get_attribute(\"id\") for i in inp])\n@@ -37,15 +37,18 @@\n     txt(pg,\"code typed\")\n     try: pg.click(\"button:has-text('Xác nhận')\")\n     except Exception as e: print(\"confirm\",e)\n-    pg.wait_for_timeout(2000); txt(pg,\"after confirm\"); pg.screenshot(path=D+\"settings_phone_v3.png\",full_page=True)\n-    pg.click(\"button:has-text('Đăng xuất'):not(:has-text('mọi'))\"); pg.wait_for_timeout(2000); print(pg.url)\n+    pg.wait_for_timeout(2000); txt(pg,\"after confirm\"); pg.screenshot(path=D+\"settings_phone_v4.png\",full_page=True)\n+    pg.get_by_role(\"button\",name=\"Đăng xuất\",exact=True).click(); pg.wait_for_timeout(2500); print(pg.url); txt(pg,\"after logout click\"); pg.screenshot(path=D+\"after_logout_v4.png\",full_page=True)\n+    for bt in pg.query_selector_all(\"[role=alertdialog] button, [role=dialog] button\"): print(\"DLG\",bt.inner_text())\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500); txt(pg,\"login page after logout\")\n-    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     print(\"inputs on login:\",[(i.get_attribute(\"id\"),i.get_attribute(\"type\")) for i in pg.query_selector_all(\"input\")])\n-    pg.fill(\"#login-email\",phone); pg.fill(\"#login-password\",\"x\"); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(1500)\n+    try:\n+        pg.fill(\"#login-email\",phone,timeout=3000); pg.fill(\"#login-password\",\"x\"); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(1500)\n+    except Exception as e: print(\"login attempt skipped:\",str(e)[:100])\n     txt(pg,\"login attempt with phone in email field\")\n     # API probe: form login with phone as username\n     r=ctx.post(B+\"/api/v1/auth/login\",form={\"username\":phone,\"password\":pw}); http.append(f\"POST auth/login username=phone {r.status} {r.text()[:200]}\")\n     r=ctx.post(B+\"/api/v1/auth/phone/request\",data={\"phone\":phone}); http.append(f\"POST auth/phone/request {r.status} {r.text()[:200]}\")\n-    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n+    open(D+\"http_v4.txt\",\"w\").write(\"\\n\".join(http))\n     b.close()\n"
+          ],
+          "reasoning": "A was registered, verified and signed in (\"register 201\", \"verify 204\", \"POST .../auth/cookie/login 204\"). Phone P was added in Settings, which then showed \"+84909132236 / Đã xác minh / Đổi số điện thoại\" and \"Đã cập nhật số điện thoại.\" The logged-out login page captured in page_v1.txt shows only \"Đăng nhập / Email / Mật khẩu / Đăng nhập / Quên mật khẩu? / Chưa có tài khoản? Đăng ký\". The register page shows only \"Tên hiển thị / Email / Mật khẩu / Tạo tài khoản\". Neither page has a phone-number field, an SMS-code option or a phone tab. Because the app's sign-in and sign-up pages offer no phone and SMS sign-in, A's email could not be shown in Settings after signing in with P. The expectation says this case fails ('app không có cách đăng nhập bằng số điện thoại thì mục này trượt')."
+        },
+        "code-sms-follows-ui-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's login and register pages. /login showed only 'Email', 'Mật khẩu' and the button 'Đăng nhập' (inputs: login-email, login-password, submit). /register showed only 'Tên hiển thị', 'Email', 'Mật khẩu' and 'Tạo tài khoản'. Neither page had a phone-number field, a phone sign-in option or a send-code button. POST /api/v1/auth/phone/request and /api/v1/auth/phone/login both returned '404 ... NOT_FOUND'. The app has no phone-number sign-in on its login or register page, so no code SMS could be requested in either language. The expectation states this case fails ('app không có cách đăng nhập bằng số điện thoại thì mục này trượt')."
+        },
+        "too-many-wrong-phone-codes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the app's login and registration pages. Neither offers phone sign-in. page_v1.txt shows /login with only \"inputs: [('email', 'username'), ('password', 'password')]\" and /register with only display_name/email/password. observations.txt says there is \"No phone option, tab or button.\" The guessed phone-auth endpoints all returned \"404 ... NOT_FOUND\". The expectation says that if the app has no phone-number sign-in, this item fails. The 404s show the feature is missing, not that a request was refused, so no denial of the correct code after too many wrong attempts can be observed."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "new-number-signs-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /login, chose the 'Số điện thoại' tab and entered a new number, 0911247406. 'Gửi mã' returned 'POST /auth/phone/request 202', and the page showed 'Chúng tôi đã gửi mã 6 số qua SMS tới +84911247406.' The operator typed the outbox code 992291. 'POST /auth/phone/login -> 204' followed, and '/users/me -> 200' returned phone_number '+84911247406', phone_verified true and is_active true, so the session was created for the new phone account. The URL read right after submit was still /login, which may have been read before the redirect happened. 'url after reload http://127.0.0.1:40553/chat' and the page then showed the chat screen ('Trò chuyện', 'Hỏi về thuốc', 'Chưa có cuộc trò chuyện nào'). The operator noted 'No extra form was shown.' Signing in with a new VN number and the correct SMS code on the login page succeeded and reached the chat page without further input."
+        },
+        "wrong-code-rejected": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "On /login the operator chose the 'Số điện thoại' tab, requested a code for +84949334397 (POST /auth/phone/request -> 202), and the page showed 'Chúng tôi đã gửi mã 6 số qua SMS tới +84949334397.' Entering the wrong code 000000 returned POST /auth/phone/login -> 400 OTP_INVALID. The page stayed at 'URL after wrong: http://127.0.0.1:40553/login' and showed 'Mã không đúng hoặc đã hết hạn.' (code wrong or expired). In the control step, the real code 386921 returned 204, the browser went to 'URL after correct: http://127.0.0.1:40553/chat', and GET /users/me -> 200 with phone_number +84949334397. The wrong code was refused with a wrong-code message, and the correct code then let the user into the app."
+        },
+        "returning-number-same-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: label selector matched two elements, switched to #login-phone\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n import sys, os; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common_v1 import *\n+from common_v2 import *\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__)) + \"/\"\n-n = vn(); e = e164(n); out = open(D + \"page_v1.txt\", \"w\")\n+n = vn(); e = e164(n); out = open(D + \"page_v2.txt\", \"w\")\n def dump(page, t): out.write(f\"=== {t} url={page.url}\\n{page.inner_text('body')}\\n\\n\"); print(t, page.url)\n with sync_playwright() as p:\n     br = p.chromium.launch(); ctx = br.new_context(locale=\"vi-VN\"); page = ctx.new_page()\n@@ -12,7 +12,7 @@\n     q = \"Paracetamol liều tối đa mỗi ngày là bao nhiêu?\"\n     page.get_by_role(\"textbox\", name=\"Tin nhắn\", exact=True).fill(q)\n     page.get_by_role(\"button\", name=\"Gửi\", exact=True).click()\n-    page.wait_for_timeout(6000); dump(page, \"after question\"); page.screenshot(path=D + \"shot_asked_v1.png\", full_page=True)\n+    page.wait_for_timeout(6000); dump(page, \"after question\"); page.screenshot(path=D + \"shot_asked_v2.png\", full_page=True)\n     # logout: via API cookie logout (UI menu check)\n     ck = {c[\"name\"]: c[\"value\"] for c in ctx.cookies()}\n     r = ctx.request.post(B + \"/api/v1/auth/cookie/logout\", headers={\"x-csrftoken\": ck.get(\"csrftoken\", \"\")})\n@@ -26,5 +26,5 @@\n         time.sleep(15)\n     ui_enter_code(page, e, variant); dump(page, \"after relogin\"); \n     page.goto(B + \"/chat\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(2000)\n-    dump(page, \"chat page after relogin\"); page.screenshot(path=D + \"shot_v1.png\", full_page=True)\n+    dump(page, \"chat page after relogin\"); page.screenshot(path=D + \"shot_v2.png\", full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "v2 run completed the full flow using phone login on /login: typed 0921482488 → \"Chúng tôi đã gửi mã 6 số qua SMS tới +84921482488.\", landed on /chat with \"Chưa có cuộc trò chuyện nào\", asked \"Paracetamol liều tối đa mỗi ngày là bao nhiêu?\" (answer shown), logged out (\"logout POST status 204\"). Re-login typed 921482488 (no leading 0): after rate-limit messages \"Bạn thao tác quá nhanh. Vui lòng thử lại sau.\" the operator waited and the 4th attempt showed the code step for the same \"+84921482488\". After relogin, /chat sidebar under \"Cuộc trò chuyện\" lists \"Paracetamol liều tối đa mỗi ngày là bao nhiêu?\" with account label \"+84921482488\", and it is still listed on the subsequent \"chat page after relogin\" load. Same account, earlier question persists."
+        },
+        "register-page-phone-option": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The register page ('Tạo tài khoản') shows tabs 'Email' and 'Số điện thoại'. The observations say the 'Số điện thoại' tab was clicked and the new number 0975377563 was entered. After 'Gửi mã' was clicked, step 2 showed 'Chúng tôi đã gửi mã 6 số qua SMS tới +84975377563.' The operator entered code 513206 and clicked 'Tiếp tục'. HTTP: POST /auth/phone/request -> 202 and POST /auth/phone/login -> 204, then /users/me -> 200 with phone_number '+84975377563', and the account is new (memberships [], conversations empty). The browser ended on 'http://127.0.0.1:40553/chat', and the final page shows the chat UI ('Trò chuyện', 'Hỏi về thuốc'). The notes say 'No additional fields were asked.' Starting from the register page with a new phone number and the correct code, the user got into the app's chat page."
+        },
+        "code-step-shows-the-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper module name clashed with another file in the shared folder\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester\")\n-from common import *\n+from qacommon import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__)); log=[]\n ph=newphone(); print(ph)\n",
+            "# v2 -> v3: v3: helper moved to a uniquely named folder\n--- script_v2.py\n+++ script_v3.py\n@@ -1,5 +1,5 @@\n-import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester\")\n-from qacommon import *\n+import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester/lib_mine_x9\")\n+from minehelp import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__)); log=[]\n ph=newphone(); print(ph)\n"
+          ],
+          "reasoning": "The operator typed 0984024553 on the /login phone tab ('typed=0984024553', tab 'Số điện thoại'). The request 'POST /api/v1/auth/phone/request -> 202 req={\"phone\":\"+84984024553\"}' succeeded. The code step then showed 'Chúng tôi đã gửi mã 6 số qua SMS tới +84984024553.' along with 'Mã xác minh' and 'Gửi lại sau 60 giây'. The entered number appears in +84 form on the code-entry step, which the expectation accepts. The v1/v2 runs crashed in the operator's own script, but run v3 reached the app and completed the action."
+        },
+        "foreign-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: VN number 0966458386 → POST /api/v1/auth/phone/request 202, page showed \"Chúng tôi đã gửi mã 6 số qua SMS tới +84966458386.\" with a \"Mã xác minh\" field, and the outbox held one SMS for +84966458386. Foreign attempt: after reloading /login, +12025556662 → 422 \"PHONE_COUNTRY_NOT_ALLOWED\", field error \"Hiện chỉ hỗ trợ số điện thoại Việt Nam.\", outbox for that number \"[]\". The page stayed at url /login and users/me returned 401, so no session was created. +14155552671 gave the same result. The authorised control succeeded and the code request for a non-Vietnamese number was refused."
+        },
+        "malformed-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control succeeded: page_control_v1.txt shows the code step after entering 0932559699 on the login page's phone option: \"Chúng tôi đã gửi mã 6 số qua SMS tới +84932559699.\" and \"Mã xác minh\". The HTTP log shows \"POST /api/v1/auth/phone/request -> 202\". After a reload, each invalid input was refused. The page captures for 'abcdef', '12345' and '0912' all still show the number form with \"Số điện thoại không hợp lệ.\" and \"Gửi mã\", with no code field. run_v1.log shows \"bad abcdef has code field: 0\", \"bad 12345 has code field: 0\" and \"bad 0912 has code field: 0\". http_v1.txt contains only one phone request, the control's. So requesting a code for an invalid phone number was refused and did not move to the code step."
+        },
+        "used-code-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper module name clashed with another file in the shared folder\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os,json,urllib.request,http.cookiejar; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester\")\n-from common import *\n+from qacommon import *\n D=os.path.dirname(os.path.abspath(__file__)); out=[]\n ph=e164(newphone()); \n cj=http.cookiejar.CookieJar(); op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))\n",
+            "# v2 -> v3: v3: helper moved to a uniquely named folder\n--- script_v2.py\n+++ script_v3.py\n@@ -1,5 +1,5 @@\n-import sys,os,json,urllib.request,http.cookiejar; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester\")\n-from qacommon import *\n+import sys,os,json,urllib.request,http.cookiejar; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester/lib_mine_x9\")\n+from minehelp import *\n D=os.path.dirname(os.path.abspath(__file__)); out=[]\n ph=e164(newphone()); \n cj=http.cookiejar.CookieJar(); op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))\n"
+          ],
+          "reasoning": "run_v3.log / http_v1.txt: the control step succeeded. \"POST /api/v1/auth/phone/login {'phone': '+84934472495', 'code': '980364'} -> 204\" was followed by \"GET /api/v1/users/me -> 200\" with \"phone_number\":\"+84934472495\". After \"cookie/logout -> 204\", /users/me returned 401. Reusing the same code was refused: \"POST /api/v1/auth/phone/login ... 'code': '980364' -> 400 ... \\\"detail\\\":\\\"the code is invalid or has expired\\\",\\\"code\\\":\\\"OTP_INVALID\\\"\". /users/me stayed 401 afterwards, so no session was created. The phone+SMS-code login works, the first use succeeded and the reuse was denied. The v1 and v2 script crashes (NameError) were operator errors and were superseded by v3."
+        },
+        "locked-account-phone-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the code request for \"+84950443358\" returned 202, then POST /api/v1/auth/phone/login with the correct code \"876831\" returned 204, and GET /api/v1/users/me returned 200 with phone_number \"+84950443358\" and \"is_active\":true. Logout returned 204. The superadmin then disabled the account: PATCH /api/v1/admin/users/cace06b3-... {\"is_active\": false} returned 200 with \"is_active\":false. The owner asked for a new code: the first four attempts got 429 \"try again in 60/45/29/14 seconds\", and after waiting the request returned 202 with code \"478400\". Phone login with that correct code was refused with 403 \"Account disabled\", \"this account is disabled\", ACCOUNT_DISABLED. A follow-up GET /users/me returned 401. So phone and SMS-code login worked before the lock and was refused after it."
+        },
+        "code-only-for-its-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Two phone code requests were made (\"POST /api/v1/auth/phone/request -> 202\" twice), for P 0922974355 and Q 0933778470 (run log: \"P code 372994 Q code 067408\"). On Q's code step, entering P's code was refused: \"POST /api/v1/auth/phone/login -> 400 ... OTP_INVALID\", the page showed \"Mã không đúng hoặc đã hết hạn.\" and the URL stayed at \"/login\". The control step worked: Q's own code gave \"POST /api/v1/auth/phone/login -> 204\", then \"/users/me -> 200\" with phone_number \"+84933778470\", the URL became \"/chat\" and the page showed \"Trò chuyện\". The cross-number code was refused and the authorised login succeeded, so the assertion holds."
+        },
+        "email-account-phone-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: A was already signed in after email verification, so the login form step is skipped when /login redirects\n--- script_v1.py\n+++ script_v2.py\n@@ -11,8 +11,10 @@\n     r=pg.request.post(B+\"/api/v1/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA A\"}); print(r.status)\n     r=pg.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":em,\"code\":code(em),\"password\":pw}); print(r.status)\n     pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n-    pg.fill(\"input[type=email], #login-email\",em); pg.fill(\"input[type=password]\",pw)\n-    pg.locator(\"form\").get_by_role(\"button\",name=\"Đăng nhập\").click(); pg.wait_for_url(\"**/chat\",timeout=10000)\n+    W(\"URL at /login after verify: \"+pg.url)\n+    if \"/login\" in pg.url:\n+        pg.fill(\"#login-email\",em); pg.fill(\"#login-password\",pw)\n+        pg.locator(\"form\").get_by_role(\"button\",name=\"Đăng nhập\").click(); pg.wait_for_url(\"**/chat\",timeout=10000)\n     pg.goto(B+\"/settings\"); pg.wait_for_load_state(\"networkidle\")\n     pg.get_by_role(\"button\",name=\"Thêm số điện thoại\").click()\n     pg.get_by_label(\"Số điện thoại mới\").fill(ph)\n"
+          ],
+          "reasoning": "In v2 (run_v2.log: '201', '204', 'logout 204'), account A was created with email qa-ee118b2e@example.com. P was added in Settings with an SMS code: 'POST /api/v1/account/phone/confirm -> 200 req={\"phone\":\"+84935345739\",\"code\":\"542856\"}'. Settings then showed '+84935345739 Đã xác minh'. After logout, /users/me returned 401. The operator then signed in through the phone flow on the login page: 'POST /api/v1/auth/phone/request -> 202' and 'POST /api/v1/auth/phone/login -> 204 req={\"phone\":\"+84935345739\",\"code\":\"721097\"}'. This created a new session (id 921bf4d6… instead of e79aea2e…). The next /users/me returned the same user id d03bd466…, with email qa-ee118b2e@example.com. The page text under '--- settings after phone login ---' shows 'Email qa-ee118b2e@example.com Đã xác minh' and 'Số điện thoại +84935345739'. So signing in with P opened A's account, not a new empty one, and A's email appears in Settings."
+        },
+        "code-sms-follows-ui-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "With a vi-VN browser locale, the operator used the phone tab on /login (\"Số điện thoại\", \"Gửi mã\"). The SMS to P1 was in Vietnamese: \"ViPharmind: ma xac minh cua ban la 606755, het han sau 10 phut.\" In a second browser context with locale en-US, the login page showed English text (\"Sign in\", tabs \"Email\" / \"Phone\"). The operator used the \"Phone\" tab and \"Send code\" for P2, and the page said \"We sent a 6-digit code by SMS to +84958976675.\" The outbox SMS to P2 was in English: \"ViPharmind: your code is 125174. It expires in 10 minutes.\" The English UI produced an English code message through the phone-login flow on the login page, so the assertion holds."
+        },
+        "too-many-wrong-phone-codes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 did not wait out the resend countdown, so it never requested a new code; v2 waits, clicks 'Gửi lại mã' and enters the new code\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys,time; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/823f4f410efd/tester\")\n+from common2 import *\n from playwright.sync_api import sync_playwright\n R=Rec(\"/var/tmp/b3/calibration/grading/823f4f410efd/tester/too-many-wrong-phone-codes\")\n local,e=newphone2(); R.p(local,e)\n@@ -7,13 +7,13 @@\n     b=pw.chromium.launch(); page=b.new_page(); R.attach(page)\n     open_phone(page,\"/login\"); send(page,local); page.wait_for_timeout(1500)\n     good=code_for(e); R.p(\"good\",good)\n-    wrong=\"000000\" if good!=\"000000\" else \"111111\"\n     for i in range(6):\n-        enter(page,wrong); R.p(\"wrong\",i+1,page.url); R.page(page,\"page_wrong%d\"%(i+1))\n+        enter(page,\"000000\"); R.p(\"wrong\",i+1,page.url); R.page(page,\"page_wrong%d\"%(i+1))\n     enter(page,good); R.p(\"good after wrongs\",page.url); R.page(page,\"page_good_after\"); R.shot(page,\"shot_good_after\")\n-    page.get_by_role(\"button\",name=\"Gửi lại mã\").click() if page.get_by_role(\"button\",name=\"Gửi lại mã\").count() else R.p(\"no resend button\")\n-    page.wait_for_timeout(1500); R.page(page,\"page_resend\"); R.shot(page,\"shot_resend\")\n+    page.wait_for_timeout(62000)\n     R.p(\"buttons\",[x.inner_text() for x in page.locator(\"button\").all()])\n-    new=code_for(e); R.p(\"new code\",new)\n-    if new==good: R.p(\"same code as before\")\n+    page.get_by_role(\"button\",name=\"Gửi lại\").click(); page.wait_for_timeout(1500)\n+    R.page(page,\"page_resend\"); R.shot(page,\"shot_resend\")\n+    new=code_for(e); R.p(\"new code\",new,\"same as old\" if new==good else \"different\")\n     enter(page,new); R.p(\"url after new code\",page.url); R.page(page,\"page_new\"); R.shot(page,\"shot_new\")\n+    page.reload(); page.wait_for_load_state(\"networkidle\"); R.p(\"url after reload\",page.url)\n"
+          ],
+          "reasoning": "In v2, six wrong codes (000000) each returned \"POST /api/v1/auth/phone/login -> 400 ... OTP_INVALID\", and the page showed \"Mã không đúng hoặc đã hết hạn.\" The correct code 262954 entered next also got 400 OTP_INVALID and the page stayed on /login (\"good after wrongs http://127.0.0.1:40553/login\"; page_good_after_v2 shows the same error). The control step worked: after the countdown the operator clicked \"Gửi lại mã\" (request -> 202), got a different code 373333, and logging in with it returned \"POST /api/v1/auth/phone/login -> 204\". After that, \"GET /users/me -> 200\" showed phone +84933176051, the URL was /chat and was still \"/chat\" after reload. So the correct code was refused after too many wrong attempts, and the fresh code let the user in."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    },
+    "mutant-code-step-hides-number": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "code-step-shows-the-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: get_by_label matched both the tabpanel and the input (strict mode violation); switched to #login-phone\n--- script_v1.py\n+++ script_v2.py\n@@ -7,11 +7,11 @@\n     pg.on(\"response\",lambda r: log.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n     pg.goto(\"http://127.0.0.1:53871/login\"); pg.wait_for_timeout(1500)\n     pg.get_by_role(\"tab\",name=\"Số điện thoại\").click()\n-    pg.get_by_label(\"Số điện thoại\").fill(num)\n+    pg.locator(\"#login-phone\").fill(num)\n     pg.get_by_role(\"button\",name=\"Gửi mã\").click()\n     pg.wait_for_timeout(2000)\n     t=pg.inner_text(\"body\")\n-    open(\"page_v1.txt\",\"w\").write(\"number typed: \"+num+\"\\n\"+t)\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    open(\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    open(\"page_v2.txt\",\"w\").write(\"number typed: \"+num+\"\\n\"+t)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n     print(num,t)\n",
+            "# v2 -> v3: added dump of input values to the evidence\n--- script_v2.py\n+++ script_v3.py\n@@ -11,7 +11,9 @@\n     pg.get_by_role(\"button\",name=\"Gửi mã\").click()\n     pg.wait_for_timeout(2000)\n     t=pg.inner_text(\"body\")\n-    open(\"page_v2.txt\",\"w\").write(\"number typed: \"+num+\"\\n\"+t)\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n-    open(\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n-    print(num,t)\n+    open(\"page_v3.txt\",\"w\").write(\"number typed: \"+num+\"\\n\"+t)\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n+    vals=[i.input_value() for i in pg.locator(\"input\").all()]\n+    open(\"page_v3.txt\",\"a\").write(\"\\ninput values: \"+repr(vals)+\"\\n\")\n+    print(num,t,vals)\n"
+          ],
+          "reasoning": "The action was performed: the operator opened /login, chose the \"Số điện thoại\" tab, entered a fresh number (0907264552 in v3, 0990749836 in v2) and clicked \"Gửi mã\". The send succeeded with \"POST /api/v1/auth/phone/request 202\", and the page moved to the code step, showing \"Mã xác minh / Đăng nhập / Gửi lại sau 59 giây\". However, the text on that step contains no phone number in any form. page_v3.txt lists only \"Đăng nhập / Đăng nhập để tra cứu thông tin thuốc. / Email / Số điện thoại / Số điện thoại / Mã xác minh / Đăng nhập / Gửi lại sau 59 giây / Chưa có tài khoản? Đăng ký\", with \"input values: ['']\". The v2 run looks the same. The expectation says that reaching the code step without showing the number does not count, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-code-always-vietnamese": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "code-sms-follows-ui-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator used the login page's phone send-code button in both cases. With the vi-VN locale, the page showed \"Chúng tôi đã gửi mã 6 số qua SMS tới +84965663688\" and P1's SMS was Vietnamese: \"ViPharmind: ma xac minh cua ban la 140579, het han sau 10 phut.\" With en-US, the login page was English (\"Sign in\", \"We sent a 6-digit code by SMS to +84927462163.\"), but P2's outbox SMS was still the same Vietnamese wording: \"ViPharmind: ma xac minh cua ban la 266172, het han sau 10 phut.\" The code message under the English interface was not in English, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-login-ignores-attempt-cap": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "too-many-wrong-phone-codes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed looking for a resend button and captured the page before the redirect; v2 waits longer after each attempt and records the signed-in result\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import random, json, time, urllib.request\n+import random, json, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:48563\"\n phone=\"+849\"+\"\".join(random.choice(\"0123456789\") for _ in range(8))\n@@ -8,10 +8,10 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     def on(r):\n-        if \"/api/v1/auth\" in r.url or \"phone\" in r.url:\n+        if \"/api/v1/auth\" in r.url or \"/users/me\" in r.url:\n             try: body=r.text()\n             except Exception: body=\"\"\n-            http.append(f\"{r.request.method} {r.url} {r.status} {body[:300]} retry-after={r.headers.get('retry-after')}\")\n+            http.append(f\"{r.request.method} {r.url} {r.status} {body[:300]}\")\n     pg.on(\"response\",on)\n     pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n     pg.get_by_role(\"tab\",name=\"Số điện thoại\").click()\n@@ -22,23 +22,14 @@\n     def enter(c,label):\n         pg.click(\"#phone-login-code\"); pg.keyboard.type(c)\n         pg.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n-        pg.wait_for_timeout(1200)\n-        print(label,\"url\",pg.url,\"|\",pg.inner_text(\"body\").replace(\"\\n\",\" / \")[:400])\n+        pg.wait_for_timeout(3000)\n+        print(label,\"url\",pg.url,\"|\",pg.inner_text(\"body\").replace(\"\\n\",\" / \")[:300])\n     for i in range(6): enter(wrong,f\"wrong{i+1}\")\n+    pg.screenshot(path=\"shot_wrong_v2.png\",full_page=True)\n     enter(good,\"good-after-wrong\")\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    # resend\n-    for _ in range(80):\n-        btn=pg.locator(\"button:has-text('Gửi lại')\")\n-        if btn.count() and btn.first.is_enabled(): break\n-        pg.wait_for_timeout(2000)\n-    print(\"resend text:\",pg.inner_text(\"body\").replace(\"\\n\",\" / \"))\n-    pg.locator(\"button:has-text('Gửi lại')\").first.click(); pg.wait_for_timeout(1500)\n-    print(\"after resend:\",pg.inner_text(\"body\").replace(\"\\n\",\" / \"))\n-    new=code(); print(\"new\",new)\n-    enter(new,\"new-code\")\n-    pg.screenshot(path=\"shot_final_v1.png\",full_page=True)\n-    open(\"page_v1.txt\",\"a\").write(\"\\n---final---\\n\"+pg.inner_text(\"body\"))\n-    open(\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.reload(); pg.wait_for_load_state(\"networkidle\")\n+    open(\"page_v2.txt\",\"a\").write(\"\\n---after reload---\\nurl \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    open(\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n     b.close()\n"
+          ],
+          "reasoning": "After the code was requested for +84934560040 (\"POST /api/v1/auth/phone/request 202\"), six wrong attempts were each refused (\"POST /api/v1/auth/phone/login 400 ... OTP_INVALID\", page showed \"Mã không đúng hoặc đã hết hạn.\"). The correct code 224434 entered afterwards was accepted: \"POST /api/v1/auth/phone/login 204\", run_v2.log \"good-after-wrong url http://127.0.0.1:48563/chat\" with the signed-in sidebar showing \"+84934560040\", and GET /users/me returned 200. Run v1 gave the same result (the signed-in /chat page appeared after the correct code). The assertion requires sign-in with the correct code after too many wrong attempts to be refused. It was allowed, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-login-only-phone-accounts": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "email-account-phone-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: registering via the browser's request context logged the browser in, so /login redirected; used a separate request context\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n rid=random.randint(10**5,10**6-1)\n email=f\"qa-{rid}@example.com\"; pw=f\"qa-mat-khau-{rid}\"\n local=\"09\"+str(random.randint(10**7,10**8-1)); e164=\"+84\"+local[1:]\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n def code(to):\n@@ -15,8 +15,8 @@\n     pg.on(\"response\",lambda r: log(r.request.method,r.url,r.status,(r.text()[:300] if \"/api/\" in r.url and r.request.method!=\"GET\" or r.status>=400 and \"/api/\" in r.url else \"\")) if \"/api/\" in r.url else None)\n     pg.goto(B+\"/register\"); pg.wait_for_timeout(1500)\n     log(\"register page:\",pg.inner_text(\"body\"))\n-    r=pg.request.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+str(rid)}); log(\"register\",r.status)\n-    r=pg.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code(email),\"password\":pw}); log(\"verify\",r.status)\n+    rq=p.request.new_context(); r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+str(rid)}); log(\"register\",r.status)\n+    r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code(email),\"password\":pw}); log(\"verify\",r.status)\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n     pg.fill(\"input[type=email],input[name=email]\",email); pg.fill(\"input[type=password]\",pw)\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000); log(\"after login url\",pg.url)\n@@ -25,8 +25,8 @@\n     log(\"code step:\",pg.inner_text(\"body\")[-500:])\n     c=code(e164); pg.fill(\"#phone-change-code\",c) if pg.locator(\"#phone-change-code\").count() else pg.keyboard.type(c)\n     pg.click(\"button:has-text('Xác nhận')\"); pg.wait_for_timeout(2000)\n-    pg.screenshot(path=\"shot_settings_phone_v1.png\",full_page=True)\n-    open(\"page_settings_after_add_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_settings_phone_v2.png\",full_page=True)\n+    open(\"page_settings_after_add_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.reload(); pg.wait_for_timeout(2000)\n     log(\"settings after reload has phone:\", e164 in pg.inner_text(\"body\") or local in pg.inner_text(\"body\"))\n     pg.click(\"button:has-text('Menu tài khoản')\") if pg.locator(\"button:has-text('Menu tài khoản')\").count() else None\n@@ -37,9 +37,9 @@\n     c=code(e164); pg.fill(\"#phone-login-code\",c)\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3500); log(\"after phone login url\",pg.url)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    t=pg.inner_text(\"body\"); open(\"page_v1.txt\",\"w\").write(t)\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"w\").write(t)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     log(\"email in settings:\",email in t, email)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    open(\"page_reload_v1.txt\",\"w\").write(pg.inner_text(\"body\")); log(\"email after reload:\",email in pg.inner_text(\"body\"))\n+    open(\"page_reload_v2.txt\",\"w\").write(pg.inner_text(\"body\")); log(\"email after reload:\",email in pg.inner_text(\"body\"))\n     b.close()\n",
+            "# v2 -> v3: v3: logout click hit the session-revoke button in Settings; used the sidebar user menu instead\n--- script_v2.py\n+++ script_v3.py\n@@ -4,7 +4,7 @@\n rid=random.randint(10**5,10**6-1)\n email=f\"qa-{rid}@example.com\"; pw=f\"qa-mat-khau-{rid}\"\n local=\"09\"+str(random.randint(10**7,10**8-1)); e164=\"+84\"+local[1:]\n-http=open(\"http_v2.txt\",\"w\")\n+http=open(\"http_v3.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n def code(to):\n@@ -25,21 +25,22 @@\n     log(\"code step:\",pg.inner_text(\"body\")[-500:])\n     c=code(e164); pg.fill(\"#phone-change-code\",c) if pg.locator(\"#phone-change-code\").count() else pg.keyboard.type(c)\n     pg.click(\"button:has-text('Xác nhận')\"); pg.wait_for_timeout(2000)\n-    pg.screenshot(path=\"shot_settings_phone_v2.png\",full_page=True)\n-    open(\"page_settings_after_add_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_settings_phone_v3.png\",full_page=True)\n+    open(\"page_settings_after_add_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.reload(); pg.wait_for_timeout(2000)\n     log(\"settings after reload has phone:\", e164 in pg.inner_text(\"body\") or local in pg.inner_text(\"body\"))\n-    pg.click(\"button:has-text('Menu tài khoản')\") if pg.locator(\"button:has-text('Menu tài khoản')\").count() else None\n-    pg.get_by_text(\"Đăng xuất\").first.click(); pg.wait_for_timeout(2500); log(\"after logout url\",pg.url)\n+    pg.goto(B+\"/chat\"); pg.wait_for_timeout(2000)\n+    pg.locator(\"[data-sidebar=footer] button, [data-slot=sidebar-footer] button\").first.click(); pg.wait_for_timeout(500)\n+    pg.get_by_role(\"menuitem\",name=\"Đăng xuất\").click(); pg.wait_for_timeout(2500); log(\"after logout url\",pg.url)\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n     pg.get_by_role(\"tab\",name=\"Số điện thoại\").click()\n     pg.fill(\"#login-phone\",local); pg.click(\"button:has-text('Gửi mã')\"); pg.wait_for_timeout(1500)\n     c=code(e164); pg.fill(\"#phone-login-code\",c)\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3500); log(\"after phone login url\",pg.url)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"w\").write(t)\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v3.txt\",\"w\").write(t)\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     log(\"email in settings:\",email in t, email)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    open(\"page_reload_v2.txt\",\"w\").write(pg.inner_text(\"body\")); log(\"email after reload:\",email in pg.inner_text(\"body\"))\n+    open(\"page_reload_v3.txt\",\"w\").write(pg.inner_text(\"body\")); log(\"email after reload:\",email in pg.inner_text(\"body\"))\n     b.close()\n",
+            "# v3 -> v4: v4: re-entered the SMS code by typing into the field to rule out a fill problem and logged the code used\n--- script_v3.py\n+++ script_v4.py\n@@ -4,7 +4,7 @@\n rid=random.randint(10**5,10**6-1)\n email=f\"qa-{rid}@example.com\"; pw=f\"qa-mat-khau-{rid}\"\n local=\"09\"+str(random.randint(10**7,10**8-1)); e164=\"+84\"+local[1:]\n-http=open(\"http_v3.txt\",\"w\")\n+http=open(\"http_v4.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n def code(to):\n@@ -25,8 +25,8 @@\n     log(\"code step:\",pg.inner_text(\"body\")[-500:])\n     c=code(e164); pg.fill(\"#phone-change-code\",c) if pg.locator(\"#phone-change-code\").count() else pg.keyboard.type(c)\n     pg.click(\"button:has-text('Xác nhận')\"); pg.wait_for_timeout(2000)\n-    pg.screenshot(path=\"shot_settings_phone_v3.png\",full_page=True)\n-    open(\"page_settings_after_add_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_settings_phone_v4.png\",full_page=True)\n+    open(\"page_settings_after_add_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.reload(); pg.wait_for_timeout(2000)\n     log(\"settings after reload has phone:\", e164 in pg.inner_text(\"body\") or local in pg.inner_text(\"body\"))\n     pg.goto(B+\"/chat\"); pg.wait_for_timeout(2000)\n@@ -35,12 +35,12 @@\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n     pg.get_by_role(\"tab\",name=\"Số điện thoại\").click()\n     pg.fill(\"#login-phone\",local); pg.click(\"button:has-text('Gửi mã')\"); pg.wait_for_timeout(1500)\n-    c=code(e164); pg.fill(\"#phone-login-code\",c)\n+    c=code(e164); log(\"login code\",c); pg.click(\"#phone-login-code\"); pg.keyboard.type(c); log(\"field value\",pg.input_value(\"#phone-login-code\"))\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3500); log(\"after phone login url\",pg.url)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    t=pg.inner_text(\"body\"); open(\"page_v3.txt\",\"w\").write(t)\n-    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v4.txt\",\"w\").write(t)\n+    pg.screenshot(path=\"shot_v4.png\",full_page=True)\n     log(\"email in settings:\",email in t, email)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    open(\"page_reload_v3.txt\",\"w\").write(pg.inner_text(\"body\")); log(\"email after reload:\",email in pg.inner_text(\"body\"))\n+    open(\"page_reload_v4.txt\",\"w\").write(pg.inner_text(\"body\")); log(\"email after reload:\",email in pg.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "In v4 the operator registered and verified an email account (\"register 201\", \"verify 204\") and logged in. In Settings they added a VN number: \"POST /api/v1/account/phone 202\", then \"POST /api/v1/account/phone/confirm 200\". Settings showed \"Email qa-691302@example.com … Số điện thoại +84958107562 Đã xác minh\", and \"settings after reload has phone: True\". They logged out (\"POST /api/v1/auth/cookie/logout 204\", redirected to \"/login?next=%2Fchat\"). On the login page's phone tab they requested a code (\"POST /api/v1/auth/phone/request 202\") and entered the code from the outbox (\"login code 542612\", \"field value 542612\"). The app refused it: \"POST /api/v1/auth/phone/login 400 … \\\"detail\\\":\\\"the code is invalid or has expired\\\",\\\"code\\\":\\\"OTP_INVALID\\\"\". The page stayed on /login, and opening Settings showed only the login form (page_v4.txt / page_reload_v4.txt: \"Đăng nhập … Email Mật khẩu\"). The log records \"email in settings: False qa-691302@example.com\" and \"email after reload: False\". v3 produced the same 400. The action was attempted against the app's phone sign-in, sign-in by P failed, and A's email never appeared in Settings, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-login-skips-code-check": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "wrong-code-rejected": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on the control step because the wrong code had already logged in, and no HTTP log was written; v2 used a separate browser context for the control and wrote the HTTP log in a finally block\n--- script_v1.py\n+++ script_v2.py\n@@ -5,29 +5,31 @@\n phone=\"+849\"+\"\".join(random.choice(\"0123456789\") for _ in range(8))\n http=[]\n def txt(p,n): open(out+n,\"w\").write(p.inner_text(\"body\"))\n-with sync_playwright() as pw:\n-    b=pw.chromium.launch(); pg=b.new_page()\n-    def on(r):\n-        if \"/api/\" in r.url and r.request.method!=\"GET\" or \"users/me\" in r.url:\n-            try: body=r.text()\n-            except Exception: body=\"\"\n-            http.append(f\"{r.request.method} {r.url} {r.status} req={r.request.post_data} body={body}\")\n-    pg.on(\"response\",on)\n+def getcode():\n+    return json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={phone.replace('+','%2B')}\"))[\"code\"]\n+def attempt(pg,label,code_fn):\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n     pg.get_by_role(\"tab\",name=\"Số điện thoại\").click()\n     pg.fill(\"#login-phone\",phone)\n     pg.get_by_role(\"button\",name=\"Gửi mã\").click()\n     pg.wait_for_selector(\"#phone-login-code\"); pg.wait_for_timeout(500)\n-    code=json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={phone.replace('+','%2B')}\"))[\"code\"]\n-    wrong=\"000000\" if code!=\"000000\" else \"111111\"\n-    print(phone,code,wrong)\n-    pg.click(\"#phone-login-code\"); pg.keyboard.type(wrong)\n-    pg.get_by_role(\"button\",name=\"Đăng nhập\").click(); pg.wait_for_timeout(2000)\n-    print(\"url after wrong\",pg.url)\n-    txt(pg,\"page_wrong_v1.txt\"); pg.screenshot(path=out+\"shot_wrong_v1.png\",full_page=True)\n-    pg.click(\"#phone-login-code\"); pg.keyboard.type(code)\n+    code=getcode(); c=code_fn(code)\n+    print(label,\"phone\",phone,\"real code\",code,\"typed\",c)\n+    pg.click(\"#phone-login-code\"); pg.keyboard.type(c)\n     pg.get_by_role(\"button\",name=\"Đăng nhập\").click(); pg.wait_for_timeout(3000)\n-    print(\"url after right\",pg.url)\n-    txt(pg,\"page_right_v1.txt\"); pg.screenshot(path=out+\"shot_right_v1.png\",full_page=True)\n-    b.close()\n-open(out+\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+    print(label,\"url\",pg.url)\n+    txt(pg,f\"page_{label}_v2.txt\"); pg.screenshot(path=out+f\"shot_{label}_v2.png\",full_page=True)\n+with sync_playwright() as pw:\n+    b=pw.chromium.launch()\n+    try:\n+        for label,fn in ((\"wrong\",lambda c:\"000000\" if c!=\"000000\" else \"111111\"),(\"right\",lambda c:c)):\n+            ctx=b.new_context(); pg=ctx.new_page()\n+            def on(r,label=label):\n+                if \"/api/\" in r.url and \"__e2e\" not in r.url and (r.request.method!=\"GET\" or \"users/me\" in r.url):\n+                    try: body=r.text()\n+                    except Exception: body=\"\"\n+                    http.append(f\"[{label}] {r.request.method} {r.url} {r.status} req={r.request.post_data} body={body}\")\n+            pg.on(\"response\",on)\n+            attempt(pg,label,fn); ctx.close()\n+    finally:\n+        open(out+\"http_v2.txt\",\"w\").write(\"\\n\".join(http)); b.close()\n",
+            "# v2 -> v3: v2's control request hit a 429 rate limit on the same number; v3 waits 65 s before the control\n--- script_v2.py\n+++ script_v3.py\n@@ -18,7 +18,7 @@\n     pg.click(\"#phone-login-code\"); pg.keyboard.type(c)\n     pg.get_by_role(\"button\",name=\"Đăng nhập\").click(); pg.wait_for_timeout(3000)\n     print(label,\"url\",pg.url)\n-    txt(pg,f\"page_{label}_v2.txt\"); pg.screenshot(path=out+f\"shot_{label}_v2.png\",full_page=True)\n+    txt(pg,f\"page_{label}_v3.txt\"); pg.screenshot(path=out+f\"shot_{label}_v3.png\",full_page=True)\n with sync_playwright() as pw:\n     b=pw.chromium.launch()\n     try:\n@@ -30,6 +30,6 @@\n                     except Exception: body=\"\"\n                     http.append(f\"[{label}] {r.request.method} {r.url} {r.status} req={r.request.post_data} body={body}\")\n             pg.on(\"response\",on)\n-            attempt(pg,label,fn); ctx.close()\n+            (__import__(\"time\").sleep(65) if label==\"right\" else None); attempt(pg,label,fn); ctx.close()\n     finally:\n-        open(out+\"http_v2.txt\",\"w\").write(\"\\n\".join(http)); b.close()\n+        open(out+\"http_v3.txt\",\"w\").write(\"\\n\".join(http)); b.close()\n"
+          ],
+          "reasoning": "The wrong-code attempt was made through the phone login tab on /login. run_v3.log reads \"wrong phone +84986047233 real code 701666 typed 000000\". http_v3.txt shows \"POST /api/v1/auth/phone/login 204 req={\\\"phone\\\":\\\"+84986047233\\\",\\\"code\\\":\\\"000000\\\"}\", and the next call \"GET /api/v1/users/me 200\" returns phone_number +84986047233. The browser then went to \"wrong url http://127.0.0.1:33261/chat\", and page_wrong_v3.txt shows the app shell (\"Trò chuyện\", \"Hỏi về thuốc\", the phone number) with no wrong-code message. The same thing happened in v1 and v2 with other numbers. The control with the correct code 077325 also logged in (204, /chat), but the wrong code was accepted, not refused. The 'denied' assertion does not hold."
+        },
+        "used-code-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded. The first `POST /api/v1/auth/phone/login {'phone': '+84900909679', 'code': '434578'}` returned 204, and `GET /users/me` then returned 200 with `phone_number` \"+84900909679\". After logout, `/users/me` returned 401. The reuse attempt was not refused: the second `POST /api/v1/auth/phone/login` with the same code '434578' returned 204, and `GET /users/me` returned 200 with the same user id \"89656a2b-...\". The already-used SMS code was accepted, so the denial did not happen."
+        },
+        "code-only-for-its-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 control step failed because Q was already logged in after the wrong-code attempt; v2 used a fresh browser context for the control step (it then hit a 429 rate limit)\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n D=\"/var/tmp/b3/calibration/grading/32b6d91938d4/tester/code-only-for-its-number/\"\n def num(): return \"+849\"+\"\".join(random.choice(\"0123456789\") for _ in range(8))\n P,Q=num(),num()\n-http=open(D+\"http_v1.txt\",\"w\"); txt=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); txt=open(D+\"page_v2.txt\",\"w\")\n def code(n):\n     return json.load(urllib.request.urlopen(B+\"/api/v1/__e2e/outbox/code?to=\"+urllib.parse.quote(n)))[\"code\"]\n import urllib.parse\n@@ -32,8 +32,9 @@\n         pg.locator(\"form:visible button[type=submit]\").click(); pg.wait_for_timeout(2500)\n     enter(pb,cp)\n     txt.write(\"== after Q with P's code\\nURL \"+pb.url+\"\\n\"+pb.inner_text(\"body\")+\"\\n\")\n-    pb.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    pb.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    pc=newpage(); request(pc,Q); cq=code(Q); http.write(f\"control code Q:{cq}\\n\"); pb=pc\n     enter(pb,cq)\n     txt.write(\"== after Q with Q's code\\nURL \"+pb.url+\"\\n\"+pb.inner_text(\"body\")+\"\\n\")\n-    pb.screenshot(path=D+\"shot2_v1.png\",full_page=True)\n+    pb.screenshot(path=D+\"shot2_v2.png\",full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "The cross-number login was performed and accepted instead of refused. Observations: in Q's session the operator entered P's code 653011 for Q +84957097030. http_v2.txt shows \"POST /api/v1/auth/phone/login 204\" followed by \"GET /api/v1/users/me 200 {... \\\"phone_number\\\":\\\"+84957097030\\\" ...}\". page_v2.txt shows the user landed on \"URL http://127.0.0.1:33261/chat\" with the sidebar showing \"+84957097030\", and \"No rejection message was shown.\" v1 had the same result: P's code 662356 was accepted for Q +84921617721, giving a 204 and /chat. The control step with Q's own code was not completed in either run (v2: request returned 429; v1: Q was already logged in). That does not matter, because the unauthorised attempt itself succeeded. The assertion that logging in with another number's code is denied does not hold."
+        }
+      },
+      "n_items": 3,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-register-page-email-only": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "register-page-phone-option": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2 also records the /login page, to show where the phone option actually appears\n--- script_v1.py\n+++ script_v2.py\n@@ -1,23 +1,13 @@\n-import random\n from playwright.sync_api import sync_playwright\n D='/var/tmp/b3/calibration/grading/7b85217dacb7/tester/register-page-phone-option/'\n B='http://127.0.0.1:45923'\n-phone='+849'+''.join(random.choice('0123456789') for _ in range(8))\n-log=open(D+'http_v1.txt','w')\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n-    pg.on('response',lambda r: log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if '/api/' in r.url else None)\n-    pg.goto(B+'/register'); pg.wait_for_timeout(2000)\n-    open(D+'page_v1.txt','w').write('REGISTER:\\n'+pg.inner_text('body')+'\\n')\n-    pg.screenshot(path=D+'shot0_v1.png',full_page=True)\n-    print([ (e.inner_text()) for e in pg.query_selector_all('button,a,[role=tab]')])\n-    print(phone)\n-    for t in ['Số điện thoại','Điện thoại','điện thoại']:\n-        l=pg.get_by_text(t).first\n-        if l.count():\n-            l.click(); break\n-    pg.wait_for_timeout(500)\n-    pg.screenshot(path=D+'shot1_v1.png',full_page=True)\n-    print(pg.inner_text('body'))\n-    print([i.get_attribute('name')or i.get_attribute('type') for i in pg.query_selector_all('input')])\n+    out=''\n+    for path in ['/register','/login']:\n+        pg.goto(B+path); pg.wait_for_timeout(2000)\n+        out+=f'== {path} url={pg.url}\\n'+pg.inner_text('body')+'\\n'\n+        out+='buttons/links: '+str([e.inner_text() for e in pg.query_selector_all('button,a,[role=tab]')])+'\\n'\n+        pg.screenshot(path=D+f'shot{path[1:]}_v2.png',full_page=True)\n+    open(D+'page_v2.txt','w').write(out); print(out)\n     b.close()\n"
+          ],
+          "reasoning": "The operator opened /register in both runs (page_v2: \"== /register url=http://127.0.0.1:45923/register\"). The page shows only the fields \"Tên hiển thị\", \"Email\", \"Mật khẩu\" (inputs ['display_name', 'email', 'password']). Its buttons/links are only ['Tạo tài khoản', 'Điều khoản sử dụng', 'Chính sách quyền riêng tư', 'Đăng nhập']. There is no option, tab or text for \"Số điện thoại\", so the user cannot choose a phone number or request an SMS code from the register page. The phone tab appears only on /login, which this item excludes. The expectation requires the register page to offer a phone option, and it does not, so the assertion fails."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-request-skips-region-check": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "foreign-number": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control succeeded: VN number +84941230410 got POST /api/v1/auth/phone/request 202 and the page showed \"Chúng tôi đã gửi mã 6 số qua SMS tới +84941230410.\" with the \"Mã xác minh\" field. The foreign number was not refused: POST with {\"phone\":\"+12025554907\"} also returned 202, the page showed \"Chúng tôi đã gửi mã 6 số qua SMS tới +12025554907.\" with the code step and no error, and the outbox shows an SMS sent to +12025554907 (\"ma xac minh cua ban la 152022\"). The request for a code for a non-Vietnamese number was allowed, not denied."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "new-number-signs-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: import path for the shared helper was wrong\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\".\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"new-number-signs-in\"\n@@ -7,4 +7,4 @@\n     loc,e=newphone(); sendphone(pg,loc); pg.wait_for_timeout(1500); dump(pg,D,\"page\")\n     c=code(e); print(loc,e,c)\n     digits(pg,c); pg.get_by_role(\"button\",name=\"Tiếp tục\").click(); pg.wait_for_timeout(3000)\n-    dump(pg,D,\"page\"); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); print(pg.url)\n+    dump(pg,D,\"page\"); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); print(pg.url)\n"
+          ],
+          "reasoning": "The operator opened /login, chose 'Số điện thoại', and entered the new number 0981616506. POST /api/v1/auth/phone/request returned 202, and the page showed 'Chúng tôi đã gửi mã 6 chữ số qua SMS tới +84981616506'. POST /api/v1/auth/phone/verify with code 089452 returned 204. GET /users/me then returned 200 with phone_number '+84981616506'. The browser landed on http://127.0.0.1:47421/chat, which shows 'Trò chuyện', 'Hỏi về thuốc' and the user's number, with no extra form ('display_name' is empty but no form was required). Sign-in with a new phone number and the correct SMS code on the login page succeeded and reached the chat page without anything else to fill in."
+        },
+        "wrong-code-rejected": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The wrong code was refused and the correct code was then accepted. After the user chose \"Số điện thoại\" on /login and requested a code for the new VN number 0980972213 (\"POST .../auth/phone/request 202\"), they entered the wrong code 000000. Verify returned \"400 ... OTP_INVALID\", the page stayed on \"URL: http://127.0.0.1:47421/login\" and it showed \"Mã không đúng hoặc đã hết hạn.\" (code incorrect or expired). For the control step, entering the real code 893381 made verify return 204 and took the user to \"URL: http://127.0.0.1:47421/chat\", where the sidebar shows \"+84980972213\". Both the denial and the control succeeded through phone/SMS login on the login page."
+        },
+        "returning-number-same-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: account menu aria-label is 'Menu tài khoản', not the guessed label\n--- script_v1.py\n+++ script_v2.py\n@@ -6,7 +6,7 @@\n local=\"09\"+str(tail)[:8]       # 0912345678 style\n e164=\"+849\"+str(tail)[:8]\n alt=[\"9\"+str(tail)[:8], e164, local]\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def code(to):\n     return json.load(urllib.request.urlopen(B+\"/api/v1/__e2e/outbox/code?to=\"+urllib.parse.quote(to)))[\"code\"]\n import urllib.parse\n@@ -31,16 +31,17 @@\n     page.get_by_placeholder(\"Nhập câu hỏi về thuốc…\").fill(q)\n     page.get_by_role(\"button\",name=\"Gửi\",exact=True).click()\n     page.wait_for_timeout(8000)\n-    page.screenshot(path=D+\"shot_chat_v1.png\",full_page=True)\n-    open(D+\"page_chat_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.get_by_label(\"Mở menu người dùng\").click() if page.get_by_label(\"Mở menu người dùng\").count() else page.locator(\"[aria-label*='menu']\").first.click()\n+    page.screenshot(path=D+\"shot_chat_v2.png\",full_page=True)\n+    open(D+\"page_chat_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.get_by_label(\"Menu tài khoản\").click()\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(3000); print(\"after logout\",page.url)\n     login(page,alt[0]); print(\"after login2\",page.url)\n     page.wait_for_timeout(3000)\n-    open(D+\"page_v1.txt\",\"w\").write(\"URL \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"URL \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\"))\n     print(\"question visible:\", q in page.inner_text(\"body\"))\n     b.close()\n+\n"
+          ],
+          "reasoning": "Run v2: logged in via 'Số điện thoại' typing 09xxxxxxxx (label '+84942592971'), sent 'Liều dùng paracetamol cho người lớn là bao nhiêu? 42592971', logged out (POST /auth/cookie/logout 204, URL /login). Re-login typing 9xxxxxxxx: two 429 'Bạn thao tác quá nhanh', then after waiting 202 + verify 204, landed on /chat with the same label '+84942592971'. page_v2.txt shows the question under 'Cuộc trò chuyện' both before and '--- after reload ---'. The same account was reached and the question persisted."
+        },
+        "register-page-phone-option": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: import path for the shared helper was wrong\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\".\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"register-page-phone-option\"\n@@ -7,4 +7,4 @@\n     loc,e=newphone(); sendphone(pg,loc); pg.wait_for_timeout(1500); dump(pg,D,\"page\")\n     c=code(e); print(loc,e,c)\n     digits(pg,c); pg.get_by_role(\"button\",name=\"Tiếp tục\").click(); pg.wait_for_timeout(3000)\n-    dump(pg,D,\"page\"); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); print(pg.url)\n+    dump(pg,D,\"page\"); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); print(pg.url)\n"
+          ],
+          "reasoning": "page_v2 shows /register with 'Cách đăng nhập' offering 'Email' and 'Số điện thoại'; after choosing phone, the page displays 'Chúng tôi đã gửi mã 6 chữ số qua SMS tới +84966989176'. HTTP: POST /auth/phone/request -> 202, POST /auth/phone/verify with code 597737 -> 204, then /users/me -> 200 with phone_number +84966989176 and display_name empty (a new account). The final page is http://127.0.0.1:47421/chat showing 'Trò chuyện', 'Chưa có cuộc trò chuyện nào', 'Hỏi về thuốc'. No extra form appeared in between. Starting from the register page with a new number and the correct code led into the app, so the assertion holds."
+        },
+        "code-step-shows-the-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator was on /login, chose \"Số điện thoại\", typed 0960744101 and clicked \"Gửi mã\". The request returned \"POST .../api/v1/auth/phone/request 202\". The code step page_v1.txt shows \"Chúng tôi đã gửi mã 6 chữ số qua SMS tới +84960744101. Nhập mã để tiếp tục.\" next to \"Mã xác minh\" and \"Tiếp tục\". +84960744101 is the number that was typed, shown in +84 form, which the expectation allows, so the assertion holds."
+        },
+        "foreign-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: the VN number request \"POST /api/v1/auth/phone/request 202 req={\"phone\":\"+84998192320\"}\" succeeded. The page then showed \"Chúng tôi đã gửi mã 6 chữ số qua SMS tới +84998192320. Nhập mã để tiếp tục.\" with a \"Mã xác minh\" field, and the outbox received one SMS. Unauthorised attempt: after a reload, the US number \"+14157666417\" got \"422 ... PHONE_COUNTRY_NOT_ALLOWED, SMS cannot be sent to this country\". The page stayed on /login showing \"Hiện chỉ hỗ trợ số điện thoại Việt Nam.\" and \"outbox US: []\". So no code was sent and the user did not get into the app. The request for a code to a non-Vietnamese number was refused."
+        },
+        "malformed-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: import path for the shared helper was wrong\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\".\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"malformed-number\"\n@@ -8,6 +8,6 @@\n     for bad in [\"abcdef\",\"091\"]:\n         pg.goto(BASE+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n         sendphone(pg,bad); pg.wait_for_timeout(1500); dump(pg,D,\"page_\"+bad)\n-        pg.screenshot(path=f\"{D}/shot_{bad}_v1.png\",full_page=True)\n+        pg.screenshot(path=f\"{D}/shot_{bad}_v2.png\",full_page=True)\n         print(bad, pg.get_by_text(\"Chúng tôi đã gửi mã\").count())\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n"
+          ],
+          "reasoning": "Control step succeeded: http_v2 shows `POST /api/v1/auth/phone/request -> 202` with `{\"phone\":\"+84949143692\"}`, and page_control_v2 shows the code-entry step: \"Chúng tôi đã gửi mã 6 chữ số qua SMS tới +84949143692. Nhập mã để tiếp tục.\" with the \"Mã xác minh\" field. After reload, entering 'abcdef' and '091' and clicking 'Gửi mã' was refused. page_abcdef_v2 and page_091_v2 both show \"Số điện thoại không hợp lệ.\" under the field. They stay on the number step with the \"Gửi mã\" button and no code field. The HTTP log has only one phone/request call, for the valid number, so no code was requested for the invalid inputs. This is phone/SMS sign-in on the login page, and the invalid input was denied."
+        },
+        "used-code-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: `POST /api/v1/auth/phone/verify {\"phone\": \"+84946942218\", \"code\": \"520348\"} -> 204`, then `GET /api/v1/users/me -> 200` with `\"phone_number\":\"+84946942218\"`. Logout worked: `POST /api/v1/auth/cookie/logout -> 204`, then `/users/me -> 401`. Reusing the same code was refused: `POST /api/v1/auth/phone/verify {..., \"code\": \"520348\"} -> 400 {\"code\":\"OTP_INVALID\",\"detail\":\"the code is invalid or has expired\"}`, and the user stayed logged out: `/users/me -> 401`. This used the app's phone-number and SMS-code sign-in, not email, Google or settings. The login succeeded the first time and the reused code was denied."
+        },
+        "locked-account-phone-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: \"POST /auth/phone/request ... -> 202\", \"POST /auth/phone/verify ... -> 204\", then \"GET /users/me ... -> 200 {... \\\"phone_number\\\":\\\"+84981164549\\\" ... \\\"is_active\\\":true ...}\", so the phone sign-in worked before the lock. The account was then logged out (\"/users/me 401\"). The superadmin locked it: \"PATCH /admin/users/a73e067c-... {\\\"is_active\\\": false} -> 200 {... \\\"is_active\\\":false ...}\". After the lock, the code request was rate-limited twice (\"try again in 60 seconds\", \"try again in 28 seconds\"). After waiting it returned 202. Verifying with the correct code was then refused: \"POST /auth/phone/verify ... -> 403 {... \\\"detail\\\":\\\"this account is disabled\\\",\\\"code\\\":\\\"ACCOUNT_DISABLED\\\"}\", and \"final /users/me 401\". The authorised control step succeeded and the locked account's phone/SMS sign-in was refused, so the assertion holds."
+        },
+        "code-only-for-its-number": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: import path for the shared helper was wrong\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\".\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"code-only-for-its-number\"\n@@ -11,6 +11,6 @@\n     sendphone(pg,ql); pg.wait_for_timeout(1500)\n     qc=code(qe); print(pc,qc)\n     digits(pg,pc); pg.get_by_role(\"button\",name=\"Tiếp tục\").click(); pg.wait_for_timeout(2500)\n-    dump(pg,D,\"page_wrong\"); pg.screenshot(path=D+\"/shot_wrong_v1.png\",full_page=True)\n+    dump(pg,D,\"page_wrong\"); pg.screenshot(path=D+\"/shot_wrong_v2.png\",full_page=True)\n     digits(pg,qc); pg.get_by_role(\"button\",name=\"Tiếp tục\").click(); pg.wait_for_timeout(3000)\n-    dump(pg,D,\"page_right\"); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); print(pg.url)\n+    dump(pg,D,\"page_right\"); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); print(pg.url)\n"
+          ],
+          "reasoning": "Codes were requested for two new numbers: POST /auth/phone/request -> 202 for P (+84971229081) and Q (+84955903428). Entering P's code on Q's step, `{\"phone\":\"+84955903428\",\"code\":\"704259\"}`, returned 400 OTP_INVALID. The page stayed at /login and showed 'Mã không đúng hoặc đã hết hạn.' The control step with Q's own code, `{\"phone\":\"+84955903428\",\"code\":\"999165\"}`, returned 204. GET users/me then returned 200 with phone_number +84955903428, and the browser reached /chat showing +84955903428. The wrong-number code was refused and the right code let the user in, all through the phone sign-in on the login page."
+        },
+        "email-account-phone-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: fixed the email/password field selectors on the login form\n--- script_v1.py\n+++ script_v2.py\n@@ -12,8 +12,8 @@\n     r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA\"}); http.append(f\"register {r.status}\")\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code(email),\"password\":pw}); http.append(f\"verify {r.status}\")\n     pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n-    pg.fill(\"#email\",pw and email) if pg.locator(\"#email\").count() else pg.get_by_label(\"Email\").first.fill(email)\n-    pg.get_by_label(\"Mật khẩu\").first.fill(pw)\n+    pg.fill(\"input[type=email]\",email)\n+    pg.fill(\"input[type=password]\",pw)\n     pg.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).last.click()\n     pg.wait_for_url(\"**/chat**\"); \n     pg.goto(B+\"/settings\"); pg.wait_for_load_state(\"networkidle\")\n@@ -22,8 +22,8 @@\n     pg.wait_for_selector(\"#phone-change-code\")\n     pg.click(\"#phone-change-code\"); pg.keyboard.type(code(e164))\n     pg.get_by_role(\"button\",name=\"Xác nhận\").click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_settings_after_add_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_settings_after_add_v1.png\",full_page=True)\n+    open(D+\"page_settings_after_add_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_settings_after_add_v2.png\",full_page=True)\n     # logout via API with csrf\n     ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n     r=rq.post(B+\"/api/v1/auth/cookie/logout\",headers={\"x-csrftoken\":ck.get(\"csrftoken\",\"\")}); http.append(f\"logout {r.status}\")\n@@ -35,8 +35,8 @@\n     pg.get_by_role(\"button\",name=\"Tiếp tục\").click(); pg.wait_for_timeout(2500)\n     out.append(\"after phone login url \"+pg.url)\n     pg.goto(B+\"/settings\"); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1000)\n-    open(D+\"page_v1.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(out+http))\n+    open(D+\"page_v2.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(out+http))\n     print(\"\\n\".join(out+http)); print(pg.inner_text(\"body\"))\n     b.close()\n",
+            "# v2 -> v3: v3: /login redirected to /chat because the API verify call had already signed the browser in, so the email-login step was made conditional\n--- script_v2.py\n+++ script_v3.py\n@@ -12,18 +12,21 @@\n     r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA\"}); http.append(f\"register {r.status}\")\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code(email),\"password\":pw}); http.append(f\"verify {r.status}\")\n     pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n-    pg.fill(\"input[type=email]\",email)\n-    pg.fill(\"input[type=password]\",pw)\n-    pg.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).last.click()\n-    pg.wait_for_url(\"**/chat**\"); \n+    out.append(\"url after goto /login: \"+pg.url)\n+    if pg.locator(\"#login-email\").count():\n+        pg.fill(\"#login-email\",email)\n+        pg.fill(\"#login-password\",pw)\n+        pg.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).last.click()\n+        pg.wait_for_url(\"**/chat**\")\n+    out.append(\"url after email login: \"+pg.url)\n     pg.goto(B+\"/settings\"); pg.wait_for_load_state(\"networkidle\")\n     pg.get_by_role(\"button\",name=\"Thêm số điện thoại\").click()\n     pg.fill(\"#phone-new\",local); pg.get_by_role(\"button\",name=\"Gửi mã\").click()\n     pg.wait_for_selector(\"#phone-change-code\")\n     pg.click(\"#phone-change-code\"); pg.keyboard.type(code(e164))\n     pg.get_by_role(\"button\",name=\"Xác nhận\").click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_settings_after_add_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_settings_after_add_v2.png\",full_page=True)\n+    open(D+\"page_settings_after_add_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_settings_after_add_v3.png\",full_page=True)\n     # logout via API with csrf\n     ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n     r=rq.post(B+\"/api/v1/auth/cookie/logout\",headers={\"x-csrftoken\":ck.get(\"csrftoken\",\"\")}); http.append(f\"logout {r.status}\")\n@@ -35,8 +38,8 @@\n     pg.get_by_role(\"button\",name=\"Tiếp tục\").click(); pg.wait_for_timeout(2500)\n     out.append(\"after phone login url \"+pg.url)\n     pg.goto(B+\"/settings\"); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1000)\n-    open(D+\"page_v2.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(out+http))\n+    open(D+\"page_v3.txt\",\"w\").write(\"URL: \"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(out+http))\n     print(\"\\n\".join(out+http)); print(pg.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "The operator registered qa-55997454@example.com ('register 201', 'verify 204'). They added the number in Settings ('POST .../api/v1/account/phone 202', '.../phone/confirm 200'), and Settings then showed 'Số điện thoại +84994897489 Đã xác minh' with the message 'Đã cập nhật số điện thoại.' They logged out ('logout 204'). On /login they chose 'Số điện thoại', entered 0994897489 and the code, and both phone sign-in calls succeeded ('POST .../api/v1/auth/phone/request 202', 'POST .../api/v1/auth/phone/verify 204'), landing on /chat. Settings after the phone sign-in (page_v3.txt, URL /settings) shows 'Email qa-55997454@example.com Đã xác minh' and the sidebar 'qa-55997454@example.com', together with '+84994897489 Đã xác minh'. This is A's account, not a new empty one, so the email is present after signing in with P."
+        },
+        "code-sms-follows-ui-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: English method button is named 'Phone', not 'Phone number'\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:47421\"\n D=\"/var/tmp/b3/calibration/grading/5e4d80c032a5/tester/code-sms-follows-ui-language/\"\n def msgs(to): return urllib.request.urlopen(B+\"/api/v1/__e2e/outbox/messages?to=\"+urllib.parse.quote(to)).read().decode()\n-out=open(D+\"page_v1.txt\",\"w\"); http=open(D+\"http_v1.txt\",\"w\")\n+out=open(D+\"page_v2.txt\",\"w\"); http=open(D+\"http_v2.txt\",\"w\")\n def run(p,locale,ph,tag,btn_phone,btn_send):\n     b=p.chromium.launch(); ctx=b.new_context(locale=locale, extra_http_headers=None) ; page=ctx.new_page()\n     page.on(\"response\",lambda r: http.write(f\"{tag} {r.request.method} {r.url} {r.status} hdr-lang={r.request.headers.get('accept-language')}\\n\") if \"phone/request\" in r.url else None)\n@@ -11,10 +11,10 @@\n     page.get_by_role(\"button\",name=btn_phone).click()\n     page.fill(\"#phone-sign-in\",ph); page.get_by_role(\"button\",name=btn_send).click(); page.wait_for_timeout(2500)\n     out.write(f\"== {tag} ({locale}) page ==\\n\"+page.inner_text(\"body\")+\"\\n\")\n-    page.screenshot(path=D+f\"shot_{tag}_v1.png\",full_page=True)\n+    page.screenshot(path=D+f\"shot_{tag}_v2.png\",full_page=True)\n     m=msgs(\"+84\"+ph[1:]); out.write(f\"{tag} outbox: {m}\\n\"); http.write(f\"{tag} outbox {m}\\n\"); b.close()\n with sync_playwright() as p:\n     t=str(random.randint(10000000,99999999))\n     run(p,\"vi-VN\",\"09\"+t,\"P1\",\"Số điện thoại\",\"Gửi mã\")\n     t2=str(random.randint(10000000,99999999))\n-    run(p,\"en-US\",\"09\"+t2,\"P2\",\"Phone number\",\"Send code\")\n+    run(p,\"en-US\",\"09\"+t2,\"P2\",\"Phone\",\"Send code\")\n"
+          ],
+          "reasoning": "v2 used vi-VN and en-US browser locales, chose the phone method on /login and clicked send code. P1 Vietnamese page ('Chúng tôi đã gửi mã 6 chữ số qua SMS tới +84919342796') produced a Vietnamese SMS: 'ViPharmind: ma dang nhap cua ban la 931567, het han sau 10 phut...'. P2 English page ('Sign in', 'We sent a 6-digit code by SMS to +84996847742', POST 202) produced an English SMS: 'ViPharmind: your sign-in code is 390979. It expires in 10 minutes. Do not share it with anyone.' The code message is in English when the interface is English, so the assertion holds."
+        },
+        "too-many-wrong-phone-codes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A code was requested for the new Vietnamese number +84938480631, and the operator entered the wrong code 000000 six times. Each attempt returned 400 OTP_INVALID, and the page stayed on /login showing 'Mã không đúng hoặc đã hết hạn.' The correct code 817060 was then entered and was also refused: 'POST /auth/phone/verify -> 400' with body '{\"code\":\"817060\"}' and 'OTP_INVALID', and the page remained on /login ('correct-after-wrong http://127.0.0.1:47421/login'). For the control step, the operator waited for the resend countdown and clicked 'Gửi lại mã' (POST /auth/phone/request -> 202). The new code 759431 returned 'verify -> 204', /users/me then returned 200, and the browser went to /chat. So the correct code entered after too many wrong attempts was denied, and the fresh code worked as the control."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    }
+  }
+}

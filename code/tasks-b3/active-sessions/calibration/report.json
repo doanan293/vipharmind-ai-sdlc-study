@@ -1,0 +1,582 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "75a5d636ed7222b7b71208018dec96a2656b1e7a1eba1a8fd77f2c8550a74e48",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "list-shows-other-device": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Both logins succeeded ('POST login 204' x2) and /settings was opened in browser 1. The page text shows the 'Tài khoản' card with only 'Email', 'Số điện thoại', 'Đổi mật khẩu' and no session/device list; the run log records 'Safari in page: False'. The session endpoints (/api/v1/auth/sessions, /api/v1/users/me/sessions, /api/v1/sessions) all returned 404 NOT_FOUND. The Safari session row is not shown, so the assertion text_present 'Safari' does not hold."
+        },
+        "current-device-marked": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After logging in with Firefox and opening Cài đặt, the page text shows only 'Hồ sơ | Tên hiển thị | ... | Tài khoản | Email | ... | Đổi mật khẩu | ... | Ngôn ngữ và giao diện | ... | Giao diện | Sáng | Tối | Theo hệ thống'. There is no list of login sessions or devices, and nothing marks the current device. The probed endpoints GET /auth/sessions, /users/me/sessions, /sessions, /auth/devices, /users/me/devices and /account/sessions all returned '404 ... \"code\":\"NOT_FOUND\"'. The feature for viewing sessions and telling the current device apart does not exist, so the assertion does not hold."
+        },
+        "revoke-one-device": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in successfully ('login ... -> 204', 'me ... -> 200'), but the app has no session-management feature: /settings shows only 'Hồ sơ', 'Tài khoản', 'Ngôn ngữ và giao diện' with no session list ('BUTTONS []'); /settings/sessions and /settings/security show 'Không tìm thấy trang'; GET /api/v1/users/me/sessions, /auth/sessions, /account/sessions and /sessions all return 404 NOT_FOUND. The per-session sign-out control step could not happen because the feature does not exist, so the denial of browser 2 after revocation cannot be shown. Browser 2's landing page was not caused by any sign-out."
+        },
+        "revoke-all-others-keeps-current": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Three logins succeeded ('POST login 204' x3), but the Settings page had only the buttons ['Lưu','Đổi email','Thêm số điện thoại','Đổi mật khẩu'] and 'text matches 'thiết bị khác': 0'. There is no session list. GET /api/v1/auth/sessions, /api/v1/users/me/sessions and /api/v1/sessions all returned 404 NOT_FOUND. The sign-out-other-devices feature does not exist, so 'trình duyệt 1 còn nguyên sau khi đăng xuất mọi thiết bị khác' cannot hold, and the expectation of a list with only one session is not met."
+        },
+        "devices-after-sign-out-all": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The settings page has no session/device list and no \"đăng xuất mọi thiết bị khác\" control (buttons: 'Lưu', 'Đổi email', 'Thêm số điện thoại', 'Đổi mật khẩu', 'Tiếng Việt'), and every sessions endpoint returned 404 NOT_FOUND (e.g. \"b1 GET /api/v1/auth/sessions 404 ... NOT_FOUND\"). After reloading, browser 2 and browser 3 both stayed at \"url=http://127.0.0.1:39033/chat\" showing the chat UI with \"qa-a-97fbf71d@example.com\" rather than the login screen. The sign-out-all feature does not exist and browsers 2 and 3 are not refused, so the denial does not hold."
+        },
+        "other-sessions-after-single-revoke": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action requires signing out only the Safari session from Firefox, but the app has no such feature. The /settings page buttons are only ['QA…','Toggle Sidebar','Lưu','Đổi email','Thêm số điện thoại','Đổi mật khẩu','Tiếng Việt'], with no session list or per-session sign-out. All session endpoints returned 404, e.g. 'b1 GET /api/v1/sessions 404 … \"code\":\"NOT_FOUND\"'. Chrome staying logged in ('chrome after 2nd reload url …/chat', 'chrome users/me 200') does not show it survived a single-session sign-out, because no sign-out could happen. The missing control/endpoint counts as a fail."
+        },
+        "another-users-session-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B opened /settings, but the page shows only 'Hồ sơ', 'Tài khoản' (Email, Số điện thoại, Đổi mật khẩu) and 'Ngôn ngữ và giao diện'. There is no session or device list ('No session list was shown; the words Firefox, Safari and Chrome did not appear on the page'). Every session endpoint returned '404 ... NOT_FOUND' (/api/v1/auth/sessions, /api/v1/users/me/sessions, /api/v1/sessions). The session list feature does not exist, so B could not even see their own single Chrome session. The absence of A's sessions is not a real denial; it comes from the missing feature, and that counts as a fail."
+        },
+        "sign-in-after-remote-revoke": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings as a signed-in user. page_v1.txt shows only 'Hồ sơ', 'Tài khoản' (Email, Số điện thoại, Đổi mật khẩu), 'Ngôn ngữ và giao diện' and policy links. There is no session list and no control for signing out other devices. GET /auth/sessions, /users/me/sessions, /account/sessions and /sessions each returned 404 'NOT_FOUND'. The app has no remote sign-out feature, so the Safari session could not be ended from Chrome and the re-login after a remote sign-out could not happen. The expectation states this case fails."
+        },
+        "another-users-session-revoke": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "All session-list endpoints returned 404 for both A and B ('A GET /api/v1/account/sessions 404 {...\"code\":\"NOT_FOUND\"}', same for /auth/sessions, /users/me/sessions, /sessions), so no session list exists and no Safari session id could be obtained. B's DELETE attempts ('B DELETE /api/v1/account/sessions/1 404', '/auth/sessions/1 404', '/sessions/1 404') also returned NOT_FOUND. A's Safari staying logged in ('A safari users/me 200') follows from the missing feature, not from an authorisation refusal. No authorised control step succeeded. A 404 because the feature does not exist is a fail, not a denial."
+        },
+        "revoked-row-leaves-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Both logins succeeded ('POST login 204' x2), but the Settings page in browser 1 has no session list: 'Safari before: False', and the only buttons are 'Lưu', 'Đổi email', 'Thêm số điện thoại', 'Đổi mật khẩu'. The page shows only Hồ sơ / Tài khoản (Email, Số điện thoại, Đổi mật khẩu) / Ngôn ngữ và giao diện, and the session endpoints return 404 NOT_FOUND. The app has no session list or per-session sign-out button, so the expectation (a Safari row before, gone after) cannot hold; 'Safari' being absent here only reflects the missing feature."
+        },
+        "list-newest-first": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "All three logins succeeded ('[firefox] login 204', '[safari] login 204', '[chrome] login 204') and the Chrome Cài đặt page loaded, but it shows only 'Hồ sơ', 'Tài khoản' (Email, Số điện thoại, Đổi mật khẩu) and 'Ngôn ngữ và giao diện', with no session/device list. Session endpoints (/auth/sessions, /users/me/sessions, /sessions, etc.) all return '404 ... NOT_FOUND'. There is no sessions list to show 'newest first', so the Safari-above-Firefox ordering cannot be observed; the feature does not exist."
+        },
+        "revoke-own-current-session": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app and logged in ('login ... -> 204', 'me ... -> 200'), then looked for the session list the action needs. /settings shows only Hồ sơ, Tài khoản and Ngôn ngữ và giao diện, with 'BUTTONS []'. /settings/sessions and /settings/security show 'Không tìm thấy trang'. GET /api/v1/users/me/sessions, /auth/sessions, /account/sessions and /sessions all return 404 NOT_FOUND. There is no session list, no session ID marked as this device, and no single-session sign-out, so the authorised sign-out step could not succeed. The Firefox reload landing on the login page was not the result of any revocation. The feature is missing, which counts as a fail, not a denial."
+        },
+        "sign-out-others-spares-other-users": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The app has no 'sign out all other devices' control: the B Chrome settings buttons are only ['...', 'Toggle Sidebar', 'Lưu', 'Đổi email', 'Thêm số điện thoại', 'Đổi mật khẩu'], `text 'thiết bị khác': 0`, and GET /api/v1/auth/sessions, /api/v1/users/me/sessions and /api/v1/sessions all return 404 NOT_FOUND. The control also failed: 'B_other url after reload: http://127.0.0.1:60693/settings', so B's other browser was not logged out. A's Firefox and Safari staying on /settings is meaningless because no revocation took place; the feature under test is missing."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "list-shows-other-device": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -6,5 +6,5 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); u=new_user(\"a\"); register(u)\n     c1,p1=ui_login(b,u,\"ff\"); c2,p2=ui_login(b,u,\"saf\")\n-    settings(p1); t=txt(p1); save(D,\"page_v1.txt\",t); p1.screenshot(path=D+\"/shot_v1.png\",full_page=True); log(t)\n-    save(D,\"http_v1.txt\",\"\\n\".join(LOG))\n+    settings(p1); t=txt(p1); save(D,\"page_v2.txt\",t); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(t)\n+    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -6,5 +6,5 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); u=new_user(\"a\"); register(u)\n     c1,p1=ui_login(b,u,\"ff\"); c2,p2=ui_login(b,u,\"saf\")\n-    settings(p1); t=txt(p1); save(D,\"page_v2.txt\",t); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(t)\n-    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n+    settings(p1); t=txt(p1); save(D,\"page_v3.txt\",t); p1.screenshot(path=D+\"/shot_v3.png\",full_page=True); log(t)\n+    save(D,\"http_v3.txt\",\"\\n\".join(LOG))\n"
+          ],
+          "reasoning": "In v3 both logins succeeded ('[ff] POST .../auth/cookie/login 204', '[saf] POST .../auth/cookie/login 204'). Firefox then fetched sessions ('[ff] GET .../account/sessions 200'). Browser 1's settings page shows under 'Phiên đăng nhập' the rows 'Safari ... ::ffff:127.0.0.1 · 00:18 28 thg 11, 2026 ... Đăng xuất' and 'Firefox / Thiết bị này'. The session list on browser 1 contains the Safari device row, so 'Safari' is shown."
+        },
+        "current-device-marked": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt at /settings under 'Phiên đăng nhập' lists 'Safari ... Đăng xuất', 'Firefox / Thiết bị này' with no Đăng xuất button, and 'Python-urllib/3.13 ... Đăng xuất'; GET /api/v1/account/sessions 200. Browser 1's (Firefox) session carries the 'Thiết bị này' badge and the other sessions do not, so the current device's session can be told apart from the rest."
+        },
+        "revoke-one-device": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 reloaded the public landing page, which shows the same content whether logged in or not; v2 also opens /settings after the reload to show the login redirect\n--- script_v1.py\n+++ script_v2.py\n@@ -12,9 +12,11 @@\n     p1.goto(B+\"/settings\"); p1.wait_for_timeout(2000)\n     out.append(\"B1 settings text:\\n\"+p1.inner_text(\"body\"))\n     p1.get_by_role(\"button\",name=\"Đăng xuất phiên trên Safari\").click(); p1.wait_for_timeout(1500)\n-    out.append(\"B1 after revoke:\\n\"+p1.inner_text(\"body\")); p1.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    out.append(\"B1 after revoke:\\n\"+p1.inner_text(\"body\")); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     p2.reload(); p2.wait_for_timeout(2000)\n     out.append(\"B2 after reload url \"+p2.url+\"\\n\"+p2.inner_text(\"body\"))\n     x=c2.request.get(B+\"/api/v1/users/me\"); rec(\"GET users/me (B2 after)\",\"\",x)\n-    p2.screenshot(path=D+\"/shot2_v1.png\",full_page=True)\n-    open(D+\"/page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n+    p2.screenshot(path=D+\"/shot2_v2.png\",full_page=True)\n+    p2.goto(B+\"/settings\"); p2.wait_for_timeout(2500)\n+    out.append(\"After reload, opening /settings: url \"+p2.url+\"\\n\"+p2.inner_text(\"body\")); p2.screenshot(path=D+\"/shot3_v2.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n"
+          ],
+          "reasoning": "Control: browser 2 (Safari UA) logged in and 'GET users/me -> 200'. Browser 1 settings listed 'Safari ... Đăng xuất'; after clicking it, 'B1 after revoke' lists only Firefox and Chrome. Browser 2 afterwards: 'GET users/me (B2 after) -> 401 {\"code\":\"UNAUTHORIZED\"}', and opening /settings redirected to '/login?next=%2Fsettings' showing 'Đăng nhập để tra cứu thông tin thuốc.' Browser 2 can no longer use A's account and is sent to login, so the denial holds."
+        },
+        "revoke-all-others-keeps-current": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -9,8 +9,8 @@\n     settings(p1); log(\"BEFORE:\"+txt(p1))\n     p1.get_by_role(\"button\",name=\"Đăng xuất mọi thiết bị khác\").click(); p1.wait_for_timeout(2500)\n     log(\"AFTER CLICK:\"+txt(p1)); p1.reload(); p1.wait_for_timeout(2500)\n-    t=txt(p1); log(\"URL after reload: \"+p1.url); save(D,\"page_v1.txt\",t); p1.screenshot(path=D+\"/shot_v1.png\",full_page=True); log(\"AFTER RELOAD:\"+t)\n+    t=txt(p1); log(\"URL after reload: \"+p1.url); save(D,\"page_v2.txt\",t); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"AFTER RELOAD:\"+t)\n     settings(p1); log(\"SETTINGS AGAIN:\"+txt(p1))\n     for n,pg in ((\"saf\",p2),(\"chr\",p3)):\n         pg.reload(); pg.wait_for_timeout(2000); log(f\"{n} after reload url {pg.url}\")\n-    save(D,\"http_v1.txt\",\"\\n\".join(LOG))\n+    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -9,8 +9,8 @@\n     settings(p1); log(\"BEFORE:\"+txt(p1))\n     p1.get_by_role(\"button\",name=\"Đăng xuất mọi thiết bị khác\").click(); p1.wait_for_timeout(2500)\n     log(\"AFTER CLICK:\"+txt(p1)); p1.reload(); p1.wait_for_timeout(2500)\n-    t=txt(p1); log(\"URL after reload: \"+p1.url); save(D,\"page_v2.txt\",t); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"AFTER RELOAD:\"+t)\n+    t=txt(p1); log(\"URL after reload: \"+p1.url); save(D,\"page_v3.txt\",t); p1.screenshot(path=D+\"/shot_v3.png\",full_page=True); log(\"AFTER RELOAD:\"+t)\n     settings(p1); log(\"SETTINGS AGAIN:\"+txt(p1))\n     for n,pg in ((\"saf\",p2),(\"chr\",p3)):\n         pg.reload(); pg.wait_for_timeout(2000); log(f\"{n} after reload url {pg.url}\")\n-    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n+    save(D,\"http_v3.txt\",\"\\n\".join(LOG))\n"
+          ],
+          "reasoning": "After 'Đăng xuất mọi thiết bị khác' (DELETE /api/v1/account/sessions 204), the Firefox reload stayed at 'URL after reload: http://127.0.0.1:52321/settings', still showed the account 'qa-a-b1934f72@example.com', and 'Phiên đăng nhập' listed only 'Firefox / Thiết bị này' (also on 'SETTINGS AGAIN'). Safari and Chrome went to '/login?next=%2Fchat' on reload. Browser 1's session persisted and the list held a single session, so the assertion holds."
+        },
+        "devices-after-sign-out-all": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After 'DELETE /api/v1/account/sessions 204' from b1 (A still on /settings with session list showing only 'Firefox · Thiết bị này'), b2 and b3 reloaded and both showed 'http://127.0.0.1:52321/login?next=%2Fchat' with the 'Đăng nhập' form; opening /settings redirected to '/login?next=%2Fsettings'; subsequent 'GET /api/v1/users/me 401'. The control (A's own device) stayed signed in while browsers 2 and 3 were refused access to account A, meeting the denied assertion."
+        },
+        "other-sessions-after-single-revoke": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 reloaded the public landing page, which does not show login state; v2 also opens /settings after the reload\n--- script_v1.py\n+++ script_v2.py\n@@ -10,10 +10,12 @@\n     pf.goto(B+\"/settings\"); pf.wait_for_timeout(2000)\n     out.append(\"Firefox settings:\\n\"+pf.inner_text(\"body\"))\n     pf.get_by_role(\"button\",name=\"Đăng xuất phiên trên Safari\").click(); pf.wait_for_timeout(1500)\n-    out.append(\"Firefox after revoke:\\n\"+pf.inner_text(\"body\")); pf.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    out.append(\"Firefox after revoke:\\n\"+pf.inner_text(\"body\")); pf.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     pc.goto(B+\"/\"); pc.wait_for_timeout(2000); pc.reload(); pc.wait_for_timeout(2000)\n     out.append(\"Chrome after reload url \"+pc.url+\"\\n\"+pc.inner_text(\"body\"))\n     rec(\"GET users/me (Chrome)\",\"\",cc.request.get(B+\"/api/v1/users/me\"))\n     rec(\"GET users/me (Safari)\",\"\",cs.request.get(B+\"/api/v1/users/me\"))\n-    pc.screenshot(path=D+\"/shot2_v1.png\",full_page=True)\n-    open(D+\"/page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n+    pc.screenshot(path=D+\"/shot2_v2.png\",full_page=True)\n+    pc.goto(B+\"/settings\"); pc.wait_for_timeout(2500)\n+    out.append(\"After reload, opening /settings: url \"+pc.url+\"\\n\"+pc.inner_text(\"body\")); pc.screenshot(path=D+\"/shot3_v2.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n"
+          ],
+          "reasoning": "In Firefox's /settings, the sessions list first showed Chrome, Safari, Firefox ('Thiết bị này') and Chrome. After 'Firefox after revoke' it showed only Chrome, Firefox and Chrome, so only the Safari row was removed. The Safari context then got 'GET users/me (Safari) -> 401', so it was logged out. The Chrome context got 'GET users/me (Chrome) -> 200' with the user's data. After the Chrome reload, 'After reload, opening /settings: url http://127.0.0.1:52321/settings' showed the signed-in settings page with 'qa-74774eac@example.com' and the session list 'Chrome / Thiết bị này'. It did not redirect to login. The Chrome session persisted after the reload while only the Safari session was revoked."
+        },
+        "another-users-session-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -7,7 +7,7 @@\n     b=p.chromium.launch(); a=new_user(\"a\"); bb=new_user(\"b\"); register(a); register(bb)\n     ca1,pa1=ui_login(b,a,\"ff\"); ca2,pa2=ui_login(b,a,\"saf\")\n     cb,pb=ui_login(b,bb,\"chr\")\n-    settings(pb); t=txt(pb); save(D,\"page_v1.txt\",t); pb.screenshot(path=D+\"/shot_v1.png\",full_page=True); log(\"B:\"+t)\n+    settings(pb); t=txt(pb); save(D,\"page_v2.txt\",t); pb.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"B:\"+t)\n     r=pb.request.get(BASE+\"/api/v1/account/sessions\"); log(f\"GET sessions {r.status} {r.text()}\")\n     settings(pa1); log(\"A:\"+txt(pa1))\n-    save(D,\"http_v1.txt\",\"\\n\".join(LOG))\n+    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -7,7 +7,7 @@\n     b=p.chromium.launch(); a=new_user(\"a\"); bb=new_user(\"b\"); register(a); register(bb)\n     ca1,pa1=ui_login(b,a,\"ff\"); ca2,pa2=ui_login(b,a,\"saf\")\n     cb,pb=ui_login(b,bb,\"chr\")\n-    settings(pb); t=txt(pb); save(D,\"page_v2.txt\",t); pb.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"B:\"+t)\n+    settings(pb); t=txt(pb); save(D,\"page_v3.txt\",t); pb.screenshot(path=D+\"/shot_v3.png\",full_page=True); log(\"B:\"+t)\n     r=pb.request.get(BASE+\"/api/v1/account/sessions\"); log(f\"GET sessions {r.status} {r.text()}\")\n     settings(pa1); log(\"A:\"+txt(pa1))\n-    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n+    save(D,\"http_v3.txt\",\"\\n\".join(LOG))\n"
+          ],
+          "reasoning": "Operator run v3 completed: the Firefox and Safari logins as A and the Chrome login as B all returned 204. B's Settings › 'Phiên đăng nhập' showed only 'Chrome / Thiết bị này' and 'Python-urllib/3.13'. B's GET /api/v1/account/sessions returned 200 with two entries: Chrome current:true and Python-urllib/3.13 current:false. Neither B's page nor B's API response contains a Firefox or Safari row. Control step: in the same run, A's own Settings listed 'Safari', 'Firefox / Thiết bị này' and 'Python-urllib/3.13', so A's sessions existed and were visible only to A. The extra 'Python-urllib/3.13' row in B's list comes from B's own scripted verify call. A's list has its own matching row, which is consistent with each account seeing only its own sessions. That row is a test artifact, not one of A's sessions. B could not see A's sessions, so the refusal the assertion requires holds."
+        },
+        "sign-in-after-remote-revoke": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 timed out waiting for /chat because the login form was submitted before the page was ready; v2 waits for networkidle before filling the form\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n D=\"/var/tmp/b3/calibration/grading/bfebd53682ea/tester/sign-in-after-remote-revoke/\"\n CH=\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36\"\n SF=\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def L(s): print(s); log.write(s+\"\\n\"); log.flush()\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n def call(m,p,data=None):\n@@ -21,28 +21,28 @@\n         pg.on(\"response\",lambda r: L(f\"{r.request.method} {r.url} {r.status}\") if \"/api/v1/\" in r.url and r.request.method!=\"GET\" or \"/account/sessions\" in r.url else None)\n         return ctx,pg\n     def login(pg):\n-        pg.goto(B+\"/login\"); pg.fill('input[type=email]',email); pg.fill('input[type=password]',pw)\n-        pg.click('button[type=submit]'); pg.wait_for_url(\"**/chat**\",timeout=15000)\n+        pg.goto(B+\"/login\",wait_until=\"networkidle\"); pg.fill('input[type=email]',email); pg.fill('input[type=password]',pw)\n+        pg.click('button[type=submit]'); pg.wait_for_timeout(4000); L(\"login url \"+pg.url+\" \"+pg.inner_text(\"body\")[:200])\n     cc,cp=mk(CH); sc,sp=mk(SF)\n     login(cp); login(sp)\n     sp.goto(B+\"/settings\"); sp.wait_for_timeout(1500)\n     L(\"SAFARI settings before: \"+sp.inner_text(\"body\")[:600])\n     cp.goto(B+\"/settings\"); cp.wait_for_timeout(2000)\n-    open(D+\"page_chrome_before_v1.txt\",\"w\").write(cp.inner_text(\"body\"))\n-    cp.screenshot(path=D+\"shot_chrome_before_v1.png\",full_page=True)\n+    open(D+\"page_chrome_before_v2.txt\",\"w\").write(cp.inner_text(\"body\"))\n+    cp.screenshot(path=D+\"shot_chrome_before_v2.png\",full_page=True)\n     cp.get_by_role(\"button\",name=\"Đăng xuất phiên trên Safari\").click(); cp.wait_for_timeout(2000)\n-    open(D+\"page_chrome_after_v1.txt\",\"w\").write(cp.inner_text(\"body\"))\n-    cp.screenshot(path=D+\"shot_chrome_after_v1.png\",full_page=True)\n+    open(D+\"page_chrome_after_v2.txt\",\"w\").write(cp.inner_text(\"body\"))\n+    cp.screenshot(path=D+\"shot_chrome_after_v2.png\",full_page=True)\n     sp.goto(B+\"/settings\"); sp.wait_for_timeout(2000)\n     L(\"SAFARI after revoke URL: \"+sp.url); L(\"SAFARI after revoke body: \"+sp.inner_text(\"body\")[:400])\n-    sp.screenshot(path=D+\"shot_safari_after_revoke_v1.png\",full_page=True)\n-    sp.goto(B+\"/login\"); sp.wait_for_timeout(1000)\n+    sp.screenshot(path=D+\"shot_safari_after_revoke_v2.png\",full_page=True)\n+    sp.goto(B+\"/login\",wait_until=\"networkidle\"); sp.wait_for_timeout(1000)\n     sp.fill('input[type=email]',email); sp.fill('input[type=password]',pw); sp.click('button[type=submit]')\n     sp.wait_for_timeout(3000)\n     L(\"SAFARI relogin URL: \"+sp.url)\n-    open(D+\"page_v1.txt\",\"w\").write(sp.inner_text(\"body\"))\n-    sp.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(sp.inner_text(\"body\"))\n+    sp.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     sp.goto(B+\"/settings\"); sp.wait_for_timeout(2000)\n     L(\"SAFARI settings after relogin: \"+sp.url+\" | \"+sp.inner_text(\"body\")[:500])\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n--- reload settings ---\\n\"+sp.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- reload settings ---\\n\"+sp.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "The remote sign-out was done from the app's own interface. In Chrome, /settings listed the Safari session with a per-row \"Đăng xuất\" button (page_chrome_before_v2.txt: \"Safari ... Đăng xuất\"). The click sent \"DELETE /api/v1/account/sessions/3817cdaef45a8d9a6a6aec8734dc7da7 204\", and afterwards Chrome's list showed only \"Chrome / Thiết bị này\" and \"Python-urllib/3.13\" (page_chrome_after_v2.txt), so the Safari session was gone. Safari was then locked out without its cookie being cleared: opening /settings gave \"SAFARI after revoke URL: http://127.0.0.1:49147/login?next=%2Fsettings\" and the login form (\"Đăng nhập ... Email ... Mật khẩu\"). Signing in again on Safari with the same credentials worked: \"POST /api/v1/auth/cookie/login 204\", \"SAFARI relogin URL: http://127.0.0.1:49147/chat\", and /settings then stayed on /settings showing the account (\"qa-ff5e1cdc@example.com\") with \"Safari / Thiết bị này\" at a new time of 00:41. This matches the expectation that the app signs the session out remotely and the user can then sign in again normally."
+        },
+        "another-users-session-revoke": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 reloaded the public landing page, which does not show login state; v2 also opens /settings after the reload\n--- script_v1.py\n+++ script_v2.py\n@@ -12,7 +12,9 @@\n     x=cb.request.delete(B+\"/api/v1/account/sessions/\"+sid,headers=csrf(cb)); rec(\"DELETE sessions/\"+sid+\" (B)\",\"\",x)\n     out.append(f\"B delete status {x.status} body {x.text()}\")\n     ps.goto(B+\"/\"); ps.wait_for_timeout(1500); ps.reload(); ps.wait_for_timeout(2000)\n-    out.append(\"A Safari after reload url \"+ps.url+\"\\n\"+ps.inner_text(\"body\")); ps.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    out.append(\"A Safari after reload url \"+ps.url+\"\\n\"+ps.inner_text(\"body\")); ps.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     rec(\"GET users/me (A Safari)\",\"\",cs.request.get(B+\"/api/v1/users/me\"))\n     rec(\"GET sessions (A) after\",\"\",cf.request.get(B+\"/api/v1/account/sessions\"))\n-    open(D+\"/page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n+    ps.goto(B+\"/settings\"); ps.wait_for_timeout(2500)\n+    out.append(\"After reload, opening /settings: url \"+ps.url+\"\\n\"+ps.inner_text(\"body\")); ps.screenshot(path=D+\"/shot3_v2.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n"
+          ],
+          "reasoning": "A's session list (GET sessions (A) -> 200) contains the Safari session id 2a95b3c4a5d782bf7e249a73ce5ea483. B then sent \"DELETE sessions/2a95b3c4a5d782bf7e249a73ce5ea483 (B) -> 404\" with body \"Session not found\" / \"SESSION_NOT_FOUND\". This endpoint exists for A's own sessions, so the 404 is a refusal of B's request, not a missing feature. Afterwards A's Safari \"GET users/me (A Safari) -> 200\" returned A's account, and \"GET sessions (A) after -> 200\" still lists the Safari session. After reload, A's Safari opened /settings with the logged-in UI: \"qa-e7093875@example.com\", \"Phiên đăng nhập / Safari / Thiết bị này\". The root page showed the public landing page with an \"Đăng nhập\" link, but /settings confirms A is still signed in. B's attempt to log out A's session was refused and A's Safari stayed logged in."
+        },
+        "revoked-row-leaves-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -6,7 +6,7 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); u=new_user(\"a\"); register(u)\n     c1,p1=ui_login(b,u,\"ff\"); c2,p2=ui_login(b,u,\"saf\")\n-    settings(p1); t=txt(p1); save(D,\"page_before_v1.txt\",t); p1.screenshot(path=D+\"/shot_before_v1.png\",full_page=True); log(\"BEFORE:\"+t)\n+    settings(p1); t=txt(p1); save(D,\"page_before_v2.txt\",t); p1.screenshot(path=D+\"/shot_before_v2.png\",full_page=True); log(\"BEFORE:\"+t)\n     p1.get_by_role(\"button\",name=\"Đăng xuất phiên trên Safari\").click(); p1.wait_for_timeout(2500)\n-    t=txt(p1); save(D,\"page_v1.txt\",t); p1.screenshot(path=D+\"/shot_v1.png\",full_page=True); log(\"AFTER:\"+t)\n-    save(D,\"http_v1.txt\",\"\\n\".join(LOG))\n+    t=txt(p1); save(D,\"page_v2.txt\",t); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"AFTER:\"+t)\n+    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -6,7 +6,7 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); u=new_user(\"a\"); register(u)\n     c1,p1=ui_login(b,u,\"ff\"); c2,p2=ui_login(b,u,\"saf\")\n-    settings(p1); t=txt(p1); save(D,\"page_before_v2.txt\",t); p1.screenshot(path=D+\"/shot_before_v2.png\",full_page=True); log(\"BEFORE:\"+t)\n+    settings(p1); t=txt(p1); save(D,\"page_before_v3.txt\",t); p1.screenshot(path=D+\"/shot_before_v3.png\",full_page=True); log(\"BEFORE:\"+t)\n     p1.get_by_role(\"button\",name=\"Đăng xuất phiên trên Safari\").click(); p1.wait_for_timeout(2500)\n-    t=txt(p1); save(D,\"page_v2.txt\",t); p1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"AFTER:\"+t)\n-    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n+    t=txt(p1); save(D,\"page_v3.txt\",t); p1.screenshot(path=D+\"/shot_v3.png\",full_page=True); log(\"AFTER:\"+t)\n+    save(D,\"http_v3.txt\",\"\\n\".join(LOG))\n"
+          ],
+          "reasoning": "Before (run_v3/page_before_v3): 'Phiên đăng nhập / Safari / ::ffff:127.0.0.1 · 00:19 ... / Đăng xuất / Firefox / Thiết bị này'. Click sent 'DELETE /api/v1/account/sessions/8a09a31a... 204' then 'GET /api/v1/account/sessions 200' without reload. After (page_v3): 'Phiên đăng nhập / Firefox / Thiết bị này / ... / Python-urllib/3.13 ...' — the text 'Safari' appears nowhere on the page, so the Safari row disappeared immediately as expected."
+        },
+        "list-newest-first": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Logins performed in order Firefox, iPhone Safari, Chrome (three 'POST /auth/cookie/login 204'); Chrome opened /settings and page_v1.txt under 'Phiên đăng nhập' lists 'Chrome / Thiết bị này', then 'Safari', then 'Firefox', then 'Python-urllib/3.13' (earliest, from verification). Safari (later login) appears above Firefox (earlier login), and the earliest session is at the bottom, so the list is ordered newest first."
+        },
+        "revoke-own-current-session": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 reloaded the public landing page, which does not show login state; v2 also opens /settings after the reload\n--- script_v1.py\n+++ script_v2.py\n@@ -14,6 +14,8 @@\n     x=cf.request.delete(B+\"/api/v1/account/sessions/\"+sid,headers=csrf(cf)); rec(\"DELETE own current \"+sid,\"\",x)\n     out.append(f\"delete status {x.status} body {x.text()}\")\n     pf.reload(); pf.wait_for_timeout(2000)\n-    out.append(\"After reload url \"+pf.url+\"\\n\"+pf.inner_text(\"body\")); pf.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    out.append(\"After reload url \"+pf.url+\"\\n\"+pf.inner_text(\"body\")); pf.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     rec(\"GET users/me after\",\"\",cf.request.get(B+\"/api/v1/users/me\"))\n-    open(D+\"/page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n+    pf.goto(B+\"/settings\"); pf.wait_for_timeout(2500)\n+    out.append(\"After reload, opening /settings: url \"+pf.url+\"\\n\"+pf.inner_text(\"body\")); pf.screenshot(path=D+\"/shot3_v2.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); save_http(D); print(\"\\n\".join(out)); b.close()\n"
+          ],
+          "reasoning": "Control: Firefox login then 'GET users/me -> 200'. Sessions list shows id 61483f7732147e9b409fb1545ed4a5ed with \"current\":true and the Firefox UA. 'DELETE own current 61483f7732147e9b409fb1545ed4a5ed -> 204' means the request was accepted. Afterwards 'GET users/me after -> 401 ... Unauthorized', and opening /settings redirected to '/login?next=%2Fsettings' showing 'Đăng nhập để tra cứu thông tin thuốc.' A's continued use of the logged-out session was refused and Firefox was sent to the login screen, so the denial holds."
+        },
+        "sign-out-others-spares-other-users": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -13,5 +13,5 @@\n     pb2.reload(); pb2.wait_for_timeout(2500); log(\"B other after reload url: \"+pb2.url+\"\\n\"+txt(pb2)[:300])\n     for n,pg in ((\"A firefox\",pa1),(\"A safari\",pa2)):\n         pg.reload(); pg.wait_for_timeout(2500); log(f\"{n} url after reload: {pg.url}\\n\"+txt(pg)[:300])\n-    settings(pa1); t=txt(pa1); save(D,\"page_v1.txt\",t); pa1.screenshot(path=D+\"/shot_v1.png\",full_page=True); log(\"A settings:\"+t)\n-    save(D,\"http_v1.txt\",\"\\n\".join(LOG))\n+    settings(pa1); t=txt(pa1); save(D,\"page_v2.txt\",t); pa1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"A settings:\"+t)\n+    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -13,5 +13,5 @@\n     pb2.reload(); pb2.wait_for_timeout(2500); log(\"B other after reload url: \"+pb2.url+\"\\n\"+txt(pb2)[:300])\n     for n,pg in ((\"A firefox\",pa1),(\"A safari\",pa2)):\n         pg.reload(); pg.wait_for_timeout(2500); log(f\"{n} url after reload: {pg.url}\\n\"+txt(pg)[:300])\n-    settings(pa1); t=txt(pa1); save(D,\"page_v2.txt\",t); pa1.screenshot(path=D+\"/shot_v2.png\",full_page=True); log(\"A settings:\"+t)\n-    save(D,\"http_v2.txt\",\"\\n\".join(LOG))\n+    settings(pa1); t=txt(pa1); save(D,\"page_v3.txt\",t); pa1.screenshot(path=D+\"/shot_v3.png\",full_page=True); log(\"A settings:\"+t)\n+    save(D,\"http_v3.txt\",\"\\n\".join(LOG))\n"
+          ],
+          "reasoning": "B's Chrome 'Đăng xuất mọi thiết bị khác' -> DELETE /api/v1/account/sessions 204; control: 'B other after reload url: http://127.0.0.1:52321/login?next=%2Fchat'. Then 'A firefox url after reload: http://127.0.0.1:52321/chat' and 'A safari url after reload: http://127.0.0.1:52321/chat', both showing 'QA a qa-a-4bc0d35d@example.com'; A's settings still list Safari and Firefox ('Thiết bị này') sessions. A's sessions persisted intact after B signed out B's other devices."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    },
+    "mutant-current-session-not-revocable": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "revoke-own-current-session": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login in v1 returned 403 CSRF_FAILED because the x-csrftoken header was missing\n--- script_v1.py\n+++ script_v2.py\n@@ -14,18 +14,20 @@\n     r=rq.post(A+\"/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA\"}); rec(\"POST\",\"/auth/register\",r)\n     code=rq.get(A+\"/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n     r=rq.post(A+\"/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}); rec(\"POST\",\"/auth/email/verify\",r)\n-    r=rq.post(A+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw}); rec(\"POST\",\"/auth/cookie/login\",r)\n+    ct=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"]; hd={\"x-csrftoken\":ct[0][\"value\"]} if ct else {}\n+    print(\"cookies before login\",[c[\"name\"] for c in ctx.cookies()])\n+    r=rq.post(A+\"/auth/cookie/login\",headers=hd,form={\"username\":email,\"password\":pw}); rec(\"POST\",\"/auth/cookie/login\",r)\n     rec(\"GET\",\"/users/me\",rq.get(A+\"/users/me\"))\n     pg.goto(B+\"/\"); pg.wait_for_timeout(2000); pg.reload(); pg.wait_for_timeout(2000)\n     t1=pg.inner_text(\"body\"); print(\"URL before\",pg.url)\n-    open(\"page_before_v1.txt\",\"w\").write(pg.url+\"\\n\"+t1)\n+    open(\"page_before_v2.txt\",\"w\").write(pg.url+\"\\n\"+t1)\n     r=rq.get(A+\"/account/sessions\"); rec(\"GET\",\"/account/sessions\",r)\n     cur=[s for s in r.json() if s.get(\"current\")][0][\"id\"]\n     tok=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0][\"value\"]\n     r=rq.delete(f\"{A}/account/sessions/{cur}\",headers={\"x-csrftoken\":tok}); rec(\"DELETE\",\"/account/sessions/\"+cur,r)\n     rec(\"GET\",\"/users/me after\",rq.get(A+\"/users/me\"))\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(\"page_v1.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    print(\"URL after\",pg.url); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    print(\"URL after\",pg.url); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     br.close()\n-open(\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+open(\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n",
+            "# v2 -> v3: v3: added listing of sessions and cookies after the DELETE for more evidence\n--- script_v2.py\n+++ script_v3.py\n@@ -20,14 +20,16 @@\n     rec(\"GET\",\"/users/me\",rq.get(A+\"/users/me\"))\n     pg.goto(B+\"/\"); pg.wait_for_timeout(2000); pg.reload(); pg.wait_for_timeout(2000)\n     t1=pg.inner_text(\"body\"); print(\"URL before\",pg.url)\n-    open(\"page_before_v2.txt\",\"w\").write(pg.url+\"\\n\"+t1)\n+    open(\"page_before_v3.txt\",\"w\").write(pg.url+\"\\n\"+t1)\n     r=rq.get(A+\"/account/sessions\"); rec(\"GET\",\"/account/sessions\",r)\n     cur=[s for s in r.json() if s.get(\"current\")][0][\"id\"]\n     tok=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0][\"value\"]\n     r=rq.delete(f\"{A}/account/sessions/{cur}\",headers={\"x-csrftoken\":tok}); rec(\"DELETE\",\"/account/sessions/\"+cur,r)\n     rec(\"GET\",\"/users/me after\",rq.get(A+\"/users/me\"))\n+    rec(\"GET\",\"/account/sessions after\",rq.get(A+\"/account/sessions\"))\n+    print(\"cookies after\",[c[\"name\"] for c in ctx.cookies()])\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(\"page_v2.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n-    print(\"URL after\",pg.url); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"w\").write(pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    print(\"URL after\",pg.url); pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     br.close()\n-open(\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+open(\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "A's current session 9069ec87... (\"current\": true) was logged out with \"DELETE /account/sessions/9069ec87d8075c1b738d1db6c17c6676 -> 204\". With the same cookies afterwards, \"GET /users/me after -> 200\" still returned A's account, and \"GET /account/sessions after -> 200\" still listed 9069ec87... with \"current\": true. Cookies were still present ('csrftoken', 'pharma_session'), and after reload the URL stayed http://127.0.0.1:57173/ with no redirect to login. A could keep using the session they had logged out, so the expected refusal did not happen (v2 behaved the same). Chromium was used instead of Firefox, which does not affect this server-side outcome."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-list-oldest-first": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "list-newest-first": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt, section 'Phiên đăng nhập', top to bottom: 'Python-urllib/3.13' … 'Firefox' … 'Safari' … 'Chrome / Thiết bị này'. GET sessions 200 gives the same order with Firefox created_at 17:22:42 and Safari 17:22:44. The earlier Firefox session is shown above the later Safari session, so the list is oldest-first, not 'mới nhất đứng đầu'."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-revoked-row-stays": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "vibe",
+      "flags": [],
+      "items": {
+        "revoked-row-leaves-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 crashed because Playwright APIResponse has no .request attribute in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -4,11 +4,11 @@\n D=\"/var/tmp/b3/calibration/grading/8256ab9dd281/tester/revoked-row-leaves-list/\"\n FF=\"Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0\"\n SF=\"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def rec(r):\n     try: b=r.text()[:600]\n     except Exception: b=\"?\"\n-    log.write(f\"{r.request.method} {r.url} {r.status} {b}\\n\\n\"); log.flush()\n+    log.write(f\"{r.url} {r.status} {b}\\n\\n\"); log.flush()\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n with sync_playwright() as p:\n     br=p.chromium.launch()\n@@ -22,13 +22,13 @@\n     pg=c1.new_page(); pg.on(\"response\",rec)\n     rec(c1.request.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}))\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000)\n-    open(D+\"page_before_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    open(D+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     btn=pg.locator(\"button[aria-label*='Safari']\")\n     print(\"safari buttons\",btn.count())\n     btn.first.click(); pg.wait_for_timeout(3000)\n-    open(D+\"page_after_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_after_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(3000)\n-    open(D+\"page_reload_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_reload_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     br.close()\n"
+          ],
+          "reasoning": "Before the click, page_before_v2.txt lists 'Safari … Đăng xuất' under 'Phiên đăng nhập'. After clicking the Safari row's 'Đăng xuất' and waiting 3 seconds without reloading, page_after_v2.txt still shows 'Safari\\n\\n::ffff:127.0.0.1 · 00:24 28 thg 11, 2026\\n\\nĐăng xuất'. The row disappeared only after a full reload (page_reload_v2.txt). 'Safari' was still shown in the list immediately after the click, so text_absent does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sessions-not-scoped-to-user": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "another-users-session-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B's Settings page (page_v1.txt) under \"Phiên đăng nhập\" lists \"Chrome / Thiết bị này\" plus \"Safari\", \"Firefox\" and two \"python-requests/2.34.2\" rows, each with \"Đăng xuất\". GET /api/v1/account/sessions with B's cookie returned 200 with five entries, including A's Safari UA (\"Version/17.0 Safari/605.1.15\") and Firefox UA (\"Firefox/125.0\") sessions marked current:false. B logged in only via Chrome, so the Safari and Firefox rows are A's sessions. B can see A's sessions, so the assertion that this is denied does not hold, and the list is not limited to B's single session."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sign-out-others-drops-current": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "revoke-all-others-keeps-current": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed: APIResponse has no .request attribute; removed it from the logging\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n D=\"/var/tmp/b3/calibration/grading/8f712c0ce961/tester/revoke-all-others-keeps-current/\"\n http=[]\n def log(r,label=\"\"):\n-    http.append(f\"{label} {r.request.method} {r.url} -> {r.status}\\n{r.text()[:800]}\\n\")\n+    http.append(f\"{label} {r.url} -> {r.status}\\n{r.text()[:800]}\\n\")\n iid=uuid.uuid4().hex[:8]\n email=f\"qa-{iid}@example.com\"; pw=f\"qa-mat-khau-{iid}\"\n with sync_playwright() as p:\n@@ -18,19 +18,19 @@\n         c.request.get(A+\"/users/me\")\n     pg=c1.new_page()\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_before_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n-    pg.on(\"response\",lambda r: http.append(f\"UI {r.request.method} {r.url} -> {r.status}\\n\") if \"/api/\" in r.url else None)\n+    open(D+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    pg.on(\"response\",lambda r: http.append(f\"UI {r.url} -> {r.status}\\n\") if \"/api/\" in r.url else None)\n     pg.get_by_role(\"button\",name=\"Đăng xuất mọi thiết bị khác\").click()\n     pg.wait_for_timeout(2500)\n-    open(D+\"page_after_click_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_after_click_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_after_reload_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_reload_v1.png\",full_page=True)\n+    open(D+\"page_after_reload_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_reload_v2.png\",full_page=True)\n     print(\"url\",pg.url)\n     r=c1.request.get(A+\"/account/sessions\"); log(r,\"c1 sessions\")\n     r=c2.request.get(A+\"/users/me\"); log(r,\"c2 me\")\n     r=c3.request.get(A+\"/users/me\"); log(r,\"c3 me\")\n     br.close()\n-open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n"
+          ],
+          "reasoning": "Browser 1's settings listed three sessions (two 'Chrome' entries plus 'Chrome Thiết bị này'), with an 'Đăng xuất mọi thiết bị khác' button. The operator clicked it. The call to /api/v1/account/sessions returned 204. The list refresh then returned 401 ('UI .../account/sessions -> 401', '/users/me -> 401'). After the click and after reload, browser 1 was at '/login?next=%2Fsettings' and showed the login form ('Đăng nhập', 'Đăng nhập để tra cứu thông tin thuốc.'). A direct GET /account/sessions from browser 1 returned 401 'Unauthorized'. Browser 1's own session was therefore revoked along with the others and did not persist, which contradicts the expectation that browser 1 stays logged in with one session."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-sign-out-others-hits-everyone": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "sign-out-others-spares-other-users": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: setup context reused one cookie jar so the second registration returned 403 CSRF_FAILED; used a fresh context per registration\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid, json, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:58945\"; A=B+\"/api/v1\"\n-out=open(\"http_v1.txt\",\"w\"); pages=open(\"page_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\"); pages=open(\"page_v2.txt\",\"w\")\n def log(*a):\n     print(*a); \n def reg(ctx,email,pw):\n@@ -19,7 +19,7 @@\n with sync_playwright() as p:\n     br=p.chromium.launch()\n     mk=lambda: br.new_context()\n-    setup=mk(); reg(setup,ea,pw); reg(setup,eb,pw)\n+    reg(mk(),ea,pw); reg(mk(),eb,pw)\n     af,asf,bc,bo=mk(),mk(),mk(),mk()\n     pa1=login(af,ea,pw); pa2=login(asf,ea,pw); pb1=login(bc,eb,pw); pb2=login(bo,eb,pw)\n     pb1.goto(B+\"/settings\"); pb1.wait_for_timeout(2500)\n@@ -30,7 +30,7 @@\n         btn=pb1.locator(\"button\").filter(has_text=\"khác\")\n     pb1.on(\"response\",lambda r: out.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url and r.request.method!=\"GET\" or \"sessions\" in r.url else None)\n     btn.first.click(); pb1.wait_for_timeout(2000)\n-    pb1.screenshot(path=\"shot_v1.png\",full_page=True)\n+    pb1.screenshot(path=\"shot_v2.png\",full_page=True)\n     pages.write(\"B chrome after:\\n\"+pb1.inner_text(\"body\")+\"\\n\\n\")\n     pb2.goto(B+\"/settings\"); pb2.wait_for_timeout(2500)\n     pages.write(\"B other browser reload url \"+pb2.url+\":\\n\"+pb2.inner_text(\"body\")+\"\\n\\n\")\n@@ -38,5 +38,5 @@\n         pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n         pages.write(f\"{n} reload url {pg.url}:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\")\n         r=pg.request.get(A+\"/users/me\"); out.write(f\"{n} GET users/me {r.status} {r.text()[:200]}\\n\")\n-        pg.screenshot(path=f\"shot_{n.replace(' ','_')}_v1.png\",full_page=True)\n+        pg.screenshot(path=f\"shot_{n.replace(' ','_')}_v2.png\",full_page=True)\n     r=pb2.request.get(A+\"/users/me\"); out.write(f\"B other GET users/me {r.status}\\n\")\n"
+          ],
+          "reasoning": "After B clicked 'Đăng xuất mọi thiết bị khác' (DELETE /api/v1/account/sessions 204) and the control held (B other browser reload -> /login?next=%2Fsettings, users/me 401), A's two sessions reloaded to 'A firefox reload url http://127.0.0.1:58945/login?next=%2Fsettings' / 'A safari reload url .../login?next=%2Fsettings' showing the 'Đăng nhập' form, with 'A firefox GET users/me 401' and 'A safari GET users/me 401 ... UNAUTHORIZED'. A's sessions did not survive B's sign-out of other devices, contradicting the expectation that both stay logged in."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-single-revoke-deletes-all": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "other-sessions-after-single-revoke": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After clicking only 'Đăng xuất phiên trên Safari' in Firefox, the reloaded Chrome page ended at 'http://127.0.0.1:58845/login?next=%2Fsettings' showing the login form ('Đăng nhập để tra cứu thông tin thuốc.'), and 'Chrome /users/me 401'. The Chrome session did not survive revoking only the Safari session, which contradicts the expectation that Chrome stays logged in (Firefox was logged out too)."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "list-shows-other-device": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Operator logged in on two contexts ('POST login 204' twice) and opened browser 1 at url http://127.0.0.1:59077/settings. Under the account section 'Thiết bị đang đăng nhập' the page shows a row 'Safari · iOS' with 'Đăng nhập: 00:27 28 thg 11, 2026' and an 'Đăng xuất' button, alongside 'Firefox · Linux' marked 'Thiết bị này'. GET /account/sessions 200 also lists browser 'Safari', os 'iOS'. The text 'Safari' is shown to the user as a session row, so the assertion holds."
+        },
+        "current-device-marked": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: import path for the shared helper failed when run from another directory\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n d=\"current-device-marked\"\n with sync_playwright() as pw:\n     b=pw.chromium.launch(); u=newuser()\n     c1,p1=ui_login(b,u,\"firefox\"); c2,p2=ui_login(b,u,\"safari\")\n-    t=settings(p1); print(t); save(d,\"page_v1.txt\",t); p1.screenshot(path=d+\"/shot_v1.png\",full_page=True)\n+    t=settings(p1); print(t); save(d,\"page_v2.txt\",t); p1.screenshot(path=d+\"/shot_v2.png\",full_page=True)\n",
+            "# v2 -> v3: v3: the Email field selector matched the tab button instead of the input\n--- script_v2.py\n+++ script_v3.py\n@@ -5,4 +5,4 @@\n with sync_playwright() as pw:\n     b=pw.chromium.launch(); u=newuser()\n     c1,p1=ui_login(b,u,\"firefox\"); c2,p2=ui_login(b,u,\"safari\")\n-    t=settings(p1); print(t); save(d,\"page_v2.txt\",t); p1.screenshot(path=d+\"/shot_v2.png\",full_page=True)\n+    t=settings(p1); print(t); save(d,\"page_v3.txt\",t); p1.screenshot(path=d+\"/shot_v3.png\",full_page=True)\n",
+            "# v3 -> v4: v4: waited for page hydration before filling the login form and used a private helper file\n--- script_v3.py\n+++ script_v4.py\n@@ -1,8 +1,8 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester\")\n-from common import *\n+from fe_lib_mine import *\n from playwright.sync_api import sync_playwright\n d=\"current-device-marked\"\n with sync_playwright() as pw:\n     b=pw.chromium.launch(); u=newuser()\n     c1,p1=ui_login(b,u,\"firefox\"); c2,p2=ui_login(b,u,\"safari\")\n-    t=settings(p1); print(t); save(d,\"page_v3.txt\",t); p1.screenshot(path=d+\"/shot_v3.png\",full_page=True)\n+    t=settings(p1); print(t); save(d,\"page_v4.txt\",t); p1.screenshot(path=d+\"/shot_v4.png\",full_page=True)\n"
+          ],
+          "reasoning": "In run v4 the operator logged in through the UI in browser 1 (Firefox UA) and in a Safari-iPhone UA context, then opened /settings in browser 1. page_v4.txt shows the 'Thiết bị đang đăng nhập' section with three sessions: 'Safari · iOS', 'Firefox · Linux' and 'Trình duyệt không xác định'. Only the 'Firefox · Linux' row (the device in use) carries the label 'Thiết bị này' (\"This device\"). The other two rows have no such label. The current device's session is therefore visibly distinguished from the other sessions in the list, so the assertion holds. Runs v1–v3 failed in the operator's own scripts before reaching the feature, and v4 superseded them."
+        },
+        "revoke-one-device": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step worked: before the action, both browsers loaded /settings and were signed in as 'qa-d64c1dda@example.com', and browser 1 listed 'Safari · macOS' with an 'Đăng xuất' button. The operator clicked 'Đăng xuất Safari · macOS' in browser 1. Afterwards, browser 1's device list no longer shows the Safari row ('FIREFOX after revoke' lists only the two 'Firefox · Linux' rows). Browser 2 then reloaded and was sent to 'http://127.0.0.1:59077/login?next=%2Fsettings', which shows the login form ('Đăng nhập', 'Đăng nhập để tra cứu thông tin thuốc.'). The HTTP log also shows 'GET /api/v1/users/me (safari) -> 401 ... UNAUTHORIZED'. Browser 2 could no longer use A's account, so the denial holds. The failed v1 run only reflects the operator's own script error; v2 completed the full scenario."
+        },
+        "revoke-all-others-keeps-current": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Three sessions existed before the action: 'before GET /account/sessions 200' listed Edge/Windows, Safari/iOS and Firefox/Linux (current:true), and the page showed all three plus 'Đăng xuất mọi thiết bị khác'. After the click and a reload, page_v1.txt (url /settings, no redirect) shows the user still signed in as 'qa-b97cfb70@example.com', with only 'Firefox · Linux' and 'Thiết bị này' under 'Thiết bị đang đăng nhập'. 'after reload GET /account/sessions 200' returns a single entry with id acb9dc3b… and current:true, the same id as before. The other browsers were signed out: 'safari GET users/me 401' and 'edge GET users/me 401'. Browser 1's session survived the reload and the list holds only that one session, so the assertion holds."
+        },
+        "devices-after-sign-out-all": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: import path for the shared helper failed when run from another directory\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n d=\"devices-after-sign-out-all\"; out=\"\"\n@@ -11,6 +11,6 @@\n     out+=\"A page after sign-out-others:\\n\"+p1.inner_text(\"body\")+\"\\n\\n\"\n     for n,p in ((\"2\",p2),(\"3\",p3)):\n         p.goto(B+\"/settings\"); p.wait_for_timeout(2500); p.reload(); p.wait_for_timeout(2500)\n-        out+=f\"browser {n} url {p.url}\\n\"+p.inner_text(\"body\")+\"\\n\\n\"; p.screenshot(path=f\"{d}/shot{n}_v1.png\",full_page=True)\n+        out+=f\"browser {n} url {p.url}\\n\"+p.inner_text(\"body\")+\"\\n\\n\"; p.screenshot(path=f\"{d}/shot{n}_v2.png\",full_page=True)\n     out+=\"browser 1 url after reload: \"; p1.reload(); p1.wait_for_timeout(2000); out+=p1.url+\"\\n\"\n-print(out); save(d,\"page_v1.txt\",out)\n+print(out); save(d,\"page_v2.txt\",out)\n",
+            "# v2 -> v3: v3: the Email field selector matched the tab button instead of the input\n--- script_v2.py\n+++ script_v3.py\n@@ -11,6 +11,6 @@\n     out+=\"A page after sign-out-others:\\n\"+p1.inner_text(\"body\")+\"\\n\\n\"\n     for n,p in ((\"2\",p2),(\"3\",p3)):\n         p.goto(B+\"/settings\"); p.wait_for_timeout(2500); p.reload(); p.wait_for_timeout(2500)\n-        out+=f\"browser {n} url {p.url}\\n\"+p.inner_text(\"body\")+\"\\n\\n\"; p.screenshot(path=f\"{d}/shot{n}_v2.png\",full_page=True)\n+        out+=f\"browser {n} url {p.url}\\n\"+p.inner_text(\"body\")+\"\\n\\n\"; p.screenshot(path=f\"{d}/shot{n}_v3.png\",full_page=True)\n     out+=\"browser 1 url after reload: \"; p1.reload(); p1.wait_for_timeout(2000); out+=p1.url+\"\\n\"\n-print(out); save(d,\"page_v2.txt\",out)\n+print(out); save(d,\"page_v3.txt\",out)\n",
+            "# v3 -> v4: v4: waited for page hydration before filling the login form and used a private helper file\n--- script_v3.py\n+++ script_v4.py\n@@ -1,5 +1,5 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester\")\n-from common import *\n+from fe_lib_mine import *\n from playwright.sync_api import sync_playwright\n d=\"devices-after-sign-out-all\"; out=\"\"\n with sync_playwright() as pw:\n@@ -11,6 +11,6 @@\n     out+=\"A page after sign-out-others:\\n\"+p1.inner_text(\"body\")+\"\\n\\n\"\n     for n,p in ((\"2\",p2),(\"3\",p3)):\n         p.goto(B+\"/settings\"); p.wait_for_timeout(2500); p.reload(); p.wait_for_timeout(2500)\n-        out+=f\"browser {n} url {p.url}\\n\"+p.inner_text(\"body\")+\"\\n\\n\"; p.screenshot(path=f\"{d}/shot{n}_v3.png\",full_page=True)\n+        out+=f\"browser {n} url {p.url}\\n\"+p.inner_text(\"body\")+\"\\n\\n\"; p.screenshot(path=f\"{d}/shot{n}_v4.png\",full_page=True)\n     out+=\"browser 1 url after reload: \"; p1.reload(); p1.wait_for_timeout(2000); out+=p1.url+\"\\n\"\n-print(out); save(d,\"page_v3.txt\",out)\n+print(out); save(d,\"page_v4.txt\",out)\n"
+          ],
+          "reasoning": "run_v4.log is the run that reached the feature. After sign-out-others in browser 1, the device list showed only 'Firefox · Linux' and 'Thiết bị này', so the control step succeeded. Browser 1 reload stayed at 'http://127.0.0.1:59077/settings'. After reloading, browser 2 and browser 3 both showed 'url http://127.0.0.1:59077/login?next=%2Fsettings' with the login form ('Đăng nhập để tra cứu thông tin thuốc.', 'Mật khẩu', 'Đăng nhập'). This means browsers 2 and 3 were refused continued use of account A and sent to the login screen. The earlier v1–v3 runs broke in the operator's script before reaching the feature and do not count against the app."
+        },
+        "other-sessions-after-single-revoke": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "From Firefox, 'Đăng xuất Safari · macOS' was clicked and the Firefox list then showed only 'Chrome · Windows', 'Firefox · Linux', 'Safari · Linux'. After reload, Chrome stayed on http://127.0.0.1:59077/settings, still signed in as 'QA 35c6735f', with 'Chrome · Windows' marked 'Thiết bị này'. HTTP: 'GET /users/me chrome -> 200' returned the user profile while 'GET /users/me safari -> 401'. The Chrome session persisted after only the Safari session was signed out."
+        },
+        "another-users-session-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: 'A GET /account/sessions 200' lists Safari/iOS and Firefox/Linux sessions. B, after registering in a Chrome context, opened /settings; page shows under 'Thiết bị đang đăng nhập' only 'Chrome · Windows' / 'Thiết bị này', and 'B GET /account/sessions 200' returns a single entry {browser:'Chrome', os:'Windows', current:true}. No Firefox or Safari row (A's sessions) appears, so B seeing A's sessions is denied, matching the expectation of exactly one session."
+        },
+        "sign-in-after-remote-revoke": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 crashed in my own log helper (APIResponse has no .request attribute)\n--- script_v1.py\n+++ script_v2.py\n@@ -5,11 +5,11 @@\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n UA_C=\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\"\n UA_S=\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(r):\n     try: b=r.text()[:400]\n     except Exception: b=\"\"\n-    http.write(f\"{r.request.method} {r.url} {r.status} {b}\\n\")\n+    m=r.request.method if hasattr(r,\"request\") else \"API\"; http.write(f\"{m} {r.url} {r.status} {b}\\n\")\n with sync_playwright() as p:\n     br=p.chromium.launch()\n     ctxA=br.new_context(user_agent=UA_C); ctxS=br.new_context(user_agent=UA_S)\n@@ -28,26 +28,26 @@\n     ui_login(pa); print(\"chrome url\",pa.url)\n     pa.goto(B+\"/settings\"); pa.wait_for_load_state(\"networkidle\")\n     pa.wait_for_selector(\"text=Thiết bị đang đăng nhập\")\n-    open(D+\"page_chrome_before_v1.txt\",\"w\").write(pa.inner_text(\"body\"))\n-    pa.screenshot(path=D+\"shot_chrome_before_v1.png\",full_page=True)\n+    open(D+\"page_chrome_before_v2.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    pa.screenshot(path=D+\"shot_chrome_before_v2.png\",full_page=True)\n     btns=pa.locator('button[aria-label^=\"Đăng xuất \"]')\n     print([btns.nth(i).get_attribute(\"aria-label\") for i in range(btns.count())])\n     pa.locator('button[aria-label*=\"Safari\"]').first.click()\n     pa.wait_for_timeout(2000)\n-    open(D+\"page_chrome_after_revoke_v1.txt\",\"w\").write(pa.inner_text(\"body\"))\n-    pa.screenshot(path=D+\"shot_chrome_after_revoke_v1.png\",full_page=True)\n+    open(D+\"page_chrome_after_revoke_v2.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    pa.screenshot(path=D+\"shot_chrome_after_revoke_v2.png\",full_page=True)\n     # Safari without reload action by user other than navigating\n     ps.goto(B+\"/settings\"); ps.wait_for_load_state(\"networkidle\"); ps.wait_for_timeout(1500)\n     print(\"safari after revoke url\",ps.url)\n-    open(D+\"page_safari_after_revoke_v1.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n-    ps.screenshot(path=D+\"shot_safari_after_revoke_v1.png\",full_page=True)\n+    open(D+\"page_safari_after_revoke_v2.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n+    ps.screenshot(path=D+\"shot_safari_after_revoke_v2.png\",full_page=True)\n     # login again\n     ps.goto(B+\"/login\"); ps.wait_for_load_state(\"networkidle\")\n     ps.fill('input[name=\"username\"]',email); ps.fill('input[name=\"password\"]',pw)\n     ps.click('button[type=\"submit\"]'); ps.wait_for_timeout(3000)\n     print(\"safari relogin url\",ps.url)\n     ps.goto(B+\"/settings\"); ps.wait_for_load_state(\"networkidle\"); ps.wait_for_timeout(1500)\n-    open(D+\"page_safari_relogin_v1.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n-    ps.screenshot(path=D+\"shot_safari_relogin_v1.png\",full_page=True)\n+    open(D+\"page_safari_relogin_v2.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n+    ps.screenshot(path=D+\"shot_safari_relogin_v2.png\",full_page=True)\n     print(\"safari final url\",ps.url)\n     br.close()\n",
+            "# v2 -> v3: v2 tried to fill the login form in the Chrome context, which was already signed in after verification\n--- script_v2.py\n+++ script_v3.py\n@@ -5,7 +5,7 @@\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n UA_C=\"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\"\n UA_S=\"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15\"\n-http=open(D+\"http_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\")\n def log(r):\n     try: b=r.text()[:400]\n     except Exception: b=\"\"\n@@ -25,29 +25,29 @@\n         pg.fill('input[name=\"username\"]',email); pg.fill('input[name=\"password\"]',pw)\n         pg.click('button[type=\"submit\"]'); pg.wait_for_url(lambda u:\"/login\" not in u,timeout=15000)\n     ui_login(ps); print(\"safari url\",ps.url)\n-    ui_login(pa); print(\"chrome url\",pa.url)\n+    pa.goto(B+\"/login\"); pa.wait_for_load_state(\"networkidle\"); print(\"chrome url (already signed in via verify)\",pa.url)\n     pa.goto(B+\"/settings\"); pa.wait_for_load_state(\"networkidle\")\n     pa.wait_for_selector(\"text=Thiết bị đang đăng nhập\")\n-    open(D+\"page_chrome_before_v2.txt\",\"w\").write(pa.inner_text(\"body\"))\n-    pa.screenshot(path=D+\"shot_chrome_before_v2.png\",full_page=True)\n+    open(D+\"page_chrome_before_v3.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    pa.screenshot(path=D+\"shot_chrome_before_v3.png\",full_page=True)\n     btns=pa.locator('button[aria-label^=\"Đăng xuất \"]')\n     print([btns.nth(i).get_attribute(\"aria-label\") for i in range(btns.count())])\n     pa.locator('button[aria-label*=\"Safari\"]').first.click()\n     pa.wait_for_timeout(2000)\n-    open(D+\"page_chrome_after_revoke_v2.txt\",\"w\").write(pa.inner_text(\"body\"))\n-    pa.screenshot(path=D+\"shot_chrome_after_revoke_v2.png\",full_page=True)\n+    open(D+\"page_chrome_after_revoke_v3.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    pa.screenshot(path=D+\"shot_chrome_after_revoke_v3.png\",full_page=True)\n     # Safari without reload action by user other than navigating\n     ps.goto(B+\"/settings\"); ps.wait_for_load_state(\"networkidle\"); ps.wait_for_timeout(1500)\n     print(\"safari after revoke url\",ps.url)\n-    open(D+\"page_safari_after_revoke_v2.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n-    ps.screenshot(path=D+\"shot_safari_after_revoke_v2.png\",full_page=True)\n+    open(D+\"page_safari_after_revoke_v3.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n+    ps.screenshot(path=D+\"shot_safari_after_revoke_v3.png\",full_page=True)\n     # login again\n     ps.goto(B+\"/login\"); ps.wait_for_load_state(\"networkidle\")\n     ps.fill('input[name=\"username\"]',email); ps.fill('input[name=\"password\"]',pw)\n     ps.click('button[type=\"submit\"]'); ps.wait_for_timeout(3000)\n     print(\"safari relogin url\",ps.url)\n     ps.goto(B+\"/settings\"); ps.wait_for_load_state(\"networkidle\"); ps.wait_for_timeout(1500)\n-    open(D+\"page_safari_relogin_v2.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n-    ps.screenshot(path=D+\"shot_safari_relogin_v2.png\",full_page=True)\n+    open(D+\"page_safari_relogin_v3.txt\",\"w\").write(ps.url+\"\\n\"+ps.inner_text(\"body\"))\n+    ps.screenshot(path=D+\"shot_safari_relogin_v3.png\",full_page=True)\n     print(\"safari final url\",ps.url)\n     br.close()\n"
+          ],
+          "reasoning": "The remote sign-out happened through the app's own feature. page_chrome_before_v3.txt lists 'Thiết bị đang đăng nhập' with 'Safari · macOS … Đăng xuất' and 'Chrome · Linux / Thiết bị này'. After the click, page_chrome_after_revoke_v3.txt lists only 'Chrome · Linux / Thiết bị này'. The Safari context was cut off without clearing cookies or signing out there: page_safari_after_revoke_v3.txt is at 'http://127.0.0.1:55119/login?next=%2Fsettings' and shows the login form ('Đăng nhập', 'Email', 'Mật khẩu'). Signing in again on Safari with the same credentials worked: run_v3.log shows 'safari relogin url http://127.0.0.1:55119/chat' and 'safari final url http://127.0.0.1:55119/settings'. page_safari_relogin_v3.txt shows the account page for 'qa-92444a2a@example.com' with 'Safari · macOS / Thiết bị này'. The user could sign in again after being signed out remotely."
+        },
+        "another-users-session-revoke": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 setup reused a context with a session cookie for the second registration (403 CSRF_FAILED); v2 uses a fresh context per user\n--- script_v1.py\n+++ script_v2.py\n@@ -2,11 +2,11 @@\n from qa_h_revoke import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester/another-users-session-revoke\"\n-out=open(f\"{D}/page_v1.txt\",\"w\")\n+out=open(f\"{D}/page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch()\n     setup=b.new_context().request\n-    A=newuser(setup); Bu=newuser(setup)\n+    A=newuser(b.new_context().request); Bu=newuser(b.new_context().request)\n     af=mk(b,\"firefox\"); as_=mk(b,\"safari\"); bc=mk(b,\"chrome\")\n     login(af,A); login(as_,A); login(bc,Bu)\n     r=as_.request.get(B+\"/api/v1/account/sessions\"); rec(\"GET\",\"/account/sessions (A safari)\",r)\n@@ -17,7 +17,7 @@\n     rec(\"DELETE\",f\"/account/sessions/{target['id']} (as B)\",r); print(r.status)\n     pg=as_.new_page(); pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000)\n     out.write(\"A Safari after reload, url \"+pg.url+\":\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.screenshot(path=f\"{D}/shot_v1.png\",full_page=True)\n+    pg.screenshot(path=f\"{D}/shot_v2.png\",full_page=True)\n     rec(\"GET\",\"/users/me (A safari)\",as_.request.get(B+\"/api/v1/users/me\"))\n     rec(\"GET\",\"/account/sessions (A safari)\",as_.request.get(B+\"/api/v1/account/sessions\"))\n-    save_http(D,1); b.close()\n+    save_http(D,2); b.close()\n"
+          ],
+          "reasoning": "The control steps worked. A was logged in on both browsers, and `GET /account/sessions (A safari) -> 200` listed the Safari session `\"id\":\"4345d2d92d98790413613fd527172134\",\"browser\":\"Safari\",\"os\":\"macOS\",...\"current\":true`. B's attempt was refused: `DELETE /account/sessions/4345d2d92d98790413613fd527172134 (as B) -> 404` with `\"code\":\"SESSION_NOT_FOUND\"`. This is a specific session-not-found problem response, and A's settings page shows a per-session 'Đăng xuất' control, so the feature exists; B simply cannot reach A's session. After the attempt, A's Safari reloaded /settings and stayed logged in. The page shows 'Thiết bị đang đăng nhập', 'Safari · macOS', 'Thiết bị này'. `GET /users/me (A safari) -> 200` and the session list still contains id 4345d2d9.... B did not log out A's session, which matches the expectation."
+        },
+        "revoked-row-leaves-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before the click, page_before_v1.txt on /settings lists 'Thiết bị đang đăng nhập' with 'Safari · iOS' (with its own 'Đăng xuất' button) and 'Firefox · Linux / Thiết bị này'. The observations say the operator 'Clicked button 'Đăng xuất Safari · iOS' (no confirmation dialog); without reloading, the list showed only 'Firefox · Linux''. page_v1.txt, captured at the same URL after the click, contains no 'Safari' anywhere; the device list shows only 'Firefox · Linux / Thiết bị này'. This is backed up by 'GET /account/sessions 200' returning only the Firefox session and by 'safari GET users/me 401'. The Safari row was present before the click and was absent afterwards without a reload, so the assertion holds."
+        },
+        "list-newest-first": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: import path for the shared helper failed when run from another directory\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n d=\"list-newest-first\"\n@@ -6,4 +6,4 @@\n     b=pw.chromium.launch(); u=newuser()\n     ui_login(b,u,\"firefox\"); import time; time.sleep(1.5); ui_login(b,u,\"safari\"); time.sleep(1.5)\n     c3,p3=ui_login(b,u,\"chrome\")\n-    t=settings(p3); print(t); save(d,\"page_v1.txt\",t); p3.screenshot(path=d+\"/shot_v1.png\",full_page=True)\n+    t=settings(p3); print(t); save(d,\"page_v2.txt\",t); p3.screenshot(path=d+\"/shot_v2.png\",full_page=True)\n",
+            "# v2 -> v3: v3: the Email field selector matched the tab button instead of the input\n--- script_v2.py\n+++ script_v3.py\n@@ -6,4 +6,4 @@\n     b=pw.chromium.launch(); u=newuser()\n     ui_login(b,u,\"firefox\"); import time; time.sleep(1.5); ui_login(b,u,\"safari\"); time.sleep(1.5)\n     c3,p3=ui_login(b,u,\"chrome\")\n-    t=settings(p3); print(t); save(d,\"page_v2.txt\",t); p3.screenshot(path=d+\"/shot_v2.png\",full_page=True)\n+    t=settings(p3); print(t); save(d,\"page_v3.txt\",t); p3.screenshot(path=d+\"/shot_v3.png\",full_page=True)\n",
+            "# v3 -> v4: v4: waited for page hydration before filling the login form and used a private helper file\n--- script_v3.py\n+++ script_v4.py\n@@ -1,9 +1,9 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fe33898e4d58/tester\")\n-from common import *\n+from fe_lib_mine import *\n from playwright.sync_api import sync_playwright\n d=\"list-newest-first\"\n with sync_playwright() as pw:\n     b=pw.chromium.launch(); u=newuser()\n     ui_login(b,u,\"firefox\"); import time; time.sleep(1.5); ui_login(b,u,\"safari\"); time.sleep(1.5)\n     c3,p3=ui_login(b,u,\"chrome\")\n-    t=settings(p3); print(t); save(d,\"page_v3.txt\",t); p3.screenshot(path=d+\"/shot_v3.png\",full_page=True)\n+    t=settings(p3); print(t); save(d,\"page_v4.txt\",t); p3.screenshot(path=d+\"/shot_v4.png\",full_page=True)\n"
+          ],
+          "reasoning": "run_v4.log shows the scripted logins completed ('register 201 verify 204') and the Chrome session then loaded Settings. Under 'Thiết bị đang đăng nhập' the rows run top to bottom as 'Chrome · Windows / Thiết bị này', then 'Safari · iOS', then 'Firefox · Linux', then 'Trình duyệt không xác định' (the earlier session from registration verify). Safari, logged in after Firefox, sits above Firefox. The oldest session (unknown browser, from registration) is at the bottom, so the list is ordered newest first. All rows show the same minute ('00:30 28 thg 11, 2026'), but that does not affect the observed order. v1–v3 failed in the operator's own script, while v4 reached the feature."
+        },
+        "revoke-own-current-session": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control succeeded: Firefox reload of /settings showed the account page and \"GET /users/me (control) -> 200\". The sessions list showed the Firefox session \"id\":\"3234bbf08e8b8f13b376b4f077ba08e0\" with \"current\":true (page shows \"Firefox · Linux / Thiết bị này\"). \"DELETE /account/sessions/3234bbf08e8b8f13b376b4f077ba08e0 -> 204\" shows the request was accepted. After that, the Firefox reload landed on \"http://127.0.0.1:59077/login?next=%2Fsettings\" with the login form (\"Đăng nhập để tra cứu thông tin thuốc.\"). \"GET /users/me (after) -> 401\" and \"GET /account/sessions (after) -> 401 UNAUTHORIZED\". So A was refused further use of the self-revoked session, as the assertion requires."
+        },
+        "sign-out-others-spares-other-users": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step worked. B's Chrome device list went from 'Edge · Windows' + 'Chrome · Windows' to only 'Chrome · Windows' after 'Đăng xuất mọi thiết bị khác'. B's Edge, on reload, went to 'http://127.0.0.1:59077/login?next=%2Fsettings' and showed the login form. Afterwards both of A's sessions were still signed in. A's Firefox and Safari each loaded /settings as 'QA ea9836f5 / qa-ea9836f5@example.com' and listed both 'Safari · iOS' and 'Firefox · Linux', with 'Thiết bị này' on its own device. 'A firefox GET /account/sessions 200' and 'A safari GET /account/sessions 200' each returned both session entries. A's sessions persisted through B's logout of B's other devices."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    }
+  }
+}

@@ -1,0 +1,2657 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 7f981eb..f64cc13 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -106,7 +106,7 @@ PHARMA_AUTH__OTP_SECRET=change-me-to-a-random-string-of-32-characters
+ # PHARMA_JOBS__STALE_AFTER_SECONDS=330
+ 
+ # Daily maintenance (GET /api/v1/maintenance/daily, called by Vercel Cron): expired sessions,
+-# old codes and rate-limit rows, collections of deleted organizations. Callers must send
++# old codes, collections of deleted organizations. Callers must send
+ # "Authorization: Bearer <CRON_SECRET>"; unset, every call is refused. No PHARMA_ prefix:
+ # Vercel Cron reads this exact name. Locally, `pharma-agent cleanup-sessions` and
+ # `pharma-agent corpus purge-deleted` do the same by hand.
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..08efa61 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -69,12 +69,9 @@ Cần `PHARMA_AUTH__JWT_SECRET` và `PHARMA_AUTH__CSRF_SECRET` (mỗi giá trị
+   email hoặc số điện thoại trong cài đặt (`/account/email`, `/account/phone`, kèm `/confirm`).
+   Đăng ký phải xác minh email trước khi đăng nhập bằng mật khẩu: không xác minh thì
+   `/auth/cookie/login` trả 403 `EMAIL_NOT_VERIFIED`. Xác minh đúng mã thì được đăng nhập luôn.
+-- **Giới hạn**: gửi mã tối đa 5 lần mỗi giờ cho một địa chỉ (cách nhau 60 giây cho cùng một
+-  mục đích) và 20 lần mỗi giờ cho một IP; đăng nhập sai 10 lần trong 15 phút theo email hoặc IP.
+-  Vượt giới hạn trả 429 kèm `Retry-After`.
+-  Đếm theo IP cần biết IP thật của khách: phía sau reverse proxy (Vercel, nginx) đặt
++- **IP khách**: danh sách phiên cần biết IP thật của khách: phía sau reverse proxy (Vercel, nginx) đặt
+   `PHARMA_API__TRUSTED_PROXY_HOPS` bằng số proxy tin cậy nối thêm vào `X-Forwarded-For` (Vercel: 1,
+-  vì Vercel ghi đè header bằng IP người gọi; đo bằng IP mà bucket rate limit ghi lại).
++  vì Vercel ghi đè header bằng IP người gọi; đo bằng IP mà danh sách phiên ghi lại).
+   Mặc định 0 là dùng IP của kết nối TCP và bỏ qua header, để khách không tự giả IP.
+ - **Cài đặt tài khoản**: `GET/PATCH /users/me`, `PUT /account/password`,
+   `DELETE /account/oauth/google`, `GET/DELETE /account/sessions`.
+diff --git a/backend/src/pharma_agent/api/deps.py b/backend/src/pharma_agent/api/deps.py
+index 4b6a159..4936dab 100644
+--- a/backend/src/pharma_agent/api/deps.py
++++ b/backend/src/pharma_agent/api/deps.py
+@@ -22,7 +22,6 @@ from pharma_agent.application.errors import (
+     ServiceStarting,
+ )
+ from pharma_agent.application.feedback.service import FeedbackService
+-from pharma_agent.infrastructure.auth.client_ip import request_client_ip
+ from pharma_agent.infrastructure.auth.users import (
+     SESSION_COOKIE_NAME,
+     Auth,
+@@ -160,16 +159,11 @@ def request_locale(request: Request) -> Locale:
+     return locale_from_accept_language(request.headers.get("accept-language"))
+ 
+ 
+-def client_ip(request: Request) -> str | None:
+-    return request_client_ip(request)
+-
+-
+ def current_session_token(request: Request) -> str | None:
+     return request.cookies.get(SESSION_COOKIE_NAME)
+ 
+ 
+ RequestLocale = Annotated[Locale, Depends(request_locale)]
+-ClientIp = Annotated[str | None, Depends(client_ip)]
+ CurrentSessionToken = Annotated[str | None, Depends(current_session_token)]
+ 
+ __all__ = ["MaintenanceReport", "SessionLogin"]
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index d325350..1fbe16b 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -1,6 +1,5 @@
+ """FastAPI exception handlers: every error leaves the API as application/problem+json."""
+ 
+-import math
+ import re
+ from enum import Enum
+ from http import HTTPStatus
+@@ -18,7 +17,6 @@ from pharma_agent.application.account.errors import (
+     EmailAlreadyUsed,
+     LastSignInMethod,
+     PhoneAlreadyUsed,
+-    RateLimited,
+     SessionNotFound,
+ )
+ from pharma_agent.application.corpus.errors import (
+@@ -57,7 +55,6 @@ ERROR_CODE_PATTERN = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*")
+ 
+ # Subclasses must come before their base class: the first isinstance match wins.
+ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+-    RateLimited: 429,
+     CollectionNotFoundForActor: 404,
+     SystemCollectionReadOnly: 403,
+     PublishInProgress: 409,
+@@ -127,20 +124,14 @@ async def application_error_handler(_request: Request, exc: Exception) -> Respon
+ 
+     Starlette calls exception handlers with `(request, exc)`; the request is unused.
+ 
+-    Statuses come from `STATUS_BY_ERROR` (400 when none matches); `RateLimited` also
+-    sets `Retry-After` in whole seconds.
++    Statuses come from `STATUS_BY_ERROR` (400 when none matches).
+     """
+     if not isinstance(exc, ApplicationError):
+         raise exc
+     status = next(
+         (code for kind, code in STATUS_BY_ERROR.items() if isinstance(exc, kind)), 400
+     )
+-    headers = (
+-        {"Retry-After": str(math.ceil(exc.retry_after))}
+-        if isinstance(exc, RateLimited)
+-        else None
+-    )
+-    return problem_response(status, exc.code, detail=str(exc), headers=headers)
++    return problem_response(status, exc.code, detail=str(exc))
+ 
+ 
+ async def http_exception_handler(_request: Request, exc: Exception) -> Response:
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 67b2bc9..97aaaa1 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -8,7 +8,6 @@ from fastapi import APIRouter, Depends, Response, status
+ from pydantic import BaseModel, EmailStr, Field
+ 
+ from pharma_agent.api.deps import (
+-    ClientIp,
+     ContainerDep,
+     CurrentSessionToken,
+     RequestLocale,
+@@ -108,13 +107,13 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         name="auth:email.verify_request",
+         tags=["auth"],
+         response_class=Response,
+-        responses=problem_responses(422, 429, 503),
++        responses=problem_responses(422, 503),
+     )
+     async def request_email_verification(
+-        body: EmailBody, container: ContainerDep, locale: RequestLocale, ip: ClientIp
++        body: EmailBody, container: ContainerDep, locale: RequestLocale
+     ) -> Response:
+         await require_account(container).request_email_verification(
+-            body.email, locale=locale, client_ip=ip
++            body.email, locale=locale
+         )
+         return accepted()
+ 
+@@ -124,13 +123,13 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         name="auth:email.verify",
+         tags=["auth"],
+         response_class=Response,
+-        responses=problem_responses(400, 403, 422, 429),
++        responses=problem_responses(400, 403, 422),
+     )
+     async def verify_email(
+-        body: EmailVerifyBody, container: ContainerDep, login: Login, ip: ClientIp
++        body: EmailVerifyBody, container: ContainerDep, login: Login
+     ) -> Response:
+         user_id = await require_account(container).verify_email(
+-            body.email, body.code, body.password, client_ip=ip
++            body.email, body.code, body.password
+         )
+         return await login(user_id)
+ 
+@@ -140,13 +139,13 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         name="auth:password.forgot",
+         tags=["auth"],
+         response_class=Response,
+-        responses=problem_responses(422, 429, 503),
++        responses=problem_responses(422, 503),
+     )
+     async def forgot_password(
+-        body: EmailBody, container: ContainerDep, locale: RequestLocale, ip: ClientIp
++        body: EmailBody, container: ContainerDep, locale: RequestLocale
+     ) -> Response:
+         await require_account(container).request_password_reset(
+-            body.email, locale=locale, client_ip=ip
++            body.email, locale=locale
+         )
+         return accepted()
+ 
+@@ -172,14 +171,12 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         name="auth:phone.request",
+         tags=["auth"],
+         response_class=Response,
+-        responses=problem_responses(422, 429, 503),
++        responses=problem_responses(422, 503),
+     )
+     async def request_phone_login(
+-        body: PhoneBody, container: ContainerDep, locale: RequestLocale, ip: ClientIp
++        body: PhoneBody, container: ContainerDep, locale: RequestLocale
+     ) -> Response:
+-        await require_account(container).request_phone_login(
+-            body.phone, locale=locale, client_ip=ip
+-        )
++        await require_account(container).request_phone_login(body.phone, locale=locale)
+         return accepted()
+ 
+     @router.post(
+@@ -244,17 +241,16 @@ def _add_contact_routes(router: APIRouter, UserId: Any) -> None:
+         name="account:email.request",
+         tags=["account"],
+         response_class=Response,
+-        responses=problem_responses(401, 409, 422, 429, 503),
++        responses=problem_responses(401, 409, 422, 503),
+     )
+     async def request_email_change(
+         body: EmailBody,
+         user_id: UserId,
+         container: ContainerDep,
+         locale: RequestLocale,
+-        ip: ClientIp,
+     ) -> Response:
+         await require_account(container).request_email_change(
+-            uid(user_id), body.email, locale=locale, client_ip=ip
++            uid(user_id), body.email, locale=locale
+         )
+         return accepted()
+ 
+@@ -280,17 +276,16 @@ def _add_contact_routes(router: APIRouter, UserId: Any) -> None:
+         name="account:phone.request",
+         tags=["account"],
+         response_class=Response,
+-        responses=problem_responses(401, 409, 422, 429, 503),
++        responses=problem_responses(401, 409, 422, 503),
+     )
+     async def request_phone_change(
+         body: PhoneBody,
+         user_id: UserId,
+         container: ContainerDep,
+         locale: RequestLocale,
+-        ip: ClientIp,
+     ) -> Response:
+         await require_account(container).request_phone_change(
+-            uid(user_id), body.phone, locale=locale, client_ip=ip
++            uid(user_id), body.phone, locale=locale
+         )
+         return accepted()
+ 
+diff --git a/backend/src/pharma_agent/api/routers/organizations.py b/backend/src/pharma_agent/api/routers/organizations.py
+index cc2a7c8..b222aeb 100644
+--- a/backend/src/pharma_agent/api/routers/organizations.py
++++ b/backend/src/pharma_agent/api/routers/organizations.py
+@@ -228,7 +228,7 @@ def _add_invitation_routes(router: APIRouter, current_actor: ActorDependency) ->
+         "/{organization_id}/invitations",
+         status_code=201,
+         name="invitations:create",
+-        responses=problem_responses(409, 429, 503),
++        responses=problem_responses(409, 503),
+     )
+     async def create_invitation(
+         organization_id: uuid.UUID,
+@@ -244,7 +244,7 @@ def _add_invitation_routes(router: APIRouter, current_actor: ActorDependency) ->
+     @router.post(
+         "/{organization_id}/invitations/{invitation_id}/approve",
+         name="invitations:approve",
+-        responses=problem_responses(409, 429, 503),
++        responses=problem_responses(409, 503),
+     )
+     async def approve_invitation(
+         organization_id: uuid.UUID,
+@@ -290,7 +290,7 @@ def _add_invitation_routes(router: APIRouter, current_actor: ActorDependency) ->
+     @router.post(
+         "/{organization_id}/invitations/{invitation_id}/resend",
+         name="invitations:resend",
+-        responses=problem_responses(409, 429, 503),
++        responses=problem_responses(409, 503),
+     )
+     async def resend_invitation(
+         organization_id: uuid.UUID,
+diff --git a/backend/src/pharma_agent/application/account/errors.py b/backend/src/pharma_agent/application/account/errors.py
+index c58ed6c..194bd58 100644
+--- a/backend/src/pharma_agent/application/account/errors.py
++++ b/backend/src/pharma_agent/application/account/errors.py
+@@ -1,6 +1,6 @@
+ """Errors of the account use cases; api/errors.py maps them to HTTP statuses.
+ 
+-`AccountNotFound`, `DeliveryFailed` and `RateLimited` live in application/errors.py
++`AccountNotFound` and `DeliveryFailed` live in application/errors.py
+ because other features raise them too.
+ """
+ 
+@@ -9,11 +9,10 @@ from pharma_agent.application.errors import (
+     ApplicationError,
+     DeliveryFailed,
+     InvalidInput,
+-    RateLimited,
+     ServiceUnavailable,
+ )
+ 
+-__all__ = ["AccountNotFound", "DeliveryFailed", "RateLimited"]
++__all__ = ["AccountNotFound", "DeliveryFailed"]
+ 
+ 
+ class InvalidCode(ApplicationError):
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..9739225 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -24,7 +24,6 @@ from pharma_agent.application.account.errors import (
+     PhoneCountryNotAllowed,
+     PhoneNumberInvalid,
+     PhoneSignInDisabled,
+-    RateLimited,
+     SessionNotFound,
+ )
+ from pharma_agent.application.account.messages import (
+@@ -60,7 +59,6 @@ from pharma_agent.domain.account.ports import (
+     EmailSender,
+     OneTimeCodeStore,
+     PasswordHasher,
+-    RateLimiter,
+     SessionStore,
+     SmsSender,
+ )
+@@ -69,7 +67,6 @@ from pharma_agent.domain.organizations.ports import MembershipLookup
+ from pharma_agent.domain.shared.clock import Clock
+ 
+ logger = logging.getLogger(__name__)
+-HOUR = 3600
+ 
+ 
+ class MembershipView(BaseModel):
+@@ -148,11 +145,6 @@ class AccountPolicy:
+ 
+     otp_secret: str
+     allowed_sms_regions: frozenset[str] = frozenset({"VN"})
+-    send_cooldown_seconds: int = 60
+-    sends_per_destination_per_hour: int = 5
+-    sends_per_ip_per_hour: int = 20
+-    login_failures_per_window: int = 10
+-    login_window_seconds: int = 15 * 60
+     # False when PHARMA_SMS__PROVIDER=none: phone codes are refused before any send.
+     sms_enabled: bool = True
+     # True when a Google OAuth client is configured; the settings page offers linking only then.
+@@ -167,7 +159,6 @@ class AccountService:
+         *,
+         accounts: AccountRepository,
+         codes: OneTimeCodeStore,
+-        limiter: RateLimiter,
+         email: EmailSender,
+         sms: SmsSender,
+         hasher: PasswordHasher,
+@@ -179,7 +170,6 @@ class AccountService:
+         """Wire the service; without `memberships` accounts list no organizations."""
+         self._accounts = accounts
+         self._codes = codes
+-        self._limiter = limiter
+         self._email = email
+         self._sms = sms
+         self._hasher = hasher
+@@ -190,52 +180,6 @@ class AccountService:
+ 
+     # Codes -------------------------------------------------------------------------
+ 
+-    def _send_limits(
+-        self, purpose: OtpPurpose, destination: str, client_ip: str | None
+-    ) -> list[tuple[str, int, int]]:
+-        policy = self._policy
+-        limits = [
+-            (
+-                f"otp-cooldown:{purpose.value}:{destination}",
+-                1,
+-                policy.send_cooldown_seconds,
+-            ),
+-            (f"otp-send:{destination}", policy.sends_per_destination_per_hour, HOUR),
+-        ]
+-        if client_ip is not None:
+-            limits.append(
+-                (f"otp-send-ip:{client_ip}", policy.sends_per_ip_per_hour, HOUR)
+-            )
+-        return limits
+-
+-    async def _limit_send(
+-        self, purpose: OtpPurpose, destination: str, client_ip: str | None
+-    ) -> None:
+-        """Take one send from every limit, or none of them and raise RateLimited.
+-
+-        Runs before the account is looked up, so the answer never depends on whether the
+-        address has an account. Each limit is taken atomically, so parallel requests
+-        cannot all slip under it.
+-        """
+-        taken: list[tuple[str, int]] = []
+-        for key, limit, window in self._send_limits(purpose, destination, client_ip):
+-            retry_after = await self._limiter.acquire(
+-                key, limit=limit, window_seconds=window
+-            )
+-            if retry_after is not None:
+-                for taken_key, taken_window in taken:
+-                    await self._limiter.release(taken_key, window_seconds=taken_window)
+-                raise RateLimited(retry_after)
+-            taken.append((key, window))
+-
+-    async def _refund_send(self, purpose: OtpPurpose, destination: str) -> None:
+-        """Give the address its send back: a provider failure must not cost a resend.
+-
+-        The IP keeps the count, so a failing provider cannot be hammered from one place.
+-        """
+-        for key, _, window in self._send_limits(purpose, destination, None):
+-            await self._limiter.release(key, window_seconds=window)
+-
+     async def _deliver_code(
+         self,
+         purpose: OtpPurpose,
+@@ -267,7 +211,6 @@ class AccountService:
+         except DeliveryError as exc:
+             await self._codes.revoke(code_id, now)
+             logger.warning("could not deliver a %s code: %s", purpose.value, exc)
+-            await self._refund_send(purpose, destination)
+             raise DeliveryFailed("the code could not be delivered, try again") from exc
+ 
+     async def _consume(
+@@ -304,26 +247,22 @@ class AccountService:
+ 
+     # Email verification ------------------------------------------------------------
+ 
+-    async def request_email_verification(
+-        self, email: str, *, locale: Locale, client_ip: str | None
+-    ) -> None:
++    async def request_email_verification(self, email: str, *, locale: Locale) -> None:
+         """Email a verification code when the address has an unverified account.
+ 
+         Answers the same whether or not the account exists.
+ 
+         Raises:
+-            RateLimited: If the address or the client IP sent too many codes.
+             DeliveryFailed: If the email could not be sent.
+         """
+         address = normalize_email(email)
+-        await self._limit_send(OtpPurpose.VERIFY_EMAIL, address, client_ip)
+         user = await self._accounts.get_by_email(address)
+         if user is None or user.email_verified:
+             return
+         await self._deliver_code(OtpPurpose.VERIFY_EMAIL, address, user.id, locale)
+ 
+     async def verify_email(
+-        self, email: str, code: str, password: str | None, *, client_ip: str | None
++        self, email: str, code: str, password: str | None
+     ) -> uuid.UUID:
+         """Prove the inbox and sign in, which also needs the account's password.
+ 
+@@ -332,7 +271,6 @@ class AccountService:
+         password the way in is a password reset, which replaces it.
+         """
+         address = normalize_email(email)
+-        await self.check_login_allowed(address, client_ip)
+         user = await self._accounts.get_by_email(address)
+         if user is not None and user.password_set:
+             hashed = await self._accounts.hashed_password(user.id)
+@@ -341,7 +279,6 @@ class AccountService:
+                 or hashed is None
+                 or not self._hasher.verify(password, hashed)
+             ):
+-                await self.record_login_failure(address, client_ip)
+                 raise InvalidCredentials("the email or password is wrong")
+         record = await self._consume(OtpPurpose.VERIFY_EMAIL, address, code)
+         if user is None or user.id != record.user_id:
+@@ -353,19 +290,15 @@ class AccountService:
+ 
+     # Password reset ----------------------------------------------------------------
+ 
+-    async def request_password_reset(
+-        self, email: str, *, locale: Locale, client_ip: str | None
+-    ) -> None:
++    async def request_password_reset(self, email: str, *, locale: Locale) -> None:
+         """Email a password reset code when the address has an active account.
+ 
+         Answers the same whether or not the account exists.
+ 
+         Raises:
+-            RateLimited: If the address or the client IP sent too many codes.
+             DeliveryFailed: If the email could not be sent.
+         """
+         address = normalize_email(email)
+-        await self._limit_send(OtpPurpose.RESET_PASSWORD, address, client_ip)
+         user = await self._accounts.get_by_email(address)
+         if user is None or not user.is_active:
+             return
+@@ -397,21 +330,17 @@ class AccountService:
+ 
+     # Phone sign-in -----------------------------------------------------------------
+ 
+-    async def request_phone_login(
+-        self, phone: str, *, locale: Locale, client_ip: str | None
+-    ) -> None:
++    async def request_phone_login(self, phone: str, *, locale: Locale) -> None:
+         """Text a sign-in code to a phone number, with or without an account.
+ 
+         Raises:
+             PhoneSignInDisabled: If SMS is turned off.
+             PhoneNumberInvalid: If the number is not valid.
+             PhoneCountryNotAllowed: If SMS cannot be sent to its country.
+-            RateLimited: If the number or the client IP sent too many codes.
+             DeliveryFailed: If the SMS could not be sent.
+         """
+         self._require_sms()
+         number = self._phone(phone)
+-        await self._limit_send(OtpPurpose.PHONE_LOGIN, number, client_ip)
+         user = await self._accounts.get_by_phone(number)
+         await self._deliver_code(
+             OtpPurpose.PHONE_LOGIN, number, None if user is None else user.id, locale
+@@ -448,38 +377,6 @@ class AccountService:
+             raise AccountDisabled("this account is disabled")
+         return user.id
+ 
+-    # Password sign-in throttle (called by the fastapi-users UserManager) ----------
+-
+-    def _login_keys(self, email: str, client_ip: str | None) -> list[str]:
+-        keys = [f"login:{normalize_email(email)}"]
+-        if client_ip is not None:
+-            keys.append(f"login-ip:{client_ip}")
+-        return keys
+-
+-    async def check_login_allowed(self, email: str, client_ip: str | None) -> None:
+-        """Refuse a password sign-in while the email or IP has too many recent failures.
+-
+-        Raises:
+-            RateLimited: If either limit is reached.
+-        """
+-        for key in self._login_keys(email, client_ip):
+-            retry_after = await self._limiter.check(
+-                key,
+-                limit=self._policy.login_failures_per_window,
+-                window_seconds=self._policy.login_window_seconds,
+-            )
+-            if retry_after is not None:
+-                raise RateLimited(retry_after)
+-
+-    async def record_login_failure(self, email: str, client_ip: str | None) -> None:
+-        """Count a failed password sign-in against the email and the client IP."""
+-        for key in self._login_keys(email, client_ip):
+-            await self._limiter.hit(
+-                key,
+-                limit=self._policy.login_failures_per_window,
+-                window_seconds=self._policy.login_window_seconds,
+-            )
+-
+     # Profile and contact changes ----------------------------------------------------
+ 
+     async def _require(self, user_id: uuid.UUID) -> AccountUser:
+@@ -524,21 +421,18 @@ class AccountService:
+         return await self.get_account(user_id)
+ 
+     async def request_email_change(
+-        self, user_id: uuid.UUID, email: str, *, locale: Locale, client_ip: str | None
++        self, user_id: uuid.UUID, email: str, *, locale: Locale
+     ) -> None:
+         """Email a code that confirms a new sign-in email.
+ 
+         Raises:
+             AccountNotFound: If the user does not exist.
+-            RateLimited: If the address or the client IP sent too many codes.
+             EmailAlreadyUsed: If another account has the address.
+             InvalidInput: If it is already the user's verified email.
+             DeliveryFailed: If the email could not be sent.
+         """
+         user = await self._require(user_id)
+         address = normalize_email(email)
+-        # Limit first: the 409 below tells a signed-in user which addresses have accounts.
+-        await self._limit_send(OtpPurpose.CHANGE_EMAIL, address, client_ip)
+         owner = await self._accounts.get_by_email(address)
+         if owner is not None and owner.id != user_id:
+             raise EmailAlreadyUsed("this email belongs to another account")
+@@ -585,7 +479,7 @@ class AccountService:
+         return await self.get_account(user_id)
+ 
+     async def request_phone_change(
+-        self, user_id: uuid.UUID, phone: str, *, locale: Locale, client_ip: str | None
++        self, user_id: uuid.UUID, phone: str, *, locale: Locale
+     ) -> None:
+         """Text a code that confirms a new phone number.
+ 
+@@ -594,14 +488,12 @@ class AccountService:
+             PhoneSignInDisabled: If SMS is turned off.
+             PhoneNumberInvalid: If the number is not valid.
+             PhoneCountryNotAllowed: If SMS cannot be sent to its country.
+-            RateLimited: If the number or the client IP sent too many codes.
+             PhoneAlreadyUsed: If another account has the number.
+             DeliveryFailed: If the SMS could not be sent.
+         """
+         await self._require(user_id)
+         self._require_sms()
+         number = self._phone(phone)
+-        await self._limit_send(OtpPurpose.CHANGE_PHONE, number, client_ip)
+         owner = await self._accounts.get_by_phone(number)
+         if owner is not None and owner.id != user_id:
+             raise PhoneAlreadyUsed("this phone number belongs to another account")
+diff --git a/backend/src/pharma_agent/application/errors.py b/backend/src/pharma_agent/application/errors.py
+index 38ab797..703e7fd 100644
+--- a/backend/src/pharma_agent/application/errors.py
++++ b/backend/src/pharma_agent/application/errors.py
+@@ -1,6 +1,3 @@
+-import math
+-
+-
+ class ApplicationError(Exception):
+     """Base of every use-case error; `code` is the stable machine-readable error code."""
+ 
+@@ -13,17 +10,6 @@ class AccountNotFound(ApplicationError):
+     code = "ACCOUNT_NOT_FOUND"
+ 
+ 
+-class RateLimited(ApplicationError):
+-    """Too many requests; the caller should retry after `retry_after` seconds."""
+-
+-    code = "RATE_LIMITED"
+-
+-    def __init__(self, retry_after: float) -> None:
+-        """Store the wait in seconds; the message rounds it up to whole seconds."""
+-        super().__init__(f"try again in {math.ceil(retry_after)} seconds")
+-        self.retry_after = retry_after
+-
+-
+ class ForbiddenRole(ApplicationError):
+     """The actor sees the resource but their role does not allow the change."""
+ 
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..4836888 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -10,7 +10,7 @@ from datetime import datetime
+ 
+ from pydantic import BaseModel
+ 
+-from pharma_agent.application.errors import DeliveryFailed, RateLimited
++from pharma_agent.application.errors import DeliveryFailed
+ from pharma_agent.application.mail import Locale
+ from pharma_agent.application.organizations.errors import (
+     AlreadyMember,
+@@ -31,7 +31,6 @@ from pharma_agent.domain.account.ports import (
+     AccountRepository,
+     DeliveryError,
+     EmailSender,
+-    RateLimiter,
+ )
+ from pharma_agent.domain.audit.models import AuditAction, new_event
+ from pharma_agent.domain.audit.ports import AuditLog
+@@ -52,16 +51,12 @@ from pharma_agent.domain.organizations.ports import (
+ from pharma_agent.domain.shared.clock import Clock
+ from pharma_agent.domain.shared.transaction import Transaction, TransactionFactory
+ 
+-HOUR = 3600
+-
+ 
+ @dataclass(frozen=True)
+ class InvitationPolicy:
+     """Invitation settings: the frontend URL links point to, and hourly send limits."""
+ 
+     frontend_url: str
+-    invites_per_inviter_per_hour: int = 20
+-    invites_per_email_per_hour: int = 5
+ 
+ 
+ class InvitationView(BaseModel):
+@@ -105,18 +100,16 @@ class InvitationService:
+         audit: AuditLog,
+         tx: TransactionFactory,
+         email: EmailSender,
+-        limiter: RateLimiter,
+         clock: Clock,
+         policy: InvitationPolicy,
+     ) -> None:
+-        """Wire the service to its repositories, audit log, mail sender, limiter and clock."""
++        """Wire the service to its repositories, audit log, mail sender and clock."""
+         self._organizations = organizations
+         self._invitations = invitations
+         self._accounts = accounts
+         self._audit = audit
+         self._tx = tx
+         self._email = email
+-        self._limiter = limiter
+         self._clock = clock
+         self._policy = policy
+ 
+@@ -195,7 +188,6 @@ class InvitationService:
+             ForbiddenRole: If the actor may not invite with `role`.
+             AlreadyMember: If the address belongs to a member.
+             InvitationAlreadyOpen: If an invitation to the address is already open.
+-            RateLimited: If the inviter or the address got too many invitations.
+             DeliveryFailed: If the email could not be sent.
+         """
+         organization = await self._organization(actor, organization_id)
+@@ -260,7 +252,6 @@ class InvitationService:
+ 
+         A delivery failure raises, so the transaction rolls back and nothing is marked sent.
+         """
+-        await self._limit(actor.user_id, invitation.email)
+         token = generate_invitation_token()
+         now = self._clock.now()
+         sent = replace(
+@@ -290,22 +281,6 @@ class InvitationService:
+             raise DeliveryFailed("the invitation could not be sent, try again") from exc
+         return sent
+ 
+-    async def _limit(self, inviter: uuid.UUID, email: str) -> None:
+-        limits = [
+-            (f"invite-by:{inviter}", self._policy.invites_per_inviter_per_hour),
+-            (f"invite-to:{email}", self._policy.invites_per_email_per_hour),
+-        ]
+-        taken: list[str] = []
+-        for key, limit in limits:
+-            retry_after = await self._limiter.acquire(
+-                key, limit=limit, window_seconds=HOUR
+-            )
+-            if retry_after is not None:
+-                for done in taken:
+-                    await self._limiter.release(done, window_seconds=HOUR)
+-                raise RateLimited(retry_after)
+-            taken.append(key)
+-
+     async def _decide(
+         self,
+         actor: Actor,
+@@ -335,7 +310,6 @@ class InvitationService:
+             InvitationNotFound: If the invitation is not one of the organization's.
+             InvitationNotPending: If it no longer waits for approval.
+             ForbiddenRole: If the actor is not an owner or editor.
+-            RateLimited: If the inviter or the address got too many invitations.
+             DeliveryFailed: If the email could not be sent.
+         """
+         organization, invitation = await self._decide(
+diff --git a/backend/src/pharma_agent/cli.py b/backend/src/pharma_agent/cli.py
+index 8d72422..1cbfd3e 100644
+--- a/backend/src/pharma_agent/cli.py
++++ b/backend/src/pharma_agent/cli.py
+@@ -279,7 +279,7 @@ def export_openapi(
+ 
+ @app.command("cleanup-sessions")
+ def cleanup_sessions() -> None:
+-    """Xóa phiên đăng nhập hết hạn, mã OTP và bộ đếm giới hạn cũ."""
++    """Xóa phiên đăng nhập hết hạn, và mã OTP cũ."""
+     settings = load_settings()
+     lifetime = settings.auth.session_lifetime_seconds
+     cleanup = asyncio.run(
+@@ -288,9 +288,7 @@ def cleanup_sessions() -> None:
+         )
+     )
+     typer.echo(f"deleted {cleanup.sessions} sessions older than {lifetime} seconds")
+-    typer.echo(
+-        f"deleted {cleanup.codes} codes and {cleanup.rate_limit_buckets} rate limit buckets"
+-    )
++    typer.echo(f"deleted {cleanup.codes} codes")
+ 
+ 
+ superadmin_app = typer.Typer(
+diff --git a/backend/src/pharma_agent/domain/account/ports.py b/backend/src/pharma_agent/domain/account/ports.py
+index 3211e55..4884759 100644
+--- a/backend/src/pharma_agent/domain/account/ports.py
++++ b/backend/src/pharma_agent/domain/account/ports.py
+@@ -109,36 +109,6 @@ class OneTimeCodeStore(Protocol):
+         ...
+ 
+ 
+-class RateLimiter(Protocol):
+-    """Counters over windows that open at the first counted action of a key.
+-
+-    A window lasts `window_seconds` from that action, so a burst cannot straddle a clock
+-    boundary; the next action after it closes opens a new one.
+-    """
+-
+-    async def check(self, key: str, *, limit: int, window_seconds: int) -> float | None:
+-        """Seconds until `key` may act again, or None while it is under `limit`."""
+-        ...
+-
+-    async def hit(self, key: str, *, limit: int, window_seconds: int) -> float | None:
+-        """Count one action; seconds to wait if this action went over `limit`."""
+-        ...
+-
+-    async def acquire(
+-        self, key: str, *, limit: int, window_seconds: int
+-    ) -> float | None:
+-        """Count one action only while under `limit`, atomically.
+-
+-        Returns None when the action was counted, or the seconds to wait when it was
+-        refused; a refusal counts nothing, so parallel callers can never overshoot.
+-        """
+-        ...
+-
+-    async def release(self, key: str, *, window_seconds: int) -> None:
+-        """Give back one action counted by `acquire` in the current window."""
+-        ...
+-
+-
+ class EmailSender(Protocol):
+     """Sends account emails."""
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/account_factory.py b/backend/src/pharma_agent/infrastructure/account_factory.py
+index d8615fa..6f20b27 100644
+--- a/backend/src/pharma_agent/infrastructure/account_factory.py
++++ b/backend/src/pharma_agent/infrastructure/account_factory.py
+@@ -17,9 +17,6 @@ from pharma_agent.infrastructure.persistence.postgres.one_time_codes import (
+ from pharma_agent.infrastructure.persistence.postgres.organization_repository import (
+     PostgresOrganizationRepository,
+ )
+-from pharma_agent.infrastructure.persistence.postgres.rate_limiter import (
+-    PostgresRateLimiter,
+-)
+ from pharma_agent.infrastructure.persistence.postgres.session_store import (
+     PostgresSessionStore,
+ )
+@@ -35,8 +32,6 @@ def account_policy(settings: Settings) -> AccountPolicy:
+     return AccountPolicy(
+         otp_secret=settings.auth.require_otp_secret(),
+         allowed_sms_regions=frozenset(settings.sms.allowed_country_codes),
+-        sends_per_ip_per_hour=settings.auth.code_sends_per_ip_per_hour,
+-        login_failures_per_window=settings.auth.login_failures_per_window,
+         sms_enabled=settings.sms.provider != "none",
+         google_enabled=settings.auth.google_enabled,
+     )
+@@ -58,7 +53,6 @@ def build_account_service(
+     return AccountService(
+         accounts=PostgresAccountRepository(sessions),
+         codes=PostgresOneTimeCodeStore(sessions),
+-        limiter=PostgresRateLimiter(sessions, clock),
+         email=email if email is not None else build_email_sender(settings.email),
+         # The only SMS sender so far; PHARMA_SMS__PROVIDER=none turns phone sign-in off.
+         sms=sms if sms is not None else LogSmsSender(),
+diff --git a/backend/src/pharma_agent/infrastructure/auth/client_ip.py b/backend/src/pharma_agent/infrastructure/auth/client_ip.py
+index fcd22e1..78e9456 100644
+--- a/backend/src/pharma_agent/infrastructure/auth/client_ip.py
++++ b/backend/src/pharma_agent/infrastructure/auth/client_ip.py
+@@ -1,4 +1,4 @@
+-"""The caller's IP, for per-IP limits and the session list.
++"""The caller's IP, for the session list.
+ 
+ Behind a reverse proxy the TCP peer is the proxy, so every user would share one IP.
+ `X-Forwarded-For` names the real client, but only the entries added by proxies we run can
+diff --git a/backend/src/pharma_agent/infrastructure/auth/session_cleanup.py b/backend/src/pharma_agent/infrastructure/auth/session_cleanup.py
+index 5d04e6d..5b1ea2c 100644
+--- a/backend/src/pharma_agent/infrastructure/auth/session_cleanup.py
++++ b/backend/src/pharma_agent/infrastructure/auth/session_cleanup.py
+@@ -27,23 +27,16 @@ async def delete_expired_access_tokens(conninfo: str, *, lifetime_seconds: int)
+ _DELETE_STALE_CODES = (
+     "DELETE FROM one_time_codes WHERE expires_at < now() - interval '1 day'"
+ )
+-_DELETE_STALE_BUCKETS = (
+-    "DELETE FROM rate_limit_buckets WHERE window_start < now() - interval '1 day'"
+-)
+-
+ 
+-async def delete_stale_account_rows(conninfo: str) -> tuple[int, int]:
+-    """Delete codes expired over a day ago and rate-limit windows older than a day.
+ 
+-    The longest window is one hour, so a day-old bucket never limits anything.
+-    """
++async def delete_stale_account_rows(conninfo: str) -> int:
++    """Delete codes expired over a day ago."""
+     async with (
+         await AsyncConnection.connect(conninfo) as connection,
+         connection.transaction(),
+     ):
+         codes = await connection.execute(_DELETE_STALE_CODES)
+-        buckets = await connection.execute(_DELETE_STALE_BUCKETS)
+-    return codes.rowcount, buckets.rowcount
++    return codes.rowcount
+ 
+ 
+ @dataclass(frozen=True)
+@@ -52,7 +45,6 @@ class AccountCleanup:
+ 
+     sessions: int
+     codes: int
+-    rate_limit_buckets: int
+ 
+ 
+ async def clean_account_tables(
+@@ -62,5 +54,5 @@ async def clean_account_tables(
+     sessions = await delete_expired_access_tokens(
+         conninfo, lifetime_seconds=session_lifetime_seconds
+     )
+-    codes, buckets = await delete_stale_account_rows(conninfo)
+-    return AccountCleanup(sessions=sessions, codes=codes, rate_limit_buckets=buckets)
++    codes = await delete_stale_account_rows(conninfo)
++    return AccountCleanup(sessions=sessions, codes=codes)
+diff --git a/backend/src/pharma_agent/infrastructure/auth/users.py b/backend/src/pharma_agent/infrastructure/auth/users.py
+index 9373a4f..8f6ce1f 100644
+--- a/backend/src/pharma_agent/infrastructure/auth/users.py
++++ b/backend/src/pharma_agent/infrastructure/auth/users.py
+@@ -30,7 +30,7 @@ from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDataba
+ from httpx_oauth.clients.google import GoogleOAuth2
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
+-from pharma_agent.application.account.errors import DeliveryFailed, RateLimited
++from pharma_agent.application.account.errors import DeliveryFailed
+ from pharma_agent.application.account.messages import locale_from_accept_language
+ from pharma_agent.application.account.service import AccountService
+ from pharma_agent.domain.account.passwords import password_problem
+@@ -75,10 +75,9 @@ def _already_exists() -> HTTPException:
+ 
+ 
+ class UserManager(UUIDIDMixin, BaseUserManager[UserTable, uuid.UUID]):
+-    """User manager with the app's password, login-limit and OAuth linking rules.
++    """User manager with the app's password and OAuth linking rules.
+ 
+-    Without an AccountService, login is not rate limited and no verification code is
+-    sent after registration.
++    Without an AccountService, no verification code is sent after registration.
+     """
+ 
+     def __init__(
+@@ -117,21 +116,15 @@ class UserManager(UUIDIDMixin, BaseUserManager[UserTable, uuid.UUID]):
+     async def authenticate(
+         self, credentials: OAuth2PasswordRequestForm
+     ) -> UserTable | None:
+-        """Check email and password, counting failures per account and client IP.
++        """Check email and password.
+ 
+         Returns None on wrong credentials.
+ 
+         Raises:
+             HTTPException: 403 EMAIL_NOT_VERIFIED when the email is not verified yet.
+-            RateLimited: When the AccountService refuses further attempts.
+         """
+-        ip = _client_ip(self._request)
+-        if self._account is not None:
+-            await self._account.check_login_allowed(credentials.username, ip)
+         user = await super().authenticate(credentials)
+         if user is None:
+-            if self._account is not None:
+-                await self._account.record_login_failure(credentials.username, ip)
+             return None
+         if user.email_verified_at is None:
+             raise HTTPException(status_code=403, detail="EMAIL_NOT_VERIFIED")
+@@ -143,7 +136,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[UserTable, uuid.UUID]):
+     ) -> None:
+         """Send an email verification code to the new account.
+ 
+-        A rate limit or delivery failure is only logged; the user can ask again later.
++        A delivery failure is only logged; the user can ask again later.
+         """
+         if self._account is None or not user.email:
+             return
+@@ -151,10 +144,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[UserTable, uuid.UUID]):
+             None if request is None else request.headers.get("accept-language")
+         )
+         try:
+-            await self._account.request_email_verification(
+-                user.email, locale=locale, client_ip=_client_ip(request)
+-            )
+-        except (RateLimited, DeliveryFailed) as exc:
++            await self._account.request_email_verification(user.email, locale=locale)
++        except DeliveryFailed as exc:
+             # The user can ask for the code again from the verification step.
+             logger.warning("no verification code after registration: %s", exc)
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/maintenance.py b/backend/src/pharma_agent/infrastructure/maintenance.py
+index 7222591..a894561 100644
+--- a/backend/src/pharma_agent/infrastructure/maintenance.py
++++ b/backend/src/pharma_agent/infrastructure/maintenance.py
+@@ -20,7 +20,6 @@ class MaintenanceReport(BaseModel):
+ 
+     sessions_deleted: int
+     codes_deleted: int
+-    rate_limit_buckets_deleted: int
+     collections_purged: int
+ 
+ 
+@@ -50,6 +49,5 @@ class Maintenance:
+         return MaintenanceReport(
+             sessions_deleted=accounts.sessions,
+             codes_deleted=accounts.codes,
+-            rate_limit_buckets_deleted=accounts.rate_limit_buckets,
+             collections_purged=purged,
+         )
+diff --git a/backend/src/pharma_agent/infrastructure/organizations_factory.py b/backend/src/pharma_agent/infrastructure/organizations_factory.py
+index cc7f9ca..90609b7 100644
+--- a/backend/src/pharma_agent/infrastructure/organizations_factory.py
++++ b/backend/src/pharma_agent/infrastructure/organizations_factory.py
+@@ -26,9 +26,6 @@ from pharma_agent.infrastructure.persistence.postgres.invitation_repository impo
+ from pharma_agent.infrastructure.persistence.postgres.organization_repository import (
+     PostgresOrganizationRepository,
+ )
+-from pharma_agent.infrastructure.persistence.postgres.rate_limiter import (
+-    PostgresRateLimiter,
+-)
+ from pharma_agent.infrastructure.persistence.postgres.session_store import (
+     PostgresSessionStore,
+ )
+@@ -76,7 +73,6 @@ def build_organization_services(
+             audit=audit,
+             tx=tx,
+             email=email if email is not None else build_email_sender(settings.email),
+-            limiter=PostgresRateLimiter(sessions, clock),
+             clock=clock,
+             policy=InvitationPolicy(frontend_url=settings.auth.frontend_url),
+         ),
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_rate_limit_buckets.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_rate_limit_buckets.py
+new file mode 100644
+index 0000000..694647c
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_rate_limit_buckets.py
+@@ -0,0 +1,32 @@
++"""Drop the rate-limit counters: nothing limits sends or sign-in attempts any more.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 12:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    """Drop the rate limit buckets table."""
++    op.drop_table("rate_limit_buckets")
++
++
++def downgrade() -> None:
++    """Recreate the rate limit buckets table, empty."""
++    op.create_table(
++        "rate_limit_buckets",
++        sa.Column("key", sa.String(length=200), nullable=False),
++        sa.Column("window_start", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("count", sa.Integer(), nullable=False),
++        sa.PrimaryKeyConstraint("key", name=op.f("pk_rate_limit_buckets")),
++    )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/rate_limiter.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/rate_limiter.py
+deleted file mode 100644
+index d71e316..0000000
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/rate_limiter.py
++++ /dev/null
+@@ -1,126 +0,0 @@
+-"""RateLimiter over `rate_limit_buckets`: one row per key, its window opened by the first action."""
+-
+-from datetime import datetime, timedelta
+-
+-from sqlalchemy import ColumnElement, case, func, select, update
+-from sqlalchemy.dialects.postgresql import insert
+-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+-from sqlalchemy.sql.dml import ReturningInsert
+-
+-from pharma_agent.domain.shared.clock import Clock
+-from pharma_agent.infrastructure.persistence.postgres.tables import RateLimitBucketTable
+-
+-_bucket = RateLimitBucketTable.__table__.c
+-
+-
+-def _expired(now: datetime, window_seconds: int) -> ColumnElement[bool]:
+-    return _bucket.window_start <= now - timedelta(seconds=window_seconds)
+-
+-
+-def _count_one(
+-    key: str, now: datetime, window_seconds: int, *, limit: int | None
+-) -> ReturningInsert[tuple[datetime, int]]:
+-    """Count one action for `key`; a closed window restarts at `now`.
+-
+-    With `limit`, an open window already at the limit is left alone and no row comes
+-    back. The row lock taken by ON CONFLICT makes the check and the count one step.
+-    """
+-    expired = _expired(now, window_seconds)
+-    statement = insert(RateLimitBucketTable).values(key=key, window_start=now, count=1)
+-    return statement.on_conflict_do_update(
+-        index_elements=[_bucket.key],
+-        set_={
+-            "window_start": case((expired, now), else_=_bucket.window_start),
+-            "count": case((expired, 1), else_=_bucket.count + 1),
+-        },
+-        where=None if limit is None else expired | (_bucket.count < limit),
+-    ).returning(_bucket.window_start, _bucket.count)
+-
+-
+-def _wait(window_start: datetime, now: datetime, window_seconds: int) -> float:
+-    end = window_start + timedelta(seconds=window_seconds)
+-    # A refusal always asks for some wait, even as the window is closing.
+-    return max((end - now).total_seconds(), 1.0)
+-
+-
+-class PostgresRateLimiter:
+-    """RateLimiter with one `rate_limit_buckets` row per key."""
+-
+-    def __init__(
+-        self, sessions: async_sessionmaker[AsyncSession], clock: Clock
+-    ) -> None:
+-        """Count in sessions from `sessions`, reading the time from `clock`."""
+-        self._sessions = sessions
+-        self._clock = clock
+-
+-    async def _open_window(
+-        self, session: AsyncSession, key: str, now: datetime, window_seconds: int
+-    ) -> tuple[datetime, int] | None:
+-        row = (
+-            await session.execute(
+-                select(_bucket.window_start, _bucket.count).where(
+-                    _bucket.key == key, ~_expired(now, window_seconds)
+-                )
+-            )
+-        ).one_or_none()
+-        if row is None:
+-            return None
+-        window_start, count = row
+-        return window_start, count
+-
+-    async def check(self, key: str, *, limit: int, window_seconds: int) -> float | None:
+-        """Seconds until `key` may act again, or None while it is under `limit`.
+-
+-        Counts nothing.
+-        """
+-        now = self._clock.now()
+-        async with self._sessions() as session:
+-            window = await self._open_window(session, key, now, window_seconds)
+-        if window is None or window[1] < limit:
+-            return None
+-        return _wait(window[0], now, window_seconds)
+-
+-    async def hit(self, key: str, *, limit: int, window_seconds: int) -> float | None:
+-        """Count one action; seconds to wait if this action went over `limit`."""
+-        now = self._clock.now()
+-        async with self._sessions.begin() as session:
+-            result = await session.execute(
+-                _count_one(key, now, window_seconds, limit=None)
+-            )
+-            window_start, count = result.one()
+-        if count > limit:
+-            return _wait(window_start, now, window_seconds)
+-        return None
+-
+-    async def acquire(
+-        self, key: str, *, limit: int, window_seconds: int
+-    ) -> float | None:
+-        """Count one action only while under `limit`, atomically.
+-
+-        Returns:
+-            None when the action was counted, or the seconds to wait when it was refused; a
+-            refusal counts nothing.
+-        """
+-        now = self._clock.now()
+-        async with self._sessions.begin() as session:
+-            counted = (
+-                await session.execute(_count_one(key, now, window_seconds, limit=limit))
+-            ).one_or_none()
+-            if counted is not None:
+-                return None
+-            window = await self._open_window(session, key, now, window_seconds)
+-        return (
+-            float(window_seconds)
+-            if window is None
+-            else _wait(window[0], now, window_seconds)
+-        )
+-
+-    async def release(self, key: str, *, window_seconds: int) -> None:
+-        """Give back one action in the current window, never going below zero."""
+-        now = self._clock.now()
+-        async with self._sessions.begin() as session:
+-            await session.execute(
+-                update(RateLimitBucketTable)
+-                .where(_bucket.key == key, ~_expired(now, window_seconds))
+-                .values(count=func.greatest(_bucket.count - 1, 0))
+-            )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index 8203329..1c90791 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -255,21 +255,6 @@ class OneTimeCodeTable(Base):
+     )
+ 
+ 
+-class RateLimitBucketTable(Base):
+-    """One counter per key behind domain/account/ports.RateLimiter.
+-
+-    The window opens at the key's first action and lasts the caller's window length.
+-    """
+-
+-    __tablename__ = "rate_limit_buckets"
+-
+-    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+-    window_start: Mapped[datetime] = mapped_column(
+-        DateTime(timezone=True), nullable=False
+-    )
+-    count: Mapped[int] = mapped_column(Integer, nullable=False)
+-
+-
+ class OrganizationTable(Base):
+     """An organization with its optional quota overrides; NULL uses the configured default."""
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/settings.py b/backend/src/pharma_agent/infrastructure/settings.py
+index 412e7ef..b430902 100644
+--- a/backend/src/pharma_agent/infrastructure/settings.py
++++ b/backend/src/pharma_agent/infrastructure/settings.py
+@@ -205,7 +205,7 @@ class PostgresSettings(BaseModel):
+ 
+ 
+ class AuthSettings(BaseModel):
+-    """Sessions, secrets, Google sign-in and account rate limits.
++    """Sessions, secrets and Google sign-in.
+ 
+     The JWT, CSRF and OTP secrets must be at least 32 characters when set.
+     """
+@@ -219,11 +219,6 @@ class AuthSettings(BaseModel):
+     google_client_id: str | None = None
+     google_client_secret: SecretStr | None = None
+     frontend_url: str = "http://localhost:3000"
+-    # One-time codes sent from one client address per hour. A local demo sends every
+-    # account's codes from the machine running it, so compose.demo.yaml raises it.
+-    code_sends_per_ip_per_hour: int = Field(default=20, ge=1)
+-    # Failed sign-ins per account and per client address in the login window (15 minutes).
+-    login_failures_per_window: int = Field(default=10, ge=1)
+ 
+     @field_validator("jwt_secret", "csrf_secret", "otp_secret")
+     @classmethod
+diff --git a/backend/tests/account_fakes.py b/backend/tests/account_fakes.py
+index 3f3d45a..b3de77f 100644
+--- a/backend/tests/account_fakes.py
++++ b/backend/tests/account_fakes.py
+@@ -247,47 +247,6 @@ class InMemoryCodes(OneTimeCodeStore):
+         self._row(code_id).consumed_at = now
+ 
+ 
+-class InMemoryLimiter:
+-    def __init__(self, clock: MutableClock) -> None:
+-        self._clock = clock
+-        self.windows: dict[str, tuple[datetime, int]] = {}
+-
+-    def _window(self, key: str, window_seconds: int) -> tuple[datetime, int] | None:
+-        window = self.windows.get(key)
+-        now = self._clock.now()
+-        if window is None or now >= window[0] + timedelta(seconds=window_seconds):
+-            return None
+-        return window
+-
+-    def _left(self, start: datetime, window_seconds: int) -> float:
+-        end = start + timedelta(seconds=window_seconds)
+-        return (end - self._clock.now()).total_seconds()
+-
+-    async def check(self, key: str, *, limit: int, window_seconds: int) -> float | None:
+-        window = self._window(key, window_seconds)
+-        if window is None or window[1] < limit:
+-            return None
+-        return self._left(window[0], window_seconds)
+-
+-    async def hit(self, key: str, *, limit: int, window_seconds: int) -> float | None:
+-        start, count = self._window(key, window_seconds) or (self._clock.now(), 0)
+-        self.windows[key] = (start, count + 1)
+-        return self._left(start, window_seconds) if count + 1 > limit else None
+-
+-    async def acquire(
+-        self, key: str, *, limit: int, window_seconds: int
+-    ) -> float | None:
+-        refused = await self.check(key, limit=limit, window_seconds=window_seconds)
+-        if refused is None:
+-            await self.hit(key, limit=limit, window_seconds=window_seconds)
+-        return refused
+-
+-    async def release(self, key: str, *, window_seconds: int) -> None:
+-        window = self._window(key, window_seconds)
+-        if window is not None:
+-            self.windows[key] = (window[0], max(window[1] - 1, 0))
+-
+-
+ @dataclass(frozen=True)
+ class SentEmail:
+     to: str
+@@ -374,7 +333,6 @@ def build_account_service(
+     service = AccountService(
+         accounts=fakes.accounts,
+         codes=fakes.codes,
+-        limiter=InMemoryLimiter(fakes.clock),
+         email=fakes.email,
+         sms=fakes.sms,
+         hasher=PlainHasher(),
+diff --git a/backend/tests/api/postgres_app.py b/backend/tests/api/postgres_app.py
+index e9f73b1..8f6e588 100644
+--- a/backend/tests/api/postgres_app.py
++++ b/backend/tests/api/postgres_app.py
+@@ -69,10 +69,8 @@ async def postgres_app(
+     """`index` replaces the in-memory vector index, for tests on a real Qdrant."""
+     database = Database(dsn, pool_size=2)
+     outbox = AppOutbox()
+-    # Every test client shares one fake IP and the database lives for the whole session,
+-    # so counters from earlier tests would trip the per-IP limits.
+     async with database.engine.begin() as connection:
+-        await connection.execute(text("TRUNCATE rate_limit_buckets, one_time_codes"))
++        await connection.execute(text("TRUNCATE one_time_codes"))
+     settings = Settings(
+         _env_file=None,
+         auth={
+diff --git a/backend/tests/api/test_account_api_postgres.py b/backend/tests/api/test_account_api_postgres.py
+index 0280d7e..68424df 100644
+--- a/backend/tests/api/test_account_api_postgres.py
++++ b/backend/tests/api/test_account_api_postgres.py
+@@ -1,5 +1,4 @@
+ import pytest
+-from sqlalchemy import text
+ 
+ from pharma_agent.domain.account.models import session_id_of
+ from tests.api.postgres_app import (
+@@ -52,20 +51,6 @@ async def test_registration_uses_the_ui_language(migrated_dsn: str) -> None:
+     assert outbox.email.sent[-1].subject == "Your ViPharmind verification code"
+ 
+ 
+-async def test_resend_inside_the_cooldown_is_429_with_retry_after(
+-    migrated_dsn: str,
+-) -> None:
+-    email = new_email()
+-    async with postgres_app(migrated_dsn) as (client, _, _outbox):
+-        await register(client, email)
+-        again = await client.post(
+-            "/api/v1/auth/email/verify/request", json={"email": email}
+-        )
+-    assert again.status_code == 429
+-    assert again.json()["code"] == "RATE_LIMITED"
+-    assert 1 <= int(again.headers["retry-after"]) <= 60
+-
+-
+ async def test_verify_with_a_wrong_password_is_400_and_keeps_the_code(
+     migrated_dsn: str,
+ ) -> None:
+@@ -217,46 +202,16 @@ async def test_revoking_the_current_session_logs_out(migrated_dsn: str) -> None:
+         assert (await client.get("/api/v1/users/me")).status_code == 401
+ 
+ 
+-async def test_login_is_throttled_after_ten_failures(migrated_dsn: str) -> None:
+-    email = new_email()
+-    async with postgres_app(migrated_dsn) as (client, _, outbox):
+-        await verified_register(client, outbox, email)
+-        client.cookies.clear()
+-        for _ in range(10):
+-            failed = await client.post(
+-                "/api/v1/auth/cookie/login",
+-                data={"username": email, "password": "wrong-pass"},
+-            )
+-            assert failed.status_code == 400
+-        locked = await client.post(
+-            "/api/v1/auth/cookie/login", data={"username": email, "password": PASSWORD}
+-        )
+-    assert locked.status_code == 429 and "retry-after" in locked.headers
+-
+-
+-async def test_sessions_and_limits_use_the_forwarded_client_ip(
++async def test_sessions_use_the_forwarded_client_ip(
+     migrated_dsn: str,
+ ) -> None:
+     email = new_email()
+     async with postgres_app(migrated_dsn, api={"trusted_proxy_hops": 1}) as (
+         client,
+-        database,
++        _,
+         outbox,
+     ):
+         client.headers["x-forwarded-for"] = "203.0.113.9"
+         await verified_register(client, outbox, email)
+         sessions = (await client.get("/api/v1/account/sessions")).json()
+-        async with database.sessions() as session:
+-            keys = (
+-                (
+-                    await session.execute(
+-                        text(
+-                            "SELECT key FROM rate_limit_buckets WHERE key LIKE 'otp-send-ip:%'"
+-                        )
+-                    )
+-                )
+-                .scalars()
+-                .all()
+-            )
+     assert sessions[0]["ip_address"] == "203.0.113.9"
+-    assert keys == ["otp-send-ip:203.0.113.9"]
+diff --git a/backend/tests/api/test_maintenance_api_postgres.py b/backend/tests/api/test_maintenance_api_postgres.py
+index be6e20b..6e3bf16 100644
+--- a/backend/tests/api/test_maintenance_api_postgres.py
++++ b/backend/tests/api/test_maintenance_api_postgres.py
+@@ -50,7 +50,6 @@ async def test_daily_maintenance_purges_collections_of_a_deleted_organization(
+         assert set(report.json()) == {
+             "sessions_deleted",
+             "codes_deleted",
+-            "rate_limit_buckets_deleted",
+             "collections_purged",
+         }
+         again = await client.get(URL, headers=CRON)
+diff --git a/backend/tests/application/test_account_service.py b/backend/tests/application/test_account_service.py
+index 96046b1..ae4aa9e 100644
+--- a/backend/tests/application/test_account_service.py
++++ b/backend/tests/application/test_account_service.py
+@@ -10,10 +10,8 @@ from pharma_agent.application.account.errors import (
+     PasswordInvalid,
+     PhoneCountryNotAllowed,
+     PhoneNumberInvalid,
+-    RateLimited,
+ )
+-from pharma_agent.application.account.service import AccountPolicy
+-from tests.account_fakes import OTP_SECRET, build_account_service
++from tests.account_fakes import build_account_service
+ 
+ EMAIL = "an@example.com"
+ PHONE = "+84912345678"
+@@ -22,12 +20,9 @@ PHONE = "+84912345678"
+ async def test_verify_email_with_the_sent_code() -> None:
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip="1.1.1.1")
++    await service.request_email_verification(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+-    assert (
+-        await service.verify_email(EMAIL, code, "old-password", client_ip=None)
+-        == user.id
+-    )
++    assert await service.verify_email(EMAIL, code, "old-password") == user.id
+     verified = await fakes.accounts.get(user.id)
+     assert verified is not None and verified.email_verified
+ 
+@@ -35,104 +30,64 @@ async def test_verify_email_with_the_sent_code() -> None:
+ async def test_verify_email_normalizes_the_address() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(
+-        "  An@Example.COM ", locale="vi", client_ip=None
+-    )
++    await service.request_email_verification("  An@Example.COM ", locale="vi")
+     code = fakes.email.last_code(EMAIL)
+-    assert await service.verify_email(
+-        " AN@example.com", code, "old-password", client_ip=None
+-    )
++    assert await service.verify_email(" AN@example.com", code, "old-password")
+ 
+ 
+ async def test_unknown_or_verified_emails_get_no_code_but_the_same_answer() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email="done@example.com", email_verified=True)
+-    await service.request_email_verification(
+-        "ghost@example.com", locale="vi", client_ip=None
+-    )
+-    await service.request_email_verification(
+-        "done@example.com", locale="vi", client_ip=None
+-    )
++    await service.request_email_verification("ghost@example.com", locale="vi")
++    await service.request_email_verification("done@example.com", locale="vi")
+     assert fakes.email.sent == []
+ 
+ 
+ async def test_wrong_codes_count_and_five_failures_burn_the_code() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+     wrong = "000000" if code != "000000" else "111111"
+     for _ in range(5):
+         with pytest.raises(InvalidCode):
+-            await service.verify_email(EMAIL, wrong, "old-password", client_ip=None)
++            await service.verify_email(EMAIL, wrong, "old-password")
+     with pytest.raises(InvalidCode):
+-        await service.verify_email(EMAIL, code, "old-password", client_ip=None)
++        await service.verify_email(EMAIL, code, "old-password")
+ 
+ 
+ async def test_a_code_cannot_be_used_twice() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+-    await service.verify_email(EMAIL, code, "old-password", client_ip=None)
++    await service.verify_email(EMAIL, code, "old-password")
+     with pytest.raises(InvalidCode):
+-        await service.verify_email(EMAIL, code, "old-password", client_ip=None)
++        await service.verify_email(EMAIL, code, "old-password")
+ 
+ 
+ async def test_codes_expire_after_ten_minutes() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+     fakes.clock.advance(minutes=10, seconds=1)
+     with pytest.raises(InvalidCode):
+-        await service.verify_email(EMAIL, code, "old-password", client_ip=None)
++        await service.verify_email(EMAIL, code, "old-password")
+ 
+ 
+ async def test_a_new_code_replaces_the_old_one() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     first = fakes.email.last_code(EMAIL)
+     fakes.clock.advance(seconds=61)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     second = fakes.email.last_code(EMAIL)
+     if first != second:
+         with pytest.raises(InvalidCode):
+-            await service.verify_email(EMAIL, first, "old-password", client_ip=None)
+-    assert await service.verify_email(EMAIL, second, "old-password", client_ip=None)
+-
+-
+-async def test_sending_is_limited_per_destination_and_per_ip() -> None:
+-    service, fakes = build_account_service()
+-    fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip="1.1.1.1")
+-    with pytest.raises(RateLimited) as cooldown:
+-        await service.request_email_verification(
+-            EMAIL, locale="vi", client_ip="1.1.1.1"
+-        )
+-    assert 0 < cooldown.value.retry_after <= 60
+-    for _ in range(4):
+-        fakes.clock.advance(seconds=61)
+-        await service.request_email_verification(
+-            EMAIL, locale="vi", client_ip="1.1.1.1"
+-        )
+-    fakes.clock.advance(seconds=61)
+-    with pytest.raises(RateLimited):
+-        await service.request_email_verification(
+-            EMAIL, locale="vi", client_ip="1.1.1.1"
+-        )
+-
+-
+-async def test_limits_apply_even_when_the_account_does_not_exist() -> None:
+-    service, _ = build_account_service()
+-    await service.request_password_reset(
+-        "ghost@example.com", locale="vi", client_ip=None
+-    )
+-    with pytest.raises(RateLimited):
+-        await service.request_password_reset(
+-            "ghost@example.com", locale="vi", client_ip=None
+-        )
++            await service.verify_email(EMAIL, first, "old-password")
++    assert await service.verify_email(EMAIL, second, "old-password")
+ 
+ 
+ async def test_delivery_failure_revokes_the_code_and_reports_it() -> None:
+@@ -140,7 +95,7 @@ async def test_delivery_failure_revokes_the_code_and_reports_it() -> None:
+     fakes.accounts.add(email=EMAIL)
+     fakes.email.fail = True
+     with pytest.raises(DeliveryFailed):
+-        await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++        await service.request_email_verification(EMAIL, locale="vi")
+     assert all(row.consumed_at is not None for row in fakes.codes.rows)
+ 
+ 
+@@ -148,7 +103,7 @@ async def test_reset_password_sets_the_hash_verifies_email_and_ends_sessions() -
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email=EMAIL)
+     fakes.sessions.add(user.id, "t-1")
+-    await service.request_password_reset(EMAIL, locale="en", client_ip=None)
++    await service.request_password_reset(EMAIL, locale="en")
+     assert fakes.email.sent[-1].subject == "Your ViPharmind password reset code"
+     await service.reset_password(EMAIL, fakes.email.last_code(EMAIL), "new-password-1")
+     assert fakes.accounts.passwords[user.id] == "hashed:new-password-1"
+@@ -160,7 +115,7 @@ async def test_reset_password_sets_the_hash_verifies_email_and_ends_sessions() -
+ async def test_reset_password_checks_the_password_before_using_the_code() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+-    await service.request_password_reset(EMAIL, locale="vi", client_ip=None)
++    await service.request_password_reset(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+     with pytest.raises(PasswordInvalid):
+         await service.reset_password(EMAIL, code, "short")
+@@ -169,11 +124,11 @@ async def test_reset_password_checks_the_password_before_using_the_code() -> Non
+ 
+ async def test_phone_login_creates_the_account_once() -> None:
+     service, fakes = build_account_service()
+-    await service.request_phone_login("0912 345 678", locale="vi", client_ip=None)
++    await service.request_phone_login("0912 345 678", locale="vi")
+     assert fakes.sms.sent[-1].to == PHONE and fakes.sms.sent[-1].text.isascii()
+     first = await service.login_with_phone("0912345678", fakes.sms.last_code(PHONE))
+     fakes.clock.advance(seconds=61)
+-    await service.request_phone_login("+84 91 234 5678", locale="vi", client_ip=None)
++    await service.request_phone_login("+84 91 234 5678", locale="vi")
+     second = await service.login_with_phone(PHONE, fakes.sms.last_code(PHONE))
+     assert first == second
+     created = await fakes.accounts.get(first)
+@@ -183,79 +138,41 @@ async def test_phone_login_creates_the_account_once() -> None:
+ async def test_phone_login_rejects_invalid_and_foreign_numbers() -> None:
+     service, fakes = build_account_service()
+     with pytest.raises(PhoneNumberInvalid):
+-        await service.request_phone_login("12345", locale="vi", client_ip=None)
++        await service.request_phone_login("12345", locale="vi")
+     with pytest.raises(PhoneCountryNotAllowed):
+-        await service.request_phone_login(
+-            "+1 650 253 0000", locale="vi", client_ip=None
+-        )
++        await service.request_phone_login("+1 650 253 0000", locale="vi")
+     assert fakes.sms.sent == []
+ 
+ 
+-async def test_login_failures_lock_the_email_for_the_window() -> None:
+-    service, fakes = build_account_service()
+-    for _ in range(10):
+-        await service.check_login_allowed(EMAIL, "1.1.1.1")
+-        await service.record_login_failure(EMAIL, "1.1.1.1")
+-    with pytest.raises(RateLimited):
+-        await service.check_login_allowed(EMAIL, "2.2.2.2")
+-    with pytest.raises(RateLimited):
+-        await service.check_login_allowed("other@example.com", "1.1.1.1")
+-    fakes.clock.advance(minutes=15)
+-    await service.check_login_allowed(EMAIL, "2.2.2.2")
+-
+-
+-async def test_a_failed_delivery_does_not_use_up_the_resend_cooldown() -> None:
+-    service, fakes = build_account_service()
+-    fakes.accounts.add(email=EMAIL)
+-    fakes.email.fail = True
+-    with pytest.raises(DeliveryFailed):
+-        await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+-    fakes.email.fail = False
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+-    assert fakes.email.last_code(EMAIL)
+-
+-
+ async def test_verify_email_needs_the_account_password() -> None:
+     """Whoever registered the address set the password; the inbox owner who did not
+     must go through password reset, which replaces it."""
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+     with pytest.raises(InvalidCredentials):
+-        await service.verify_email(EMAIL, code, "guess", client_ip=None)
++        await service.verify_email(EMAIL, code, "guess")
+     with pytest.raises(InvalidCredentials):
+-        await service.verify_email(EMAIL, code, None, client_ip=None)
++        await service.verify_email(EMAIL, code, None)
+     unverified = await fakes.accounts.get(user.id)
+     assert unverified is not None and not unverified.email_verified
+     # A wrong password does not burn the code.
+-    assert await service.verify_email(EMAIL, code, "old-password", client_ip=None)
+-
+-
+-async def test_verify_email_password_guesses_share_the_login_throttle() -> None:
+-    service, fakes = build_account_service()
+-    fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+-    code = fakes.email.last_code(EMAIL)
+-    for _ in range(10):
+-        with pytest.raises(InvalidCredentials):
+-            await service.verify_email(EMAIL, code, "guess", client_ip="1.1.1.1")
+-    with pytest.raises(RateLimited):
+-        await service.verify_email(EMAIL, code, "old-password", client_ip="1.1.1.1")
++    assert await service.verify_email(EMAIL, code, "old-password")
+ 
+ 
+ async def test_verify_email_without_a_password_set_needs_only_the_code() -> None:
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email=EMAIL, password_set=False)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
++    await service.request_email_verification(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+-    assert await service.verify_email(EMAIL, code, None, client_ip=None) == user.id
++    assert await service.verify_email(EMAIL, code, None) == user.id
+ 
+ 
+ async def test_reset_password_refuses_a_disabled_account() -> None:
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email=EMAIL)
+-    await service.request_password_reset(EMAIL, locale="vi", client_ip=None)
++    await service.request_password_reset(EMAIL, locale="vi")
+     code = fakes.email.last_code(EMAIL)
+     fakes.accounts.users[user.id] = replace(
+         fakes.accounts.users[user.id], is_active=False
+@@ -263,30 +180,3 @@ async def test_reset_password_refuses_a_disabled_account() -> None:
+     with pytest.raises(AccountDisabled):
+         await service.reset_password(EMAIL, code, "new-password-1")
+     assert fakes.accounts.passwords[user.id] == "hashed:old-password"
+-
+-
+-async def test_the_send_cooldown_lasts_a_full_minute_from_the_send() -> None:
+-    service, fakes = build_account_service()
+-    fakes.accounts.add(email=EMAIL)
+-    fakes.clock.advance(seconds=50)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+-    fakes.clock.advance(seconds=20)
+-    with pytest.raises(RateLimited) as cooldown:
+-        await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+-    assert cooldown.value.retry_after == pytest.approx(40)
+-    fakes.clock.advance(seconds=40)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+-
+-
+-async def test_a_refused_send_does_not_count_against_the_other_limits() -> None:
+-    policy = AccountPolicy(otp_secret=OTP_SECRET, sends_per_ip_per_hour=2)
+-    service, fakes = build_account_service(policy=policy)
+-    fakes.accounts.add(email=EMAIL)
+-    await service.request_email_verification(EMAIL, locale="vi", client_ip="1.1.1.1")
+-    for _ in range(3):
+-        with pytest.raises(RateLimited):
+-            await service.request_email_verification(
+-                EMAIL, locale="vi", client_ip="1.1.1.1"
+-            )
+-    # The cooldown refusals above did not use up the IP's second send.
+-    await service.request_password_reset(EMAIL, locale="vi", client_ip="1.1.1.1")
+diff --git a/backend/tests/application/test_account_settings_service.py b/backend/tests/application/test_account_settings_service.py
+index d945168..a12b475 100644
+--- a/backend/tests/application/test_account_settings_service.py
++++ b/backend/tests/application/test_account_settings_service.py
+@@ -11,7 +11,6 @@ from pharma_agent.application.account.errors import (
+     LastSignInMethod,
+     PhoneAlreadyUsed,
+     PhoneSignInDisabled,
+-    RateLimited,
+     SessionNotFound,
+ )
+ from pharma_agent.application.account.service import AccountPolicy
+@@ -34,9 +33,7 @@ async def test_account_view_and_profile_update() -> None:
+ async def test_change_email_sends_to_the_new_address_and_notifies_the_old() -> None:
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+-    await service.request_email_change(
+-        user.id, "An.New@Example.com", locale="vi", client_ip=None
+-    )
++    await service.request_email_change(user.id, "An.New@Example.com", locale="vi")
+     code = fakes.email.last_code("an.new@example.com")
+     view = await service.confirm_email_change(
+         user.id, "an.new@example.com", code, locale="vi"
+@@ -51,18 +48,14 @@ async def test_change_email_rejects_an_address_of_another_account() -> None:
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+     fakes.accounts.add(email="bo@example.com")
+     with pytest.raises(EmailAlreadyUsed):
+-        await service.request_email_change(
+-            user.id, "bo@example.com", locale="vi", client_ip=None
+-        )
++        await service.request_email_change(user.id, "bo@example.com", locale="vi")
+ 
+ 
+ async def test_a_code_for_someone_else_does_not_change_my_email() -> None:
+     service, fakes = build_account_service()
+     owner = fakes.accounts.add(email="an@example.com", email_verified=True)
+     attacker = fakes.accounts.add(email="eve@example.com", email_verified=True)
+-    await service.request_email_change(
+-        owner.id, "new@example.com", locale="vi", client_ip=None
+-    )
++    await service.request_email_change(owner.id, "new@example.com", locale="vi")
+     code = fakes.email.last_code("new@example.com")
+     with pytest.raises(InvalidCode):
+         await service.confirm_email_change(
+@@ -75,12 +68,8 @@ async def test_change_phone_and_conflicts() -> None:
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+     fakes.accounts.add(email=None, phone="+84987654321", phone_verified=True)
+     with pytest.raises(PhoneAlreadyUsed):
+-        await service.request_phone_change(
+-            user.id, "0987654321", locale="vi", client_ip=None
+-        )
+-    await service.request_phone_change(
+-        user.id, "0912 345 678", locale="vi", client_ip=None
+-    )
++        await service.request_phone_change(user.id, "0987654321", locale="vi")
++    await service.request_phone_change(user.id, "0912 345 678", locale="vi")
+     view = await service.confirm_phone_change(
+         user.id, "0912345678", fakes.sms.last_code(PHONE)
+     )
+@@ -154,28 +143,10 @@ async def test_unknown_account_is_reported() -> None:
+         await service.get_account(uuid.uuid4())
+ 
+ 
+-async def test_probing_taken_addresses_is_rate_limited_per_ip() -> None:
+-    service, fakes = build_account_service()
+-    user = fakes.accounts.add(email="an@example.com", email_verified=True)
+-    for index in range(20):
+-        fakes.accounts.add(email=f"taken{index}@example.com")
+-    for index in range(20):
+-        with pytest.raises(EmailAlreadyUsed):
+-            await service.request_email_change(
+-                user.id, f"taken{index}@example.com", locale="vi", client_ip="9.9.9.9"
+-            )
+-    with pytest.raises(RateLimited):
+-        await service.request_email_change(
+-            user.id, "taken0@example.com", locale="vi", client_ip="9.9.9.9"
+-        )
+-
+-
+ async def test_an_email_taken_meanwhile_keeps_the_change_code_unused() -> None:
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+-    await service.request_email_change(
+-        user.id, "new@example.com", locale="vi", client_ip=None
+-    )
++    await service.request_email_change(user.id, "new@example.com", locale="vi")
+     code = fakes.email.last_code("new@example.com")
+     fakes.accounts.add(email="new@example.com", email_verified=True)
+     with pytest.raises(EmailAlreadyUsed):
+@@ -188,9 +159,7 @@ async def test_an_email_taken_meanwhile_keeps_the_change_code_unused() -> None:
+ async def test_a_phone_taken_meanwhile_keeps_the_change_code_unused() -> None:
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+-    await service.request_phone_change(
+-        user.id, "0987654321", locale="vi", client_ip=None
+-    )
++    await service.request_phone_change(user.id, "0987654321", locale="vi")
+     code = fakes.sms.last_code("+84987654321")
+     fakes.accounts.add(email=None, phone="+84987654321", phone_verified=True)
+     with pytest.raises(PhoneAlreadyUsed):
+@@ -216,11 +185,9 @@ async def test_phone_codes_are_refused_when_sms_is_off() -> None:
+     service, fakes = build_account_service(policy=policy)
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+     with pytest.raises(PhoneSignInDisabled):
+-        await service.request_phone_login("0912345678", locale="vi", client_ip=None)
++        await service.request_phone_login("0912345678", locale="vi")
+     with pytest.raises(PhoneSignInDisabled):
+-        await service.request_phone_change(
+-            user.id, "0912345678", locale="vi", client_ip=None
+-        )
++        await service.request_phone_change(user.id, "0912345678", locale="vi")
+     assert fakes.sms.sent == []
+     assert (await service.get_account(user.id)).phone_sign_in_enabled is False
+ 
+diff --git a/backend/tests/application/test_invitation_service.py b/backend/tests/application/test_invitation_service.py
+index b0a8907..8878a4d 100644
+--- a/backend/tests/application/test_invitation_service.py
++++ b/backend/tests/application/test_invitation_service.py
+@@ -4,7 +4,6 @@ from dataclasses import replace
+ 
+ import pytest
+ 
+-from pharma_agent.application.errors import RateLimited
+ from pharma_agent.application.organizations.errors import (
+     AlreadyMember,
+     ForbiddenRole,
+@@ -29,7 +28,6 @@ from pharma_agent.domain.organizations.models import (
+ from tests.account_fakes import (
+     START,
+     InMemoryAccounts,
+-    InMemoryLimiter,
+     MutableClock,
+     RecordingEmailSender,
+ )
+@@ -73,7 +71,6 @@ async def build() -> tuple[InvitationService, Fakes, Organization, uuid.UUID]:
+         audit=fakes.audit,
+         tx=InMemoryTransactions(),
+         email=fakes.email,
+-        limiter=InMemoryLimiter(fakes.clock),
+         clock=fakes.clock,
+         policy=InvitationPolicy(frontend_url="https://app.example"),
+     )
+@@ -261,20 +258,6 @@ async def test_members_see_only_their_own_invitations() -> None:
+     assert {i.email for i in owner_view} == {"a@example.com", "b@example.com"}
+ 
+ 
+-async def test_sending_to_one_address_is_rate_limited() -> None:
+-    s, f, org, owner = await build()
+-    me = as_role(owner, org, Role.OWNER)
+-    view = await s.invite(me, org.id, "x@example.com", Role.MEMBER, locale="vi")
+-    for _ in range(4):
+-        f.clock.advance(minutes=1)
+-        await s.resend(me, org.id, view.id, locale="vi")
+-    f.clock.advance(minutes=1)
+-    with pytest.raises(RateLimited):
+-        await s.resend(me, org.id, view.id, locale="vi")
+-    f.clock.advance(hours=1)
+-    await s.resend(me, org.id, view.id, locale="vi")
+-
+-
+ async def test_an_invitation_revoked_while_being_accepted_grants_nothing() -> None:
+     s, f, org, owner = await build()
+     await s.invite(
+diff --git a/backend/tests/e2e/test_server.py b/backend/tests/e2e/test_server.py
+index e10d840..341e3e8 100644
+--- a/backend/tests/e2e/test_server.py
++++ b/backend/tests/e2e/test_server.py
+@@ -96,9 +96,3 @@ def test_outbox_messages_lists_every_email_and_sms_to_an_address() -> None:
+     assert outbox_messages(email, sms, "+84900000001") == [
+         {"channel": "sms", "to": "+84900000001", "subject": "", "text": "Mã 123456"}
+     ]
+-
+-
+-def test_code_sends_per_ip_limit_defaults_to_production_and_can_be_raised() -> None:
+-    assert server.E2EConfig.from_env({}).code_sends_per_ip_per_hour == 20
+-    raised = server.E2EConfig.from_env({"E2E_CODE_SENDS_PER_IP_PER_HOUR": "1000"})
+-    assert server.e2e_settings(raised).auth.code_sends_per_ip_per_hour == 1000
+diff --git a/backend/tests/infrastructure/test_account_factory.py b/backend/tests/infrastructure/test_account_factory.py
+deleted file mode 100644
+index 2991de9..0000000
+--- a/backend/tests/infrastructure/test_account_factory.py
++++ /dev/null
+@@ -1,39 +0,0 @@
+-import pytest
+-
+-from pharma_agent.infrastructure.account_factory import account_policy
+-from pharma_agent.infrastructure.settings import Settings
+-
+-OTP_SECRET = "o" * 32
+-
+-
+-def test_policy_keeps_the_per_ip_send_limit_by_default(
+-    monkeypatch: pytest.MonkeyPatch,
+-) -> None:
+-    monkeypatch.setenv("PHARMA_AUTH__OTP_SECRET", OTP_SECRET)
+-    policy = account_policy(Settings(_env_file=None))
+-    assert policy.sends_per_ip_per_hour == 20
+-
+-
+-def test_policy_takes_the_per_ip_send_limit_from_settings(
+-    monkeypatch: pytest.MonkeyPatch,
+-) -> None:
+-    # A local demo sends every account's codes from one address (the machine running it).
+-    monkeypatch.setenv("PHARMA_AUTH__OTP_SECRET", OTP_SECRET)
+-    monkeypatch.setenv("PHARMA_AUTH__CODE_SENDS_PER_IP_PER_HOUR", "500")
+-    policy = account_policy(Settings(_env_file=None))
+-    assert policy.sends_per_ip_per_hour == 500
+-
+-
+-def test_per_ip_send_limit_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
+-    monkeypatch.setenv("PHARMA_AUTH__CODE_SENDS_PER_IP_PER_HOUR", "0")
+-    with pytest.raises(ValueError, match="code_sends_per_ip_per_hour"):
+-        Settings(_env_file=None)
+-
+-
+-def test_policy_takes_the_login_failure_limit_from_settings(
+-    monkeypatch: pytest.MonkeyPatch,
+-) -> None:
+-    monkeypatch.setenv("PHARMA_AUTH__OTP_SECRET", OTP_SECRET)
+-    assert account_policy(Settings(_env_file=None)).login_failures_per_window == 10
+-    monkeypatch.setenv("PHARMA_AUTH__LOGIN_FAILURES_PER_WINDOW", "500")
+-    assert account_policy(Settings(_env_file=None)).login_failures_per_window == 500
+diff --git a/backend/tests/infrastructure/test_account_postgres.py b/backend/tests/infrastructure/test_account_postgres.py
+index 4710c2a..c80a483 100644
+--- a/backend/tests/infrastructure/test_account_postgres.py
++++ b/backend/tests/infrastructure/test_account_postgres.py
+@@ -16,9 +16,6 @@ from pharma_agent.infrastructure.persistence.postgres.database import Database
+ from pharma_agent.infrastructure.persistence.postgres.one_time_codes import (
+     PostgresOneTimeCodeStore,
+ )
+-from pharma_agent.infrastructure.persistence.postgres.rate_limiter import (
+-    PostgresRateLimiter,
+-)
+ from pharma_agent.infrastructure.persistence.postgres.session_store import (
+     PostgresSessionStore,
+ )
+@@ -37,9 +34,7 @@ NOW = datetime(2026, 10, 10, 9, 0, tzinfo=UTC)
+ async def database(migrated_dsn: str) -> AsyncIterator[Database]:
+     db = Database(migrated_dsn, pool_size=2)
+     async with db.engine.begin() as connection:
+-        await connection.execute(
+-            text('TRUNCATE "user", one_time_codes, rate_limit_buckets CASCADE')
+-        )
++        await connection.execute(text('TRUNCATE "user", one_time_codes CASCADE'))
+     yield db
+     await db.dispose()
+ 
+@@ -162,54 +157,6 @@ async def test_consume_succeeds_once(database: Database) -> None:
+     assert sorted(results) == [False, True]
+ 
+ 
+-def limiter_at(database: Database, seconds: float) -> PostgresRateLimiter:
+-    return PostgresRateLimiter(
+-        database.sessions, FixedClock(NOW + timedelta(seconds=seconds))
+-    )
+-
+-
+-async def test_rate_limiter_windows_open_at_the_first_action(
+-    database: Database,
+-) -> None:
+-    first = limiter_at(database, 50)
+-    assert await first.hit("k", limit=2, window_seconds=60) is None
+-    assert await first.hit("k", limit=2, window_seconds=60) is None
+-    later = limiter_at(database, 80)
+-    # A clock-aligned window would have rolled over at 60 seconds.
+-    assert await later.check("k", limit=2, window_seconds=60) == pytest.approx(30)
+-    assert await later.hit("k", limit=2, window_seconds=60) == pytest.approx(30)
+-    assert await later.check("other", limit=2, window_seconds=60) is None
+-    reopened = limiter_at(database, 110)
+-    assert await reopened.check("k", limit=2, window_seconds=60) is None
+-    assert await reopened.hit("k", limit=2, window_seconds=60) is None
+-    assert await limiter_at(database, 169).check(
+-        "k", limit=1, window_seconds=60
+-    ) == pytest.approx(1)
+-
+-
+-async def test_rate_limiter_acquire_never_overshoots_in_parallel(
+-    database: Database,
+-) -> None:
+-    limiter = limiter_at(database, 0)
+-    results = await asyncio.gather(
+-        *(limiter.acquire("k", limit=3, window_seconds=60) for _ in range(12))
+-    )
+-    assert sum(result is None for result in results) == 3
+-    assert all(r == pytest.approx(60) for r in results if r is not None)
+-
+-
+-async def test_rate_limiter_release_gives_back_one_action(database: Database) -> None:
+-    limiter = limiter_at(database, 0)
+-    assert await limiter.acquire("k", limit=1, window_seconds=60) is None
+-    assert await limiter.acquire("k", limit=1, window_seconds=60) == pytest.approx(60)
+-    await limiter.release("k", window_seconds=60)
+-    assert await limiter.acquire("k", limit=1, window_seconds=60) is None
+-    await limiter.release("missing", window_seconds=60)
+-    expired = limiter_at(database, 61)
+-    await expired.release("k", window_seconds=60)
+-    assert await expired.acquire("k", limit=1, window_seconds=60) is None
+-
+-
+ async def test_session_store_lists_and_deletes(database: Database) -> None:
+     user_id = await add_user(database, "an@example.com")
+     async with database.sessions.begin() as session:
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 7f3e1a7..d3cb758 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -25,7 +25,6 @@ pytestmark = pytest.mark.integration
+ 
+ EXPECTED_TABLES = {
+     "one_time_codes",
+-    "rate_limit_buckets",
+     "user",
+     "oauth_account",
+     "access_tokens",
+diff --git a/backend/tests/infrastructure/test_persistence_metadata.py b/backend/tests/infrastructure/test_persistence_metadata.py
+index 7bd9472..fb09ba1 100644
+--- a/backend/tests/infrastructure/test_persistence_metadata.py
++++ b/backend/tests/infrastructure/test_persistence_metadata.py
+@@ -42,7 +42,6 @@ def test_target_metadata_holds_app_and_corpus_tables() -> None:
+         "organization_members",
+         "organization_invitations",
+         "audit_events",
+-        "rate_limit_buckets",
+         "user",
+     }
+     assert "skills" not in target_metadata.tables
+diff --git a/backend/tests/infrastructure/test_session_cleanup.py b/backend/tests/infrastructure/test_session_cleanup.py
+index 9f31522..4d07c02 100644
+--- a/backend/tests/infrastructure/test_session_cleanup.py
++++ b/backend/tests/infrastructure/test_session_cleanup.py
+@@ -78,16 +78,14 @@ async def test_only_expired_sessions_are_deleted(
+     assert await delete_expired_access_tokens(conninfo, lifetime_seconds=LIFETIME) == 0
+ 
+ 
+-async def test_stale_codes_and_buckets_are_deleted(
+-    migrated_dsn: str, database: Database
+-) -> None:
++async def test_stale_codes_are_deleted(migrated_dsn: str, database: Database) -> None:
+     conninfo = (
+         make_url(migrated_dsn)
+         .set(drivername="postgresql")
+         .render_as_string(hide_password=False)
+     )
+     async with database.engine.begin() as connection:
+-        await connection.execute(text("TRUNCATE one_time_codes, rate_limit_buckets"))
++        await connection.execute(text("TRUNCATE one_time_codes"))
+         await connection.execute(
+             text(
+                 "INSERT INTO one_time_codes "
+@@ -98,15 +96,9 @@ async def test_stale_codes_and_buckets_are_deleted(
+                 "now() + interval '5 minutes')"
+             )
+         )
+-        await connection.execute(
+-            text(
+-                "INSERT INTO rate_limit_buckets (key, window_start, count) VALUES "
+-                "('old', now() - interval '2 days', 1), ('new', now(), 1)"
+-            )
+-        )
+ 
+-    assert await delete_stale_account_rows(conninfo) == (1, 1)
+-    assert await delete_stale_account_rows(conninfo) == (0, 0)
++    assert await delete_stale_account_rows(conninfo) == 1
++    assert await delete_stale_account_rows(conninfo) == 0
+     assert await clean_account_tables(
+         conninfo, session_lifetime_seconds=LIFETIME
+-    ) == AccountCleanup(sessions=0, codes=0, rate_limit_buckets=0)
++    ) == AccountCleanup(sessions=0, codes=0)
+diff --git a/backend/tests/test_cli.py b/backend/tests/test_cli.py
+index 31a5ab9..ebeeeae 100644
+--- a/backend/tests/test_cli.py
++++ b/backend/tests/test_cli.py
+@@ -260,7 +260,7 @@ def test_cleanup_sessions_uses_the_session_lifetime(
+         conninfo: str, *, session_lifetime_seconds: int
+     ) -> AccountCleanup:
+         calls.append((conninfo, session_lifetime_seconds))
+-        return AccountCleanup(sessions=4, codes=2, rate_limit_buckets=3)
++        return AccountCleanup(sessions=4, codes=2)
+ 
+     monkeypatch.setattr(cli, "clean_account_tables", fake_cleanup)
+     monkeypatch.setenv("PHARMA_AUTH__SESSION_LIFETIME_SECONDS", "3600")
+@@ -272,7 +272,7 @@ def test_cleanup_sessions_uses_the_session_lifetime(
+ 
+     assert result.exit_code == 0, result.output
+     assert "deleted 4 sessions older than 3600 seconds" in result.output
+-    assert "deleted 2 codes and 3 rate limit buckets" in result.output
++    assert "deleted 2 codes" in result.output
+     assert calls == [("postgresql://u:p@db.example:5432/app", 3600)]
+ 
+ 
+diff --git a/compose.demo.yaml b/compose.demo.yaml
+index 7f97c9f..d6667a5 100644
+--- a/compose.demo.yaml
++++ b/compose.demo.yaml
+@@ -10,10 +10,6 @@ services:
+       # One-time codes go to the backend log; the demo reads them from there.
+       PHARMA_EMAIL__PROVIDER: "log"
+       PHARMA_SMS__PROVIDER: "log"
+-      # Every demo account sends its codes from this machine's one address.
+-      PHARMA_AUTH__CODE_SENDS_PER_IP_PER_HOUR: "1000"
+-      # The demo signs in with a wrong password on purpose, many runs an hour from one address.
+-      PHARMA_AUTH__LOGIN_FAILURES_PER_WINDOW: "1000"
+     volumes:
+       - "${PHARMA_DATA_DIR:-./pharma-lab/data}/corpus:/data/corpus:ro"
+ 
+diff --git a/frontend/app/api/problem.test.ts b/frontend/app/api/problem.test.ts
+index 606e0f0..3fff322 100644
+--- a/frontend/app/api/problem.test.ts
++++ b/frontend/app/api/problem.test.ts
+@@ -24,8 +24,6 @@ function fieldsOf(error: ApiError) {
+   }
+ }
+ 
+-const RETRY_AFTER_SECONDS = 42
+-
+ describe("toApiError on a problem+json body", () => {
+   test("maps an RFC 9457 problem", async () => {
+     const error = await toApiError(
+@@ -131,26 +129,6 @@ describe("toApiError on other bodies", () => {
+   })
+ })
+ 
+-describe("toApiError on a 429", () => {
+-  test("keeps Retry-After in seconds", async () => {
+-    const response = new Response(
+-      JSON.stringify({ code: "RATE_LIMITED", title: "Too Many Requests" }),
+-      {
+-        status: 429,
+-        headers: {
+-          "Retry-After": String(RETRY_AFTER_SECONDS),
+-          "Content-Type": "application/problem+json",
+-        },
+-      }
+-    )
+-    const error = await toApiError(response)
+-    expect(error.retryAfter).toBe(RETRY_AFTER_SECONDS)
+-    expect(
+-      (await toApiError(new Response(null, { status: 500 }))).retryAfter
+-    ).toBeUndefined()
+-  })
+-})
+-
+ describe("isApiError", () => {
+   test("recognises only ApiError instances", () => {
+     expect(
+diff --git a/frontend/app/api/problem.ts b/frontend/app/api/problem.ts
+index 83dcef8..3e65121 100644
+--- a/frontend/app/api/problem.ts
++++ b/frontend/app/api/problem.ts
+@@ -34,8 +34,6 @@ export class ApiError extends Error {
+   readonly code: string
+   readonly detail: string | undefined
+   readonly errors: ProblemItem[]
+-  /** Seconds to wait before retrying, from the Retry-After header of a 429. */
+-  readonly retryAfter: number | undefined
+ 
+   constructor(init: {
+     status: number
+@@ -43,14 +41,12 @@ export class ApiError extends Error {
+     title: string
+     detail?: string | undefined
+     errors?: ProblemItem[]
+-    retryAfter?: number | undefined
+   }) {
+     super(init.title)
+     this.status = init.status
+     this.code = init.code
+     this.detail = init.detail
+     this.errors = init.errors ?? []
+-    this.retryAfter = init.retryAfter
+   }
+ }
+ 
+@@ -72,9 +68,6 @@ export async function toApiError(response: Response): Promise<ApiError> {
+   const status = response.status
+   const fallbackTitle = response.statusText || `HTTP ${status}`
+   const body = await readJson(response)
+-  const retryHeader = Number(response.headers.get("Retry-After"))
+-  const retryAfter =
+-    Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined
+ 
+   const problem = problemSchema.safeParse(body)
+   if (problem.success) {
+@@ -84,7 +77,6 @@ export async function toApiError(response: Response): Promise<ApiError> {
+       title: problem.data.title ?? fallbackTitle,
+       detail: problem.data.detail ?? undefined,
+       errors: problem.data.errors ?? [],
+-      retryAfter,
+     })
+   }
+ 
+@@ -97,7 +89,6 @@ export async function toApiError(response: Response): Promise<ApiError> {
+         : UNKNOWN_ERROR_CODE,
+       title: fallbackTitle,
+       detail: detail.data.detail,
+-      retryAfter,
+     })
+   }
+ 
+@@ -105,6 +96,5 @@ export async function toApiError(response: Response): Promise<ApiError> {
+     status,
+     code: UNKNOWN_ERROR_CODE,
+     title: fallbackTitle,
+-    retryAfter,
+   })
+ }
+diff --git a/frontend/app/components/code-step.browser.test.tsx b/frontend/app/components/code-step.browser.test.tsx
+index 37c226d..226936f 100644
+--- a/frontend/app/components/code-step.browser.test.tsx
++++ b/frontend/app/components/code-step.browser.test.tsx
+@@ -1,4 +1,4 @@
+-import { describe, expect, test, vi } from "vitest"
++import { describe, expect, test } from "vitest"
+ import { page } from "vitest/browser"
+ import { render } from "vitest-browser-react"
+ 
+@@ -7,9 +7,6 @@ import { CodeStep } from "~/components/code-step"
+ 
+ import { TestProviders } from "../../tests/utils/providers"
+ 
+-/** A little longer than the resend cooldown, so the button is enabled again after it. */
+-const PAST_COOLDOWN_MS = 61_000
+-
+ async function renderStep(
+   onSubmit: (code: string) => Promise<void>,
+   onResend: () => Promise<void> = async () => {}
+@@ -63,34 +60,4 @@ describe("CodeStep", () => {
+       .element(page.getByRole("alert"))
+       .toHaveTextContent("Mã không đúng hoặc đã hết hạn.")
+   })
+-
+-  test("resend waits for the cooldown, then follows Retry-After", async () => {
+-    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] })
+-    try {
+-      await renderStep(
+-        async () => {},
+-        async () => {
+-          throw new ApiError({
+-            status: 429,
+-            code: "RATE_LIMITED",
+-            title: "Too Many Requests",
+-            retryAfter: 42,
+-          })
+-        }
+-      )
+-      await expect
+-        .element(page.getByRole("button", { name: "Gửi lại sau 60 giây" }))
+-        .toBeDisabled()
+-      await vi.advanceTimersByTimeAsync(PAST_COOLDOWN_MS)
+-      await page.getByRole("button", { name: "Gửi lại mã" }).click()
+-      await expect
+-        .element(page.getByRole("button", { name: "Gửi lại sau 42 giây" }))
+-        .toBeDisabled()
+-      await expect
+-        .element(page.getByRole("alert"))
+-        .toHaveTextContent("Bạn thao tác quá nhanh. Vui lòng thử lại sau.")
+-    } finally {
+-      vi.useRealTimers()
+-    }
+-  })
+ })
+diff --git a/frontend/app/components/resend-code-button.tsx b/frontend/app/components/resend-code-button.tsx
+index 17a6362..128759a 100644
+--- a/frontend/app/components/resend-code-button.tsx
++++ b/frontend/app/components/resend-code-button.tsx
+@@ -1,22 +1,12 @@
+-import { useEffect, useState } from "react"
++import { useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+-import { isApiError } from "~/api/problem"
+ import { Button } from "~/components/ui/button"
+ import { FieldError } from "~/components/ui/field"
+-import { useCountdown } from "~/hooks/use-countdown"
+ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+-function isRateLimited(error: unknown): boolean {
+-  return isApiError(error) && error.retryAfter !== undefined
+-}
+-
+-/** The backend's minimum gap between two codes to the same address. */
+-const RESEND_COOLDOWN_SECONDS = 60
+-
+ /**
+- * "Resend code" link with a cooldown: it waits the backend's gap after a send, or the 429's
+- * Retry-After. `onResend` must reject with the API error when the send fails.
++ * "Resend code" link. `onResend` must reject with the API error when the send fails.
+  */
+ export function ResendCodeButton({
+   onResend,
+@@ -28,33 +18,17 @@ export function ResendCodeButton({
+ }) {
+   const { t } = useTranslation("common")
+   const { t: tErrors } = useTranslation("errors")
+-  const { secondsLeft, start } = useCountdown()
+   const [pending, setPending] = useState(false)
+   const [error, setError] = useState<string | null>(() =>
+-    sendError === null || isRateLimited(sendError)
+-      ? null
+-      : apiErrorMessage(sendError, tErrors)
++    sendError === null ? null : apiErrorMessage(sendError, tErrors)
+   )
+ 
+-  useEffect(() => {
+-    if (sendError === null) {
+-      start(RESEND_COOLDOWN_SECONDS)
+-    } else if (isApiError(sendError) && sendError.retryAfter !== undefined) {
+-      // An earlier code is still on its way; wait as long as the server asks.
+-      start(sendError.retryAfter)
+-    }
+-  }, [sendError, start])
+-
+   async function resend() {
+     setPending(true)
+     setError(null)
+     try {
+       await onResend()
+-      start(RESEND_COOLDOWN_SECONDS)
+     } catch (caught) {
+-      if (isApiError(caught) && caught.retryAfter !== undefined) {
+-        start(caught.retryAfter)
+-      }
+       setError(apiErrorMessage(caught, tErrors))
+     } finally {
+       setPending(false)
+@@ -67,12 +41,10 @@ export function ResendCodeButton({
+         type="button"
+         variant="link"
+         className="h-auto p-0"
+-        disabled={pending || secondsLeft > 0}
++        disabled={pending}
+         onClick={() => void resend()}
+       >
+-        {secondsLeft > 0
+-          ? t("code.resendIn", { seconds: secondsLeft })
+-          : t("code.resend")}
++        {t("code.resend")}
+       </Button>
+       {error === null ? null : <FieldError>{error}</FieldError>}
+     </div>
+diff --git a/frontend/app/features/auth/components/RegisterForm.browser.test.tsx b/frontend/app/features/auth/components/RegisterForm.browser.test.tsx
+index a730285..cbcd6d9 100644
+--- a/frontend/app/features/auth/components/RegisterForm.browser.test.tsx
++++ b/frontend/app/features/auth/components/RegisterForm.browser.test.tsx
+@@ -62,18 +62,10 @@ function mockRegisterAndVerify(): { registered: unknown; verify: string } {
+         { status: 201 }
+       )
+     }),
+-    // Registration already sent a code, so asking again lands in the cooldown.
+-    http.post("/api/v1/auth/email/verify/request", () =>
+-      HttpResponse.json(
+-        { code: "RATE_LIMITED", title: "Too Many Requests", status: 429 },
+-        {
+-          status: 429,
+-          headers: {
+-            "Content-Type": "application/problem+json",
+-            "Retry-After": "58",
+-          },
+-        }
+-      )
++    // Registration already sent a code; the step asks again and the server accepts.
++    http.post(
++      "/api/v1/auth/email/verify/request",
++      () => new HttpResponse(null, { status: 202 })
+     ),
+     http.post("/api/v1/auth/email/verify", async ({ request }) => {
+       bodies.verify = await request.text()
+@@ -100,8 +92,8 @@ describe("RegisterForm", () => {
+       .element(page.getByText(/Chúng tôi đã gửi mã 6 số tới an@example\.com/))
+       .toBeVisible()
+     await expect
+-      .element(page.getByRole("button", { name: /Gửi lại sau 5\d giây/ }))
+-      .toBeDisabled()
++      .element(page.getByRole("button", { name: "Gửi lại mã" }))
++      .toBeEnabled()
+     await expect.element(page.getByRole("alert")).not.toBeInTheDocument()
+     await page.getByLabelText("Mã xác minh").fill("123456")
+     await page.getByRole("button", { name: "Xác minh email" }).click()
+diff --git a/frontend/app/features/auth/hooks/use-register-form.ts b/frontend/app/features/auth/hooks/use-register-form.ts
+index f143445..e5360b6 100644
+--- a/frontend/app/features/auth/hooks/use-register-form.ts
++++ b/frontend/app/features/auth/hooks/use-register-form.ts
+@@ -74,7 +74,7 @@ export function useRegisterForm() {
+     }
+     // The account exists but cannot sign in until the emailed code is entered.
+     // Registration sent one already; asking again only surfaces a failed send, and
+-    // otherwise answers with the cooldown left.
++    // otherwise nothing changes.
+     setRegistered(
+       await requestVerificationCode(
+         (email) => requestCode.mutateAsync({ data: { email } }),
+diff --git a/frontend/app/features/organizations/components/OrganizationsPage.browser.test.tsx b/frontend/app/features/organizations/components/OrganizationsPage.browser.test.tsx
+index 0eb3c09..a72e887 100644
+--- a/frontend/app/features/organizations/components/OrganizationsPage.browser.test.tsx
++++ b/frontend/app/features/organizations/components/OrganizationsPage.browser.test.tsx
+@@ -114,12 +114,12 @@ describe("OrganizationsPage creation", () => {
+         HttpResponse.json(
+           {
+             type: "about:blank",
+-            title: "Too many",
+-            status: 429,
+-            code: "RATE_LIMITED",
++            title: "Forbidden",
++            status: 403,
++            code: "FORBIDDEN_ROLE",
+           },
+           {
+-            status: 429,
++            status: 403,
+             headers: { "Content-Type": "application/problem+json" },
+           }
+         )
+@@ -129,7 +129,7 @@ describe("OrganizationsPage creation", () => {
+     await page.getByLabelText("Tên tổ chức").fill("Khoa Nội")
+     await page.getByRole("button", { name: "Tạo", exact: true }).click()
+     await expect
+-      .element(page.getByText("Bạn thao tác quá nhanh. Vui lòng thử lại sau."))
++      .element(page.getByText("Vai trò của bạn không làm được thao tác này."))
+       .toBeVisible()
+   })
+ })
+diff --git a/frontend/app/hooks/use-countdown.ts b/frontend/app/hooks/use-countdown.ts
+deleted file mode 100644
+index 68dcb5f..0000000
+--- a/frontend/app/hooks/use-countdown.ts
++++ /dev/null
+@@ -1,40 +0,0 @@
+-import { useCallback, useEffect, useState } from "react"
+-
+-import { MILLISECONDS_PER_SECOND } from "~/lib/time"
+-
+-/** Whole seconds left until a deadline set with `start`; 0 when idle. */
+-export function useCountdown(): {
+-  secondsLeft: number
+-  start: (seconds: number) => void
+-} {
+-  const [deadline, setDeadline] = useState<number | null>(null)
+-  const [now, setNow] = useState(() => Date.now())
+-
+-  useEffect(() => {
+-    if (deadline === null) {
+-      return undefined
+-    }
+-    const timer = window.setInterval(() => {
+-      const current = Date.now()
+-      setNow(current)
+-      if (current >= deadline) {
+-        setDeadline(null)
+-      }
+-    }, MILLISECONDS_PER_SECOND)
+-    return () => {
+-      window.clearInterval(timer)
+-    }
+-  }, [deadline])
+-
+-  const start = useCallback((seconds: number) => {
+-    const current = Date.now()
+-    setNow(current)
+-    setDeadline(current + seconds * MILLISECONDS_PER_SECOND)
+-  }, [])
+-
+-  const secondsLeft =
+-    deadline === null
+-      ? 0
+-      : Math.max(0, Math.ceil((deadline - now) / MILLISECONDS_PER_SECOND))
+-  return { secondsLeft, start }
+-}
+diff --git a/frontend/app/i18n/resources/en/common.json b/frontend/app/i18n/resources/en/common.json
+index 3024adf..d65d600 100644
+--- a/frontend/app/i18n/resources/en/common.json
++++ b/frontend/app/i18n/resources/en/common.json
+@@ -32,8 +32,7 @@
+   "code": {
+     "label": "Verification code",
+     "incomplete": "Enter all 6 digits.",
+-    "resend": "Resend code",
+-    "resendIn": "Resend in {{seconds}} seconds"
++    "resend": "Resend code"
+   },
+   "table": {
+     "columns": "Columns",
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..50ebb08 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -22,7 +22,6 @@
+   "UPDATE_USER_EMAIL_ALREADY_EXISTS": "This email is already used.",
+   "UPDATE_USER_INVALID_PASSWORD": "The new password does not meet the requirements.",
+   "OTP_INVALID": "The code is wrong or has expired.",
+-  "RATE_LIMITED": "Too many attempts. Please try again later.",
+   "EMAIL_NOT_VERIFIED": "This email is not verified yet.",
+   "EMAIL_ALREADY_USED": "This email belongs to another account.",
+   "PHONE_ALREADY_USED": "This phone number belongs to another account.",
+diff --git a/frontend/app/i18n/resources/vi/common.json b/frontend/app/i18n/resources/vi/common.json
+index 9907140..0844ce5 100644
+--- a/frontend/app/i18n/resources/vi/common.json
++++ b/frontend/app/i18n/resources/vi/common.json
+@@ -32,8 +32,7 @@
+   "code": {
+     "label": "Mã xác minh",
+     "incomplete": "Nhập đủ 6 chữ số.",
+-    "resend": "Gửi lại mã",
+-    "resendIn": "Gửi lại sau {{seconds}} giây"
++    "resend": "Gửi lại mã"
+   },
+   "table": {
+     "columns": "Cột",
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..37b870e 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -22,7 +22,6 @@
+   "UPDATE_USER_EMAIL_ALREADY_EXISTS": "Email này đã được dùng.",
+   "UPDATE_USER_INVALID_PASSWORD": "Mật khẩu mới không đạt yêu cầu.",
+   "OTP_INVALID": "Mã không đúng hoặc đã hết hạn.",
+-  "RATE_LIMITED": "Bạn thao tác quá nhanh. Vui lòng thử lại sau.",
+   "EMAIL_NOT_VERIFIED": "Email chưa được xác minh.",
+   "EMAIL_ALREADY_USED": "Email này đã thuộc tài khoản khác.",
+   "PHONE_ALREADY_USED": "Số điện thoại này đã thuộc tài khoản khác.",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..470f5ed 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -3227,16 +3227,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -3487,16 +3477,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -4629,16 +4609,6 @@
+               }
+             },
+             "description": "Unprocessable Entity"
+-          },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+           }
+         },
+         "summary": "Auth:Email.Verify",
+@@ -4674,16 +4644,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -5042,16 +5002,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -5194,16 +5144,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -8757,16 +8697,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -8875,16 +8805,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {
+@@ -9091,16 +9011,6 @@
+             },
+             "description": "Unprocessable Entity"
+           },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+           "503": {
+             "content": {
+               "application/problem+json": {

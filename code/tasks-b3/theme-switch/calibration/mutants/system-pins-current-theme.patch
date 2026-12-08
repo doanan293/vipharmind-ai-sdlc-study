@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/settings/components/ThemeRadioGroup.tsx b/frontend/app/features/settings/components/ThemeRadioGroup.tsx
+index 2fc5bc6..a6b4a8a 100644
+--- a/frontend/app/features/settings/components/ThemeRadioGroup.tsx
++++ b/frontend/app/features/settings/components/ThemeRadioGroup.tsx
+@@ -28,7 +28,7 @@ export function ThemeRadioGroup() {
+         value={choiceOf(theme, definedBy)}
+         onValueChange={(value) => {
+           // remix-themes posts {theme} to the provider's themeAction; null follows the system.
+-          setTheme(isTheme(value) ? value : null)
++          setTheme(isTheme(value) ? value : theme)
+         }}
+       >
+         {THEME_CHOICES.map((choice) => (

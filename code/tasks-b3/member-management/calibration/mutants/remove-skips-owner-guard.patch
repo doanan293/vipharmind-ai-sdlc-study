@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..8383ff2 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -277,7 +277,6 @@ class OrganizationService:
+         if not policy.can_manage_members(actor, organization_id):
+             raise ForbiddenRole("only owners remove members")
+         current = await self._member_role(organization_id, user_id)
+-        await self._keep_an_owner(organization_id, current)
+         await self._remove(actor, organization_id, user_id, AuditAction.MEMBER_REMOVED)
+ 
+     async def leave(self, actor: Actor, organization_id: uuid.UUID) -> None:

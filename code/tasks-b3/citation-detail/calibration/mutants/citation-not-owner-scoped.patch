@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+index ec270d8..5f366c8 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+@@ -69,7 +69,6 @@ class PostgresCitationReader:
+             .where(
+                 MessageCitationTable.message_id == key,
+                 MessageCitationTable.index == index,
+-                ConversationTable.user_id == owner,
+             )
+         )
+         async with self._sessions() as session:

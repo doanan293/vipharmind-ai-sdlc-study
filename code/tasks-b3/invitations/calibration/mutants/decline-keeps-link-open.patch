@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..7a710bf 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -587,8 +587,4 @@ class InvitationService:
+             decided_at=self._clock.now(),
+         )
+         async with self._tx.begin() as tx:
+-            if not await self._invitations.update(
+-                closed, tx, expected=invitation.status
+-            ):
+-                raise InvitationNotPending("the invitation changed meanwhile")
+             await self._record(tx, actor, AuditAction.INVITATION_DECLINED, invitation)

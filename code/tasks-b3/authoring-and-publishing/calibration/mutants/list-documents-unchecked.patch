@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..b8b7d44 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -213,7 +213,6 @@ class ContentService:
+     async def list_documents(
+         self, actor: Actor, collection_id: uuid.UUID
+     ) -> list[DocumentView]:
+-        await self._visible(actor, collection_id)
+         return [
+             DocumentView(**_detail(document).model_dump(exclude={"markdown"}))
+             for document in await self._sources.list_documents(collection_id)

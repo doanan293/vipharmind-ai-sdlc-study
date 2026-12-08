@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 671f2f6..784f89d 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -68,7 +68,7 @@ def can_cancel_invitation(
+     """Revoke or resend: owners, editors, and the member who sent it."""
+     if can_decide_invitation(actor, organization_id):
+         return True
+-    return actor.role_in(organization_id) is not None and actor.user_id == invited_by
++    return actor.role_in(organization_id) is not None
+ 
+ 
+ def can_leave(actor: Actor, organization_id: uuid.UUID, *, owner_count: int) -> bool:

@@ -1,0 +1,62 @@
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index dd91967..8a35d71 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -3,7 +3,7 @@
+ from collections.abc import AsyncGenerator
+ from contextlib import asynccontextmanager
+ 
+-from fastapi import APIRouter, FastAPI
++from fastapi import APIRouter, Depends, FastAPI
+ from fastapi.middleware.cors import CORSMiddleware
+ 
+ from pharma_agent.api.csrf import install_csrf
+@@ -34,6 +34,15 @@ from pharma_agent.infrastructure.container import ContainerFactory, open_contain
+ from pharma_agent.infrastructure.settings import Settings
+ 
+ 
++
++def _optional_user_id(auth):  # type: ignore[no-untyped-def]
++    optional_user = auth.users.current_user(active=True, optional=True)
++
++    async def current_user_id(user=Depends(optional_user)) -> str:  # noqa: B008
++        return "" if user is None else user.id.hex
++
++    return current_user_id
++
+ def create_app(
+     settings: Settings | None = None,
+     *,
+@@ -93,7 +102,7 @@ def create_app(
+     api.include_router(build_chat_router(current_user_id))
+     api.include_router(build_conversations_router(current_user_id))
+     api.include_router(build_feedback_router(current_user_id))
+-    api.include_router(build_citations_router(current_user_id))
++    api.include_router(build_citations_router(_optional_user_id(auth)))
+     current_actor = actor_dependency(current_user_id)
+     api.include_router(build_organizations_router(current_actor))
+     api.include_router(build_invitations_router(current_actor))
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+index ec270d8..60d7ea4 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+@@ -58,8 +58,9 @@ class PostgresCitationReader:
+         conversations.
+         """
+         owner, key = _uuid(user_id), _uuid(message_id)
+-        if owner is None or key is None:
++        if key is None:
+             return None
++        owned = [] if owner is None else [ConversationTable.user_id == owner]
+         link_query = (
+             select(MessageCitationTable)
+             .join(MessageTable, MessageTable.id == MessageCitationTable.message_id)
+@@ -69,7 +70,7 @@ class PostgresCitationReader:
+             .where(
+                 MessageCitationTable.message_id == key,
+                 MessageCitationTable.index == index,
+-                ConversationTable.user_id == owner,
++                *owned,
+             )
+         )
+         async with self._sessions() as session:

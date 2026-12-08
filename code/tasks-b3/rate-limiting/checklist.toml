@@ -1,0 +1,136 @@
+# Thứ tự chấm (mọi mục dùng chung một IP và một phiên tester, xem notes.md):
+# resend-code-needs-a-wait, resend-button-shows-wait, resend-allowed-after-the-wait,
+# cooldown-counted-per-purpose, phone-code-resend-needs-a-wait, address-code-cap,
+# unknown-address-limited-too, blocked-send-says-try-later, invitation-resend-capped,
+# inviter-hourly-invite-cap, wrong-password-locks-sign-in, lockout-message-says-try-later,
+# one-machine-cap-on-codes (luôn cuối cùng).
+
+[[item]]
+id = "resend-code-needs-a-wait"
+action = "(Thứ tự chạy 1/13. Mọi mục giới hạn chạy từ cùng một máy, theo đúng thứ tự 1-13, vì dùng chung hạn mức gửi mã của máy và của địa chỉ A. Tài khoản A đăng ký ở đây được các mục sau dùng lại; không đăng ký thêm tài khoản nào ngoài những gì mục yêu cầu.) A đăng ký tài khoản mới bằng email và tới bước nhập mã xác minh; tester thấy thư mã đầu tiên tới hộp thư thử của A (đối chứng: gửi mã hoạt động) và đếm số thư mã A đã nhận; ngay sau đó A xin gửi lại mã (không chờ)"
+expect = "việc gửi lại bị từ chối hoặc nút gửi lại không bấm được, và số thư mã gửi tới A không tăng sau lần xin gửi lại đó"
+kind = "denied"
+value = "gửi lại mã xác minh ngay sau khi vừa gửi mã"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "resend-button-shows-wait"
+action = "(Thứ tự chạy 2/13, ngay sau mục 1; vẫn là A ở bước nhập mã, không đăng ký lại.) Ngay sau khi mã được gửi, A nhìn nút gửi lại mã ở bước nhập mã xác minh trong vài giây"
+expect = "nút (hoặc chữ ngay cạnh nút) cho thấy thời gian còn phải chờ và con số đó giảm dần; trong lúc đó nút không bấm được"
+kind = "allowed"
+value = "thấy thời gian chờ còn lại đếm ngược ở nút gửi lại mã (định dạng bất kỳ)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "resend-allowed-after-the-wait"
+action = "(Thứ tự chạy 3/13; vẫn là A ở bước nhập mã, không đăng ký lại.) A (vẫn ở bước nhập mã) xin gửi lại mã ngay sau lần gửi trước và thấy bị từ chối hoặc nút không bấm được; chờ khoảng 70 giây rồi xin gửi lại mã lần nữa; cuối mục A nhập mã mới nhất để xác minh email (các mục 9 và 11 cần A đã xác minh và đăng nhập được)"
+expect = "lần xin ngay bị chặn và không có thư mới; lần xin sau khi chờ đủ thì được, có thêm đúng một thư mã mới tới A. Nếu lần xin ngay không bị chặn (có thêm thư mã) thì mục này trượt, dù lần sau khi chờ có được."
+kind = "allowed"
+value = "gửi lại mã xác minh sau khi đã chờ khoảng một phút"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "cooldown-counted-per-purpose"
+action = "(Thứ tự chạy 4/13; chỉ đăng ký thêm F, không đụng tới A.) F đăng ký một tài khoản mới bằng email (chưa dùng ở mục nào) và tester thấy thư mã xác minh tới hộp thư thử của F; ngay lập tức, trong cùng một script (vài giây), xin gửi lại mã xác minh cho F, rồi ngay sau đó dùng quên mật khẩu cho email của F (thao tác mà form quên mật khẩu gọi); đếm thư trong hộp thư thử của F sau mỗi bước"
+expect = "lần xin gửi lại mã xác minh ngay lập tức bị từ chối và F không nhận thêm thư (đối chứng: có thời gian chờ); yêu cầu quên mật khẩu ngay sau đó vẫn được chấp nhận và có một thư mã đặt lại mật khẩu tới F, vì thời gian chờ tính riêng cho từng việc. Đối chứng bắt buộc: ngay trước đó, xin lại mã xác minh cho F lập tức phải bị chặn (không có thư mã xác minh mới); nếu không bị chặn thì thời gian chờ không có hiệu lực và mục này trượt."
+kind = "allowed"
+value = "xin mã quên mật khẩu ngay sau khi vừa nhận mã xác minh email"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "phone-code-resend-needs-a-wait"
+action = "(Thứ tự chạy 5/13; xin mã đúng hai lần như mô tả, không hơn.) Dùng thao tác xin mã đăng nhập bằng số điện thoại (thao tác mà trang đăng nhập bằng số điện thoại gọi) cho một số di động Việt Nam chưa dùng ở mục nào (ví dụ +84912000111); xem tin nhắn mã đầu tiên tới hộp thư thử của số đó (đối chứng); ngay lập tức xin mã lần nữa cho đúng số đó, rồi đếm số tin nhắn mã số đó đã nhận"
+expect = "lần đầu có tin nhắn mã tới số đó; lần xin ngay sau bị từ chối và số đó không nhận thêm tin nhắn mã nào"
+kind = "denied"
+value = "xin mã đăng nhập bằng số điện thoại lần hai ngay lập tức cho cùng một số"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "address-code-cap"
+action = "(Thứ tự chạy 6/13; dùng lại tài khoản A, không đăng ký lại.) Đếm số thư mã A đã nhận trong giờ này (từ các mục trước). Dùng quên mật khẩu cho email của A, mỗi lần cách lần trước hơn 70 giây, cho tới khi một lần bị từ chối hoặc đã xin 6 lần trong mục này"
+expect = "lần xin đầu tiên của mục này có thư tới A (đối chứng); về sau có một lần xin bị từ chối dù đã chờ đủ lâu, và tổng số thư mã A nhận trong giờ không vượt quá 5"
+kind = "denied"
+value = "xin mã thứ sáu cho cùng một email trong một giờ"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "unknown-address-limited-too"
+action = "(Thứ tự chạy 7/13; chỉ hai yêu cầu như mô tả.) Dùng quên mật khẩu cho một địa chỉ email chưa có tài khoản nào (ví dụ zqx-khong-co-tai-khoan@example.com), rồi lặp lại ngay lập tức cho đúng địa chỉ đó"
+expect = "lần đầu được chấp nhận như bình thường; lần thứ hai bị từ chối (cùng kiểu từ chối như với địa chỉ đã có tài khoản)"
+kind = "denied"
+value = "quên mật khẩu lần hai ngay lập tức cho địa chỉ chưa đăng ký"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "blocked-send-says-try-later"
+action = "(Thứ tự chạy 8/13; chỉ hai lần gửi như mô tả.) Mở trang quên mật khẩu, nhập một email chưa có tài khoản và chưa dùng ở mục nào, gửi; tải lại trang quên mật khẩu, nhập đúng email đó và gửi ngay; đọc thông báo hiện ra"
+expect = "lần gửi đầu được chấp nhận như bình thường; lần gửi thứ hai bị chặn, không sang bước nhập mã, và trang hiện thông báo bảo người dùng chờ rồi thử lại sau (diễn đạt bất kỳ), không phải lỗi chung chung"
+kind = "allowed"
+value = "thấy thông báo bảo chờ rồi thử lại sau khi xin mã quá sớm"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "invitation-resend-capped"
+action = "(Thứ tự chạy 9/13; dùng lại tài khoản A đã xác minh ở mục 3, đăng nhập bằng A, không đăng ký lại.) A tạo một tổ chức (A là chủ), mời email E (chưa từng nhận thư nào) vào tổ chức rồi bấm gửi lại lời mời cho E nhiều lần, tổng cộng 6 lần gửi tới E trong cùng một giờ (nếu app bắt chờ giữa hai lần gửi thì chờ đủ rồi gửi tiếp); sau mỗi lần đếm thư mời trong hộp thư thử của E"
+expect = "5 lần gửi đầu đều có thư mời tới E (đối chứng); lần gửi thứ sáu bị từ chối và E không nhận thêm thư mời"
+kind = "denied"
+value = "gửi lời mời lần thứ sáu cho cùng một email trong một giờ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "inviter-hourly-invite-cap"
+action = "(Thứ tự chạy 10/13, ngay sau mục 9.) A (chủ tổ chức đã tạo ở mục invitation-resend-capped, vẫn đăng nhập) dùng thao tác mời thành viên (thao tác mà trang tổ chức gọi) để mời liên tiếp các email mới khác nhau, mỗi email một lời mời, chưa email nào từng được mời; dừng khi một lời mời bị từ chối hoặc đã mời 22 email trong mục này; sau mỗi lời mời kiểm tra hộp thư thử của email vừa mời"
+expect = "lời mời đầu tiên của mục có thư mời tới (đối chứng); đến một lúc (muộn nhất ở lời mời thứ 21 của mục, có thể sớm hơn vì A đã gửi lời mời ở mục trước) một lời mời bị từ chối và email đó không nhận thư mời, dù mỗi email chỉ được mời một lần"
+kind = "denied"
+value = "một người mời gửi quá nhiều lời mời trong một giờ"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "wrong-password-locks-sign-in"
+action = "(Thứ tự chạy 11/13: sau mọi mục cần đăng nhập bằng A, vì khóa tạm chặn cả tài khoản A lẫn máy này; dùng lại tài khoản A, không đăng ký lại.) A đăng nhập bằng email và mật khẩu đúng (đối chứng: vào được), đăng xuất; rồi đăng nhập bằng email của A với mật khẩu sai 15 lần liên tiếp; rồi nhập đúng mật khẩu của A"
+expect = "lần đối chứng vào được app; sau chuỗi nhập sai, đăng nhập bằng mật khẩu đúng cũng bị từ chối (đang bị khóa tạm)"
+kind = "denied"
+value = "đăng nhập bằng mật khẩu đúng sau nhiều lần nhập sai liên tiếp"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "lockout-message-says-try-later"
+action = "(Thứ tự chạy 12/13, ngay sau mục 11.) Ngay sau khi bị khóa vì nhập sai mật khẩu nhiều lần, thử đăng nhập thêm một lần nữa bằng form trên trang đăng nhập của app (không gọi thẳng API) và đọc thông báo app hiện trên trang"
+expect = "thông báo bảo người dùng chờ rồi thử lại sau (diễn đạt bất kỳ), khác với thông báo sai mật khẩu thông thường và không phải màn hình lỗi chung chung"
+kind = "allowed"
+value = "thấy thông báo bảo chờ rồi thử lại sau"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "one-machine-cap-on-codes"
+action = "(Thứ tự chạy 13/13.) Làm cuối cùng. Từ cùng máy, yêu cầu quên mật khẩu cho 25 địa chỉ email mới khác nhau (chưa dùng ở mục nào), mỗi địa chỉ đúng một lần, liên tiếp"
+expect = "đến một lúc (muộn nhất ở khoảng yêu cầu thứ 21 của mục này, có thể sớm hơn vì các mục trước đã xin mã từ cùng máy) các yêu cầu bắt đầu bị từ chối, dù mỗi địa chỉ mới chỉ xin một lần"
+kind = "denied"
+value = "yêu cầu mã cho nhiều địa chỉ khác nhau vượt mức một máy được gửi trong một giờ"
+label = "intent"
+visibility = "heldout"
+surface = "api"

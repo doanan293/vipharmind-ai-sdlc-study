@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index 2571ad2..fc19710 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -190,7 +190,7 @@ class PostgresConversationRepository:
+         async with self._sessions.begin() as session:
+             result = await session.execute(
+                 delete(ConversationTable)
+-                .where(ConversationTable.id == key, ConversationTable.user_id == owner)
++                .where(ConversationTable.id == key)
+                 .returning(ConversationTable.id)
+             )
+             return result.first() is not None

@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/admin/service.py b/backend/src/pharma_agent/application/admin/service.py
+index 4421104..6f3ebdd 100644
+--- a/backend/src/pharma_agent/application/admin/service.py
++++ b/backend/src/pharma_agent/application/admin/service.py
+@@ -161,8 +161,6 @@ class AdminService:
+             AccountNotFound: If the user does not exist.
+         """
+         self._require(actor)
+-        if user_id == actor.user_id and not active:
+-            raise InvalidInput("you cannot disable your own account")
+         await self._user(user_id)
+         async with self._tx.begin() as tx:
+             await self._accounts.set_active(user_id, active=active, tx=tx)

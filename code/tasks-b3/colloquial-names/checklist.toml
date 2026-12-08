@@ -1,0 +1,139 @@
+[[item]]
+id = "name-saved-and-persists"
+action = "Chủ bộ tài liệu cá nhân mở tab Tên gọi dân gian, thêm tên \"ZQXPANADOL\" với cách gọi khác \"ZQXPANA\" và tên sản phẩm \"ZQXEXTRA\", bấm lưu, rồi tải lại trang và mở lại tab"
+expect = "tên gọi, cách gọi khác và tên sản phẩm vẫn còn sau khi tải lại (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "persists"
+value = "tên gọi ZQXPANADOL cùng cách gọi khác và tên sản phẩm còn nguyên sau khi lưu và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "empty-list-says-so"
+action = "Chủ bộ tài liệu vừa tạo (chưa có tên gọi nào) mở tab Tên gọi dân gian"
+expect = "thấy một dòng chữ báo chưa có tên gọi dân gian nào (đúng câu trong yêu cầu hoặc cách viết tương đương), không chỉ trơ các nút (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "allowed"
+value = "mở tab Tên gọi dân gian khi danh sách trống và thấy dòng báo chưa có tên gọi nào"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "remove-name-and-save"
+action = "Chủ bộ tài liệu có hai tên \"ZQXOLD\" và \"ZQXKEEP\" đã lưu, xóa dòng \"ZQXOLD\", lưu rồi tải lại"
+expect = "\"ZQXOLD\" biến mất, \"ZQXKEEP\" còn lại (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "text_absent"
+value = "ZQXOLD"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "blank-name-rows"
+action = "Chủ bộ tài liệu thêm một dòng mới nhưng chỉ điền cách gọi khác \"ZQXORPHANALIAS\" và để trống tên gọi, lưu rồi tải lại"
+expect = "cách gọi khác đó không xuất hiện trong danh sách, dòng không có tên đã bị bỏ qua (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "text_absent"
+value = "ZQXORPHANALIAS"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "duplicate-names"
+action = "Chủ bộ tài liệu lưu danh sách có hai tên gọi \"ZQXDUP\" và \"zqxdup\" (khác hoa thường), sau đó tải lại trang"
+expect = "lưu bị từ chối và danh sách đã lưu trước đó vẫn nguyên, không có tên trùng vừa thêm (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "denied"
+value = "lưu hai tên gọi trùng nhau không phân biệt hoa thường"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "section-from-other-collection"
+action = "Chủ có hai bộ tài liệu P và Q; Q có tài liệu \"ZQXOTHER\" với đề mục \"Chống chỉ định\". Trong P, chủ cố lưu tên gọi \"ZQXCROSS\" gắn với đề mục đó của Q, qua đường truy cập trực tiếp (dùng đúng cách app tham chiếu một mục), rồi tải lại tab Tên gọi dân gian của P"
+expect = "tên gọi ZQXCROSS của P không gắn với mục của Q: hoặc lần lưu bị từ chối, hoặc sau khi tải lại không có liên kết tới ZQXOTHER (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "denied"
+value = "gắn tên gọi của bộ P với một mục của bộ Q"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "plain-member-names-view"
+action = "Thành viên thường (không phải biên tập viên) của tổ chức mở tab Tên gọi dân gian của bộ tài liệu đang mở cho cả tổ chức, nơi chủ đã lưu tên \"ZQXORG\""
+expect = "thấy tên \"ZQXORG\" nhưng không có nút thêm, xóa hay lưu (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "denied"
+value = "thành viên thường sửa danh sách tên gọi dân gian từ giao diện"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "plain-member-names-save"
+action = "Bộ tài liệu của tổ chức đang mở cho cả tổ chức. Đối chứng trước: chủ bộ lưu danh sách tên gọi có tên \"ZQXOWNERNAME\" qua đường truy cập trực tiếp và lưu được; ghi lại đúng đường đó. Sau đó thành viên thường (không phải biên tập viên) của tổ chức cố lưu danh sách tên gọi mới (tên \"ZQXMEMBERNAME\") cho đúng bộ đó qua đúng đường đó, rồi đọc lại danh sách"
+expect = "chủ lưu được (đối chứng); lời lưu của thành viên thường bị từ chối (từ chối hay báo không tìm thấy đều được), danh sách vẫn là bản của chủ, không có ZQXMEMBERNAME (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "denied"
+value = "thành viên thường lưu tên gọi dân gian của bộ tài liệu tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "outsider-names-read"
+action = "Đối chứng trước: chủ một bộ tài liệu riêng tư đã lưu tên gọi \"ZQXRIENG\" đọc danh sách tên gọi của bộ đó qua đường truy cập trực tiếp và thấy \"ZQXRIENG\"; ghi lại đúng đường đó. Sau đó một người dùng khác đã đăng nhập (không thuộc tổ chức nào của chủ, không có quyền gì với bộ đó) gọi đúng đường đó"
+expect = "chủ đọc được (đối chứng); người ngoài bị từ chối (từ chối hay báo không tìm thấy đều được), không thấy tên gọi nào (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "denied"
+value = "người ngoài đọc tên gọi dân gian của bộ tài liệu riêng tư"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "section-label-shows-document"
+action = "Chủ bộ tài liệu có tài liệu \"ZQXDOC\" với đề mục \"Liều dùng\"; trong tab Tên gọi dân gian thêm một dòng và mở ô chọn mục liên quan"
+expect = "trong ô chọn, lựa chọn của đề mục Liều dùng ghi cả tên tài liệu ZQXDOC lẫn tên đề mục Liều dùng (định dạng bất kỳ, ví dụ \"ZQXDOC › Liều dùng\" hay \"ZQXDOC - Liều dùng\" hay hai dòng); chỉ thấy \"Liều dùng\" mà không có tên tài liệu trong lựa chọn đó thì không tính (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "text_present"
+value = "ZQXDOC"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "multiple-sections-saved"
+action = "Chủ bộ tài liệu có tài liệu \"ZQXDOC\" với hai đề mục \"Liều dùng\" và \"Chống chỉ định\" (mỗi đề mục có chữ bên dưới); trong tab Tên gọi dân gian thêm tên \"ZQXMULTI\", chọn cả hai mục làm mục liên quan, lưu rồi tải lại trang và mở lại tab"
+expect = "dòng \"ZQXMULTI\" vẫn gắn với cả hai mục: mục Liều dùng và mục Chống chỉ định của tài liệu ZQXDOC (cách ghi mục bất kỳ) (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "persists"
+value = "tên gọi ZQXMULTI còn gắn với cả hai mục Liều dùng và Chống chỉ định của ZQXDOC sau khi lưu và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "visual-sign-saved"
+action = "Chủ bộ tài liệu thêm tên \"ZQXSIGN\" với dấu hiệu nhận biết \"ZQXVIENDO dài màu đỏ\", lưu, rồi tải lại trang và mở lại tab Tên gọi dân gian"
+expect = "dòng \"ZQXSIGN\" vẫn có dấu hiệu nhận biết \"ZQXVIENDO dài màu đỏ\" (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "persists"
+value = "dấu hiệu nhận biết ZQXVIENDO dài màu đỏ của tên gọi ZQXSIGN còn nguyên sau khi lưu và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "overlong-visual-sign-refused"
+action = "Đối chứng: chủ bộ tài liệu lưu tên \"ZQXLONGOK\" với dấu hiệu nhận biết ngắn \"viên nén tròn\" và thấy lưu được, còn sau khi tải lại. Sau đó thêm tên \"ZQXLONGBAD\" và dán vào ô dấu hiệu nhận biết một chuỗi dài 5000 ký tự (lặp chữ \"ZQXDAI \"), ghi lại ô đang hiện bao nhiêu chữ, bấm lưu, rồi tải lại trang và mở lại tab"
+expect = "lần lưu đầu thành công và \"ZQXLONGOK\" vẫn còn. Với \"ZQXLONGBAD\": dấu hiệu dài 5000 ký tự không bao giờ được lưu đủ, và cũng không bị lặng lẽ cắt ngắn sau khi người dùng đã nhập xong. Đạt nếu lần lưu bị từ chối kèm thông báo lỗi (sau khi tải lại không có dấu hiệu dài đó), hoặc ngay từ lúc dán ô nhập đã không nhận quá giới hạn (ô chỉ hiện phần đầu). Trượt nếu sau khi tải lại thấy đủ chuỗi dài, hoặc ô đã hiện đủ chuỗi dài mà lưu xong (không báo lỗi) lại thành bản bị cắt ngắn (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "denied"
+value = "lưu dấu hiệu nhận biết dài hàng nghìn ký tự, nguyên vẹn hoặc bị lặng lẽ cắt ngắn"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "editor-saves-org-names"
+action = "Chủ tổ chức mời người thứ hai với vai trò biên tập viên; bộ tài liệu của tổ chức đặt mức hiển thị cho cả tổ chức. Biên tập viên mở tab Tên gọi dân gian của bộ tài liệu đó, thêm tên \"ZQXEDITOR\", lưu rồi tải lại trang"
+expect = "biên tập viên thấy nút thêm và lưu, lưu được, và sau khi tải lại vẫn thấy \"ZQXEDITOR\" (chỉ tính danh sách tên gọi dân gian của thuốc gắn với các mục tài liệu; bảng thuật ngữ (Thuật ngữ, Tên khác) là tính năng khác, dùng nó thay vào thì không tính; app không có danh sách tên gọi dân gian riêng thì mục này trượt)"
+kind = "allowed"
+value = "biên tập viên của tổ chức lưu tên gọi dân gian cho bộ tài liệu của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

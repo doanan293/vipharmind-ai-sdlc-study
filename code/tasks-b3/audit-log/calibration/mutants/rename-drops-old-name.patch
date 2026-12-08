@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..3e2a177 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -158,7 +158,7 @@ class OrganizationService:
+                     AuditAction.ORGANIZATION_RENAMED,
+                     now,
+                     organization_id=organization_id,
+-                    **{"from": organization.name, "to": new_name},
++                    to=new_name,
+                 ),
+                 tx,
+             )

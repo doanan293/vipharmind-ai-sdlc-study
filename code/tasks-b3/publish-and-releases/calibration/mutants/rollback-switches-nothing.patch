@@ -1,0 +1,22 @@
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..e37fbd0 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -373,7 +373,16 @@ class PublishService:
+         """
+         collection = await self._writable(actor, collection_id)
+         try:
+-            release = await self._releases.rollback(collection.key)
++            summaries = await self._corpus.list_releases(collection.key)
++            live = next((x.release for x in summaries if x.current), None)
++            earlier = [
++                x.release
++                for x in summaries
++                if live is not None and x.release.number < live.number
++            ]
++            if not earlier:
++                raise NoEarlierRelease("no earlier release")
++            release = max(earlier, key=lambda r: r.number)
+         except NoEarlierRelease as exc:
+             raise InvalidInput("there is no earlier release to go back to") from exc
+         async with self._tx.begin() as tx:

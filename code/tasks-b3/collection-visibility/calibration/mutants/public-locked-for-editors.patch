@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 671f2f6..f4422e3 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -123,6 +123,9 @@ def can_set_visibility(
+     if collection.is_system:
+         # System collections are public by construction.
+         return False
++    if collection.visibility is Visibility.PUBLIC and not actor.is_superadmin:
++        # Once public, only a superadmin may change it again.
++        return False
+     if visibility is Visibility.PUBLIC:
+         return actor.is_superadmin
+     if (

@@ -1,0 +1,3655 @@
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..aa8f2ab 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -134,7 +134,6 @@ Mọi lỗi REST và lỗi trước khi stream bắt đầu trả `application/p
+ | `GET/PATCH/DELETE /conversations/{id}` | Xem, đổi tên, xoá hội thoại |
+ | `GET /conversations/{id}/messages?limit=&cursor=` | Lịch sử dạng `UIMessage`, phân trang cursor |
+ | `GET /messages/{message_id}/citations/{index}` | Toàn văn khối mà mô hình đã đọc cho citation |
+-| `POST /messages/{message_id}/feedback` | Đánh giá câu trả lời (`up`/`down`), gửi score sang Langfuse |
+ | `GET /health` | Postgres, `corpus` (collection Qdrant khớp model embedding và mọi collection trong `PHARMA_RETRIEVAL__COLLECTIONS` có release hiện hành; nếu không, `reasons.corpus = "CORPUS_NOT_READY"`), trạng thái agent |
+ 
+ Schema OpenAPI cho frontend: `uv run pharma-agent export-openapi --output ../frontend/openapi.json`.
+@@ -143,8 +142,7 @@ Schema OpenAPI cho frontend: `uv run pharma-agent export-openapi --output ../fro
+ 
+ Đặt `PHARMA_LANGFUSE__PUBLIC_KEY`, `PHARMA_LANGFUSE__SECRET_KEY` và `PHARMA_LANGFUSE__HOST`
+ để bật Langfuse. Mỗi lượt hỏi đáp là một trace tên `chat_turn`, gắn `session` là hội thoại
+-và `user` là người dùng. Các bước của graph, mọi lời gọi LLM và embedding, cùng bước rerank đều nằm trong trace đó. Feedback
+-của người dùng được ghi thành score `user_feedback` (1 là up, 0 là down) trên cùng trace.
++và `user` là người dùng. Các bước của graph, mọi lời gọi LLM và embedding, cùng bước rerank đều nằm trong trace đó.
+ 
+ Phiên cookie hết hạn không tự bị xoá khỏi `access_tokens` (fastapi-users chỉ bỏ qua chúng).
+ Xoá một tổ chức chỉ đánh dấu các collection của nó là đã xoá (các chunk được hội thoại trích dẫn
+@@ -217,7 +215,7 @@ uv run pytest -q -m integration  # cần Docker (Qdrant thật)
+   1.024 token, và LLM đọc đúng text chunk đó, không hydrate. Mỗi vòng hybrid lấy 40 ứng viên,
+   reranker giữ 5 chunk (`rerank.top_n`); tối đa 3 vòng, evidence tối đa 60.000 ký tự.
+ - `src/pharma_agent/application`: use case theo từng feature (`chat`, `conversation`,
+-  `feedback`, `memory`, `corpus`), gồm cả vòng lặp agentic RAG trên LangGraph và progress events.
++  `memory`, `corpus`), gồm cả vòng lặp agentic RAG trên LangGraph và progress events.
+ - `src/pharma_agent/infrastructure`: OpenAI, Qdrant, llama.cpp, Postgres, settings, composition root.
+ - `src/pharma_agent/api`: router FastAPI, chỉ gọi xuống `application`.
+ 
+diff --git a/backend/pyproject.toml b/backend/pyproject.toml
+index a2739e9..ebf0292 100644
+--- a/backend/pyproject.toml
++++ b/backend/pyproject.toml
+@@ -115,7 +115,6 @@ modules = [
+     "pharma_agent.application.chat",
+     "pharma_agent.application.conversation",
+     "pharma_agent.application.corpus",
+-    "pharma_agent.application.feedback",
+     "pharma_agent.application.memory",
+     "pharma_agent.application.organizations",
+ ]
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index 92eb779..f628c09 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -23,7 +23,6 @@ from pharma_agent.api.routers.citations import build_citations_router
+ from pharma_agent.api.routers.collections import build_collections_router
+ from pharma_agent.api.routers.conversations import build_conversations_router
+ from pharma_agent.api.routers.documents import build_documents_router
+-from pharma_agent.api.routers.feedback import build_feedback_router
+ from pharma_agent.api.routers.health import build_health_router
+ from pharma_agent.api.routers.invitations import build_invitations_router
+ from pharma_agent.api.routers.jobs import build_jobs_router
+@@ -87,7 +86,6 @@ def create_app(
+     api.include_router(build_health_router())
+     api.include_router(build_chat_router(current_user_id))
+     api.include_router(build_conversations_router(current_user_id))
+-    api.include_router(build_feedback_router(current_user_id))
+     api.include_router(build_citations_router(current_user_id))
+     current_actor = actor_dependency(current_user_id)
+     api.include_router(build_organizations_router(current_actor))
+diff --git a/backend/src/pharma_agent/api/deps.py b/backend/src/pharma_agent/api/deps.py
+index 4b6a159..4ae00e3 100644
+--- a/backend/src/pharma_agent/api/deps.py
++++ b/backend/src/pharma_agent/api/deps.py
+@@ -21,7 +21,6 @@ from pharma_agent.application.errors import (
+     ServiceNotConfigured,
+     ServiceStarting,
+ )
+-from pharma_agent.application.feedback.service import FeedbackService
+ from pharma_agent.infrastructure.auth.client_ip import request_client_ip
+ from pharma_agent.infrastructure.auth.users import (
+     SESSION_COOKIE_NAME,
+@@ -61,12 +60,6 @@ def require_chat(container: Container) -> ChatService:
+     return container.chat
+ 
+ 
+-def require_feedback(container: Container) -> FeedbackService:
+-    if container.feedback is None:
+-        raise ServiceNotConfigured("feedback is not configured")
+-    return container.feedback
+-
+-
+ def user_id_dependency(auth: Auth) -> UserIdDependency:
+     async def current_user_id(
+         user: Annotated[UserTable, Depends(auth.current_active_user)],
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index 5e75bb4..64d14a3 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -36,7 +36,6 @@ from pharma_agent.application.errors import (
+     PayloadTooLarge,
+     ServiceUnavailable,
+ )
+-from pharma_agent.application.feedback.service import MessageNotFound
+ from pharma_agent.application.organizations.errors import (
+     AlreadyMember,
+     InvitationAlreadyOpen,
+@@ -78,7 +77,6 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     PhoneAlreadyUsed: 409,
+     LastSignInMethod: 409,
+     ConversationNotFound: 404,
+-    MessageNotFound: 404,
+     CitationNotFound: 404,
+     PayloadTooLarge: 413,
+     InvalidInput: 422,
+diff --git a/backend/src/pharma_agent/api/routers/feedback.py b/backend/src/pharma_agent/api/routers/feedback.py
+deleted file mode 100644
+index d1cd3d1..0000000
+--- a/backend/src/pharma_agent/api/routers/feedback.py
++++ /dev/null
+@@ -1,32 +0,0 @@
+-from typing import Annotated
+-
+-from fastapi import APIRouter, Depends, Path
+-
+-from pharma_agent.api.deps import ContainerDep, UserIdDependency, require_feedback
+-from pharma_agent.api.problems import problem_responses
+-from pharma_agent.api.schemas import MESSAGE_ID_PATTERN, FeedbackRequest
+-from pharma_agent.application.feedback.service import FeedbackView
+-
+-MessageId = Annotated[str, Path(pattern=MESSAGE_ID_PATTERN)]
+-
+-
+-def build_feedback_router(current_user_id: UserIdDependency) -> APIRouter:
+-    router = APIRouter(
+-        prefix="/messages",
+-        tags=["feedback"],
+-        responses=problem_responses(401, 404, 422, 503),
+-    )
+-    UserId = Annotated[str, Depends(current_user_id)]
+-
+-    @router.post("/{message_id}/feedback", response_model=FeedbackView, status_code=201)
+-    async def submit_feedback(
+-        message_id: MessageId,
+-        body: FeedbackRequest,
+-        user_id: UserId,
+-        container: ContainerDep,
+-    ) -> FeedbackView:
+-        return await require_feedback(container).submit(
+-            user_id=user_id, message_id=message_id, rating=body.rating, note=body.note
+-        )
+-
+-    return router
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 7820ef6..57d6c4d 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -49,8 +49,3 @@ class Problem(BaseModel):
+     detail: str | None = None
+     code: str
+     errors: list[ProblemItem] | None = None
+-
+-
+-class FeedbackRequest(BaseModel):
+-    rating: Literal["up", "down"]
+-    note: str = Field(default="", max_length=2000)
+diff --git a/backend/src/pharma_agent/api/ui_stream.py b/backend/src/pharma_agent/api/ui_stream.py
+index 72e8431..58d6642 100644
+--- a/backend/src/pharma_agent/api/ui_stream.py
++++ b/backend/src/pharma_agent/api/ui_stream.py
+@@ -110,7 +110,7 @@ def _finish(data: dict[str, Any]) -> Chunk:
+     return {
+         "type": "finish",
+         "finishReason": "error" if status in _ERROR_STATUSES else "stop",
+-        "messageMetadata": metadata.model_dump(mode="json", exclude={"feedback"}),
++        "messageMetadata": metadata.model_dump(mode="json"),
+     }
+ 
+ 
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index 3df2b81..6b20835 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -17,13 +17,11 @@ from pharma_agent.domain.conversation.models import (
+     Conversation,
+     InvalidTitle,
+     Message,
+-    MessageRole,
+ )
+ from pharma_agent.domain.conversation.ports import (
+     CitationReader,
+     ConversationRepository,
+ )
+-from pharma_agent.domain.feedback.ports import FeedbackRepository
+ from pharma_agent.domain.shared.clock import Clock
+ 
+ 
+@@ -79,12 +77,10 @@ class ConversationService:
+         conversations: ConversationRepository,
+         clock: Clock,
+         *,
+-        feedback: FeedbackRepository,
+         citations: CitationReader,
+     ) -> None:
+         self._conversations = conversations
+         self._clock = clock
+-        self._feedback = feedback
+         self._citations = citations
+ 
+     async def list_conversations(
+@@ -190,19 +186,8 @@ class ConversationService:
+     async def _ui_messages(
+         self, user_id: str, rows: Sequence[Message]
+     ) -> list[UIMessage]:
+-        """Two batched lookups per page: the user's feedback and the current releases."""
+-        feedback = await self._feedback.for_messages(
+-            user_id,
+-            [row.message_id for row in rows if row.role is MessageRole.ASSISTANT],
+-        )
++        """One batched lookup per page: which of the cited releases are current."""
+         current = await self._citations.current_release_ids(
+             {citation.release_id for row in rows for citation in row.citations}
+         )
+-        return [
+-            ui_message_of(
+-                row,
+-                feedback=feedback.get(row.message_id),
+-                current_release_ids=current,
+-            )
+-            for row in rows
+-        ]
++        return [ui_message_of(row, current_release_ids=current) for row in rows]
+diff --git a/backend/src/pharma_agent/application/conversation/ui_message.py b/backend/src/pharma_agent/application/conversation/ui_message.py
+index efc5702..5be9f23 100644
+--- a/backend/src/pharma_agent/application/conversation/ui_message.py
++++ b/backend/src/pharma_agent/application/conversation/ui_message.py
+@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field
+ from pydantic.alias_generators import to_camel
+ 
+ from pharma_agent.domain.conversation.models import Citation, Message, MessageRole
+-from pharma_agent.domain.feedback.models import Feedback, Rating
+ 
+ 
+ class CamelModel(BaseModel):
+@@ -86,11 +85,6 @@ class MessageUsage(CamelModel):
+     search_rounds: int
+ 
+ 
+-class MessageFeedback(CamelModel):
+-    rating: Rating
+-    note: str
+-
+-
+ class MessageMetadata(CamelModel):
+     status: MessageStatus
+     created_at: datetime
+@@ -98,7 +92,6 @@ class MessageMetadata(CamelModel):
+     usage: MessageUsage | None = None
+     run_id: str | None = None
+     persisted: bool | None = None
+-    feedback: MessageFeedback | None = None
+ 
+ 
+ class UIMessage(CamelModel):
+@@ -176,7 +169,6 @@ def evidence_items_from_event(data: Mapping[str, Any]) -> list[EvidenceItem]:
+ def ui_message_of(
+     message: Message,
+     *,
+-    feedback: Feedback | None,
+     current_release_ids: Collection[uuid.UUID],
+ ) -> UIMessage:
+     text = TextUIPart(type="text", text=message.content)
+@@ -204,8 +196,5 @@ def ui_message_of(
+             created_at=message.created_at,
+             usage=MessageUsage.model_validate(message.usage) if message.usage else None,
+             run_id=message.run_id,
+-            feedback=MessageFeedback(rating=feedback.rating, note=feedback.note)
+-            if feedback is not None
+-            else None,
+         ),
+     )
+diff --git a/backend/src/pharma_agent/application/feedback/__init__.py b/backend/src/pharma_agent/application/feedback/__init__.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/backend/src/pharma_agent/application/feedback/service.py b/backend/src/pharma_agent/application/feedback/service.py
+deleted file mode 100644
+index 8b58134..0000000
+--- a/backend/src/pharma_agent/application/feedback/service.py
++++ /dev/null
+@@ -1,78 +0,0 @@
+-import logging
+-from datetime import datetime
+-
+-from pydantic import BaseModel
+-
+-from pharma_agent.application.errors import ApplicationError, InvalidInput
+-from pharma_agent.application.tracing import ScoreSink
+-from pharma_agent.domain.conversation.models import MessageRole
+-from pharma_agent.domain.conversation.ports import ConversationRepository
+-from pharma_agent.domain.feedback.models import Feedback, InvalidNote, Rating
+-from pharma_agent.domain.feedback.ports import FeedbackRepository
+-from pharma_agent.domain.shared.clock import Clock
+-
+-logger = logging.getLogger(__name__)
+-
+-
+-class MessageNotFound(ApplicationError):
+-    code = "MESSAGE_NOT_FOUND"
+-
+-
+-class FeedbackView(BaseModel):
+-    message_id: str
+-    rating: Rating
+-    note: str
+-    created_at: datetime
+-
+-    @classmethod
+-    def of(cls, feedback: Feedback) -> "FeedbackView":
+-        return cls(
+-            message_id=feedback.message_id,
+-            rating=feedback.rating,
+-            note=feedback.note,
+-            created_at=feedback.created_at,
+-        )
+-
+-
+-class FeedbackService:
+-    def __init__(
+-        self,
+-        conversations: ConversationRepository,
+-        feedback: FeedbackRepository,
+-        sink: ScoreSink,
+-        clock: Clock,
+-    ) -> None:
+-        self._conversations = conversations
+-        self._feedback = feedback
+-        self._sink = sink
+-        self._clock = clock
+-
+-    async def submit(
+-        self, *, user_id: str, message_id: str, rating: str, note: str
+-    ) -> FeedbackView:
+-        message = await self._conversations.get_message(user_id, message_id)
+-        if message is None or message.role is not MessageRole.ASSISTANT:
+-            raise MessageNotFound(message_id)
+-        try:
+-            rating_value = Rating(rating)
+-        except ValueError as exc:
+-            raise InvalidInput("rating must be 'up' or 'down'") from exc
+-        try:
+-            feedback = Feedback.create(
+-                user_id=user_id,
+-                message_id=message_id,
+-                rating=rating_value,
+-                note=note,
+-                now=self._clock.now(),
+-            )
+-        except InvalidNote as exc:
+-            raise InvalidInput(str(exc)) from exc
+-        await self._feedback.save(feedback)
+-        if message.run_id:
+-            try:
+-                self._sink.record_feedback(
+-                    run_id=message.run_id, rating=rating_value.value, note=feedback.note
+-                )
+-            except Exception:
+-                logger.exception("failed to record feedback score for %s", message_id)
+-        return FeedbackView.of(feedback)
+diff --git a/backend/src/pharma_agent/application/tracing.py b/backend/src/pharma_agent/application/tracing.py
+index 54a832e..dde3a8e 100644
+--- a/backend/src/pharma_agent/application/tracing.py
++++ b/backend/src/pharma_agent/application/tracing.py
+@@ -1,4 +1,4 @@
+-"""Ports for observability: one trace per chat turn, and scores attached to a turn later."""
++"""Ports for observability: one trace per chat turn."""
+ 
+ from collections.abc import Sequence
+ from contextlib import AbstractContextManager, nullcontext
+@@ -22,16 +22,6 @@ class TurnTracer(Protocol):
+     def trace_turn(self, run: AgentRun) -> AbstractContextManager[TraceHandle]: ...
+ 
+ 
+-class ScoreSink(Protocol):
+-    def record_feedback(self, *, run_id: str, rating: str, note: str) -> None:
+-        """Attach a user rating to the trace of the turn identified by run_id."""
+-        ...
+-
+-
+-class Tracing(TurnTracer, ScoreSink, Protocol):
+-    """A tracer that can also score its own traces (Langfuse, or the null implementation)."""
+-
+-
+ class _NullHandle:
+     callbacks: Sequence[BaseCallbackHandler] = ()
+ 
+@@ -44,6 +34,3 @@ class NullTracing:
+ 
+     def trace_turn(self, run: AgentRun) -> AbstractContextManager[TraceHandle]:
+         return nullcontext(_NullHandle())
+-
+-    def record_feedback(self, *, run_id: str, rating: str, note: str) -> None:
+-        return None
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index 52ced4e..760c462 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -75,10 +75,6 @@ class ConversationRepository(Protocol):
+         """
+         ...
+ 
+-    async def get_message(self, user_id: str, message_id: str) -> Message | None:
+-        """A message, only if it belongs to one of the user's conversations."""
+-        ...
+-
+ 
+ class CitationReader(Protocol):
+     """Reads stored citations together with the corpus they point at."""
+diff --git a/backend/src/pharma_agent/domain/feedback/__init__.py b/backend/src/pharma_agent/domain/feedback/__init__.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/backend/src/pharma_agent/domain/feedback/models.py b/backend/src/pharma_agent/domain/feedback/models.py
+deleted file mode 100644
+index 1fd7680..0000000
+--- a/backend/src/pharma_agent/domain/feedback/models.py
++++ /dev/null
+@@ -1,47 +0,0 @@
+-from datetime import datetime
+-from enum import StrEnum
+-
+-from pydantic import BaseModel, ConfigDict
+-
+-from pharma_agent.domain.shared.errors import DomainError
+-from pharma_agent.domain.shared.ids import new_id
+-
+-MAX_NOTE_CHARS = 2000
+-
+-
+-class Rating(StrEnum):
+-    UP = "up"
+-    DOWN = "down"
+-
+-
+-class InvalidNote(DomainError):
+-    code = "INVALID_NOTE"
+-
+-
+-class Feedback(BaseModel):
+-    """One user's verdict on one assistant message; a second submission replaces the first."""
+-
+-    model_config = ConfigDict(frozen=True)
+-
+-    feedback_id: str
+-    user_id: str
+-    message_id: str
+-    rating: Rating
+-    note: str = ""
+-    created_at: datetime
+-
+-    @classmethod
+-    def create(
+-        cls, *, user_id: str, message_id: str, rating: Rating, note: str, now: datetime
+-    ) -> "Feedback":
+-        cleaned = note.strip()
+-        if len(cleaned) > MAX_NOTE_CHARS:
+-            raise InvalidNote(f"note must be at most {MAX_NOTE_CHARS} characters")
+-        return cls(
+-            feedback_id=new_id(),
+-            user_id=user_id,
+-            message_id=message_id,
+-            rating=rating,
+-            note=cleaned,
+-            created_at=now,
+-        )
+diff --git a/backend/src/pharma_agent/domain/feedback/ports.py b/backend/src/pharma_agent/domain/feedback/ports.py
+deleted file mode 100644
+index 540ec99..0000000
+--- a/backend/src/pharma_agent/domain/feedback/ports.py
++++ /dev/null
+@@ -1,18 +0,0 @@
+-from collections.abc import Sequence
+-from typing import Protocol
+-
+-from pharma_agent.domain.feedback.models import Feedback
+-
+-
+-class FeedbackRepository(Protocol):
+-    async def save(self, feedback: Feedback) -> None:
+-        """Insert, or replace the user's earlier feedback on the same message."""
+-        ...
+-
+-    async def get(self, user_id: str, message_id: str) -> Feedback | None: ...
+-
+-    async def for_messages(
+-        self, user_id: str, message_ids: Sequence[str]
+-    ) -> dict[str, Feedback]:
+-        """The user's feedback on the given messages, keyed by message id, in one query."""
+-        ...
+diff --git a/backend/src/pharma_agent/infrastructure/container.py b/backend/src/pharma_agent/infrastructure/container.py
+index 5f2de37..4c50039 100644
+--- a/backend/src/pharma_agent/infrastructure/container.py
++++ b/backend/src/pharma_agent/infrastructure/container.py
+@@ -17,9 +17,8 @@ from pharma_agent.application.chat.service import ChatService, MemoryPolicy
+ from pharma_agent.application.conversation.service import ConversationService
+ from pharma_agent.application.corpus.collections import CollectionService
+ from pharma_agent.application.corpus.content import ContentService
+-from pharma_agent.application.feedback.service import FeedbackService
+ from pharma_agent.application.memory.summarize import SummarizeConversation
+-from pharma_agent.application.tracing import NullTracing, Tracing
++from pharma_agent.application.tracing import NullTracing, TurnTracer
+ from pharma_agent.domain.account.ports import EmailSender, SmsSender
+ from pharma_agent.domain.corpus.ports import Embedder
+ from pharma_agent.domain.llm.port import LlmPort
+@@ -48,9 +47,6 @@ from pharma_agent.infrastructure.persistence.postgres.conversation_repository im
+     PostgresConversationRepository,
+ )
+ from pharma_agent.infrastructure.persistence.postgres.database import Database
+-from pharma_agent.infrastructure.persistence.postgres.feedback_repository import (
+-    PostgresFeedbackRepository,
+-)
+ from pharma_agent.infrastructure.publishing_factory import Publishing, build_publishing
+ from pharma_agent.infrastructure.retrieval.qdrant_adapter import OpenAiEmbedder
+ from pharma_agent.infrastructure.retrieval.qdrant_index import QdrantVectorIndex
+@@ -76,7 +72,6 @@ class Container:
+     maintenance: Maintenance | None = None
+     chat: ChatService | None = None
+     summarizer: SummarizeConversation | None = None
+-    feedback: FeedbackService | None = None
+     health_checks: dict[str, HealthCheck] = field(default_factory=dict)
+     # Reason code /health reports when the named check fails.
+     health_reasons: dict[str, str] = field(default_factory=dict)
+@@ -117,12 +112,11 @@ async def open_container(
+     )
+     clock = SystemClock()
+     repository = PostgresConversationRepository(database.sessions)
+-    tracing: Tracing = (
++    tracing: TurnTracer = (
+         LangfuseTracing.from_settings(settings.langfuse)
+         if settings.langfuse.enabled
+         else NullTracing()
+     )
+-    feedback_repository = PostgresFeedbackRepository(database.sessions)
+     organization_services = build_organization_services(
+         settings, database.sessions, clock=clock, email=email_sender
+     )
+@@ -131,10 +125,8 @@ async def open_container(
+         conversations=ConversationService(
+             repository,
+             clock,
+-            feedback=feedback_repository,
+             citations=PostgresCitationReader(database.sessions),
+         ),
+-        feedback=FeedbackService(repository, feedback_repository, tracing, clock),
+         health_checks={"postgres": database.ping},
+         organizations=organization_services,
+         content=build_content_service(settings, database.sessions, clock=clock),
+diff --git a/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py b/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py
+index b87ef19..ebfcbd5 100644
+--- a/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py
++++ b/backend/src/pharma_agent/infrastructure/observability/langfuse_tracing.py
+@@ -1,5 +1,5 @@
+ """Langfuse tracing: one trace per chat turn with a deterministic id derived from run_id,
+-LangGraph node spans nested inside it, and user feedback recorded as a score on it."""
++LangGraph node spans nested inside it."""
+ 
+ import logging
+ from collections.abc import Generator, Sequence
+@@ -15,7 +15,6 @@ from pharma_agent.domain.agent.run import AgentRun
+ from pharma_agent.infrastructure.settings import LangfuseSettings
+ 
+ logger = logging.getLogger(__name__)
+-FEEDBACK_SCORE_NAME = "user_feedback"
+ TURN_OBSERVATION_NAME = "chat_turn"
+ 
+ 
+@@ -79,15 +78,6 @@ class LangfuseTracing:
+     def trace_turn(self, run: AgentRun) -> AbstractContextManager[TraceHandle]:
+         return self._trace(run)
+ 
+-    def record_feedback(self, *, run_id: str, rating: str, note: str) -> None:
+-        self._client.create_score(
+-            name=FEEDBACK_SCORE_NAME,
+-            value=1.0 if rating == "up" else 0.0,
+-            trace_id=self.trace_id_for(run_id),
+-            comment=note or None,
+-            data_type="NUMERIC",
+-        )
+-
+     def flush(self) -> None:
+         self._client.flush()
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index b71d77f..a941aeb 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -253,24 +253,6 @@ class PostgresConversationRepository:
+             citations = await load_citations(session, [row.id for row in rows])
+         return [_message(row, citations.get(row.id, [])) for row in reversed(rows)]
+ 
+-    async def get_message(self, user_id: str, message_id: str) -> Message | None:
+-        owner, key = _uuid(user_id), _uuid(message_id)
+-        if owner is None or key is None:
+-            return None
+-        query = (
+-            select(MessageTable)
+-            .join(
+-                ConversationTable, ConversationTable.id == MessageTable.conversation_id
+-            )
+-            .where(MessageTable.id == key, ConversationTable.user_id == owner)
+-        )
+-        async with self._sessions() as session:
+-            row = (await session.execute(query)).scalar_one_or_none()
+-            if row is None:
+-                return None
+-            citations = await load_citations(session, [row.id])
+-        return _message(row, citations.get(row.id, []))
+-
+     async def _update(self, conversation: Conversation, **values: object) -> None:
+         async with self._sessions.begin() as session:
+             await session.execute(
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/feedback_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/feedback_repository.py
+deleted file mode 100644
+index 79d5fe7..0000000
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/feedback_repository.py
++++ /dev/null
+@@ -1,80 +0,0 @@
+-import uuid
+-from collections.abc import Sequence
+-
+-from sqlalchemy import select
+-from sqlalchemy.dialects.postgresql import insert
+-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+-
+-from pharma_agent.domain.feedback.models import Feedback, Rating
+-from pharma_agent.infrastructure.persistence.postgres.tables import FeedbackTable
+-
+-
+-def _uuid(value: str) -> uuid.UUID | None:
+-    try:
+-        return uuid.UUID(hex=value)
+-    except ValueError:
+-        return None
+-
+-
+-def _feedback(row: FeedbackTable) -> Feedback:
+-    return Feedback(
+-        feedback_id=row.feedback_id.hex,
+-        user_id=row.user_id.hex,
+-        message_id=row.message_id.hex,
+-        rating=Rating(row.rating),
+-        note=row.note,
+-        created_at=row.created_at,
+-    )
+-
+-
+-class PostgresFeedbackRepository:
+-    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+-        self._sessions = sessions
+-
+-    async def save(self, feedback: Feedback) -> None:
+-        statement = insert(FeedbackTable).values(
+-            feedback_id=uuid.UUID(hex=feedback.feedback_id),
+-            user_id=uuid.UUID(hex=feedback.user_id),
+-            message_id=uuid.UUID(hex=feedback.message_id),
+-            rating=feedback.rating.value,
+-            note=feedback.note,
+-            created_at=feedback.created_at,
+-        )
+-        statement = statement.on_conflict_do_update(
+-            constraint="uq_feedback_user_message",
+-            set_={
+-                "rating": statement.excluded.rating,
+-                "note": statement.excluded.note,
+-                "created_at": statement.excluded.created_at,
+-            },
+-        )
+-        async with self._sessions.begin() as session:
+-            await session.execute(statement)
+-
+-    async def get(self, user_id: str, message_id: str) -> Feedback | None:
+-        owner, key = _uuid(user_id), _uuid(message_id)
+-        if owner is None or key is None:
+-            return None
+-        async with self._sessions() as session:
+-            row = (
+-                await session.execute(
+-                    select(FeedbackTable).where(
+-                        FeedbackTable.user_id == owner, FeedbackTable.message_id == key
+-                    )
+-                )
+-            ).scalar_one_or_none()
+-        return _feedback(row) if row is not None else None
+-
+-    async def for_messages(
+-        self, user_id: str, message_ids: Sequence[str]
+-    ) -> dict[str, Feedback]:
+-        owner = _uuid(user_id)
+-        keys = [key for value in message_ids if (key := _uuid(value)) is not None]
+-        if owner is None or not keys:
+-            return {}
+-        query = select(FeedbackTable).where(
+-            FeedbackTable.user_id == owner, FeedbackTable.message_id.in_(keys)
+-        )
+-        async with self._sessions() as session:
+-            rows = (await session.execute(query)).scalars().all()
+-        return {row.message_id.hex: _feedback(row) for row in rows}
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0003_feedback.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0003_feedback.py
+deleted file mode 100644
+index 07f946e..0000000
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0003_feedback.py
++++ /dev/null
+@@ -1,45 +0,0 @@
+-"""feedback
+-
+-Revision ID: 0003
+-Create Date: 2026-09-12 07:56:20.463408
+-"""
+-
+-from collections.abc import Sequence
+-
+-import sqlalchemy as sa
+-from alembic import op
+-
+-revision: str = "0003"
+-down_revision: str | None = "0001"
+-branch_labels: str | Sequence[str] | None = None
+-depends_on: str | Sequence[str] | None = None
+-
+-
+-def upgrade() -> None:
+-    op.create_table(
+-        "feedback",
+-        sa.Column("feedback_id", sa.Uuid(), nullable=False),
+-        sa.Column("user_id", sa.Uuid(), nullable=False),
+-        sa.Column("message_id", sa.Uuid(), nullable=False),
+-        sa.Column("rating", sa.String(length=8), nullable=False),
+-        sa.Column("note", sa.Text(), server_default="", nullable=False),
+-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+-        sa.ForeignKeyConstraint(
+-            ["message_id"],
+-            ["messages.id"],
+-            name=op.f("fk_feedback_message_id_messages"),
+-            ondelete="CASCADE",
+-        ),
+-        sa.ForeignKeyConstraint(
+-            ["user_id"],
+-            ["user.id"],
+-            name=op.f("fk_feedback_user_id_user"),
+-            ondelete="CASCADE",
+-        ),
+-        sa.PrimaryKeyConstraint("feedback_id", name=op.f("pk_feedback")),
+-        sa.UniqueConstraint("user_id", "message_id", name="uq_feedback_user_message"),
+-    )
+-
+-
+-def downgrade() -> None:
+-    op.drop_table("feedback")
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0005_corpus_schema.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0005_corpus_schema.py
+index 5a0e076..7656eca 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0005_corpus_schema.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0005_corpus_schema.py
+@@ -13,7 +13,7 @@ from alembic import op
+ from sqlalchemy.dialects import postgresql
+ 
+ revision: str = "0005"
+-down_revision: str | None = "0003"
++down_revision: str | None = "0001"
+ branch_labels: str | Sequence[str] | None = None
+ depends_on: str | Sequence[str] | None = None
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index 7228770..cdeb331 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -18,7 +18,6 @@ from sqlalchemy import (
+     MetaData,
+     String,
+     Text,
+-    UniqueConstraint,
+     Uuid,
+     func,
+     text,
+@@ -194,26 +193,6 @@ class MessageCitationTable(Base):
+     )
+ 
+ 
+-class FeedbackTable(Base):
+-    __tablename__ = "feedback"
+-    __table_args__ = (
+-        UniqueConstraint("user_id", "message_id", name="uq_feedback_user_message"),
+-    )
+-
+-    feedback_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+-    user_id: Mapped[uuid.UUID] = mapped_column(
+-        Uuid, ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+-    )
+-    message_id: Mapped[uuid.UUID] = mapped_column(
+-        Uuid, ForeignKey("messages.id", ondelete="CASCADE"), nullable=False
+-    )
+-    rating: Mapped[str] = mapped_column(String(8), nullable=False)
+-    note: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+-    created_at: Mapped[datetime] = mapped_column(
+-        DateTime(timezone=True), nullable=False
+-    )
+-
+-
+ class OneTimeCodeTable(Base):
+     """Hashed one-time codes; see domain/account/codes.py."""
+ 
+diff --git a/backend/tests/api/harness.py b/backend/tests/api/harness.py
+index 868d746..fa4b554 100644
+--- a/backend/tests/api/harness.py
++++ b/backend/tests/api/harness.py
+@@ -15,7 +15,6 @@ from pharma_agent.application.chat.graph import build_chat_graph
+ from pharma_agent.application.chat.runner import ChatTurnRunner
+ from pharma_agent.application.chat.service import ChatService, MemoryPolicy
+ from pharma_agent.application.conversation.service import ConversationService
+-from pharma_agent.application.feedback.service import FeedbackService
+ from pharma_agent.application.memory.summarize import SummarizeConversation
+ from pharma_agent.domain.agent.budget import BudgetLimits
+ from pharma_agent.domain.shared.clock import SystemClock
+@@ -28,28 +27,17 @@ from tests.fakes import FakeLlm, FakeRetriever, build_deps
+ from tests.memory_repository import (
+     InMemoryCitationReader,
+     InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+ )
+ 
+ OWNER = uuid.UUID(hex="a" * 32)
+ 
+ 
+-class RecordingScoreSink:
+-    def __init__(self) -> None:
+-        self.calls: list[tuple[str, str, str]] = []
+-
+-    def record_feedback(self, *, run_id: str, rating: str, note: str) -> None:
+-        self.calls.append((run_id, rating, note))
+-
+-
+ @dataclass
+ class Harness:
+     app: FastAPI
+     llm: FakeLlm
+     repo: InMemoryConversationRepository
+     container: Container
+-    feedback_repo: InMemoryFeedbackRepository
+-    sink: RecordingScoreSink
+     citations: InMemoryCitationReader
+ 
+     @asynccontextmanager
+@@ -87,19 +75,14 @@ def build_harness(
+         build_deps(llm, turn_retriever),
+         limits if limits is not None else BudgetLimits(),
+     )
+-    feedback_repo = InMemoryFeedbackRepository()
+     citation_reader = InMemoryCitationReader()
+-    sink = RecordingScoreSink()
+     container = Container(
+         sessions=None,
+-        conversations=ConversationService(
+-            repo, clock, feedback=feedback_repo, citations=citation_reader
+-        ),
++        conversations=ConversationService(repo, clock, citations=citation_reader),
+         chat=ChatService(runner, repo, clock, MemoryPolicy()) if agent else None,
+         summarizer=SummarizeConversation(llm, repo, clock, every=2, max_chars=500)
+         if agent
+         else None,
+-        feedback=FeedbackService(repo, feedback_repo, sink, clock),
+         health_checks=health if health is not None else {"postgres": _ok},
+         health_reasons=health_reasons or {},
+     )
+@@ -119,8 +102,6 @@ def build_harness(
+         llm=llm,
+         repo=repo,
+         container=container,
+-        feedback_repo=feedback_repo,
+-        sink=sink,
+         citations=citation_reader,
+     )
+ 
+diff --git a/backend/tests/api/postgres_app.py b/backend/tests/api/postgres_app.py
+index e9f73b1..75d6398 100644
+--- a/backend/tests/api/postgres_app.py
++++ b/backend/tests/api/postgres_app.py
+@@ -33,7 +33,6 @@ from tests.fakes import FAKE_EMBEDDING_DIMENSION, FAKE_EMBEDDING_MODEL, FakeEmbe
+ from tests.memory_repository import (
+     InMemoryCitationReader,
+     InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+ )
+ 
+ JWT_SECRET = "s" * 40
+@@ -111,7 +110,6 @@ async def postgres_app(
+             conversations=ConversationService(
+                 InMemoryConversationRepository(),
+                 SystemClock(),
+-                feedback=InMemoryFeedbackRepository(),
+                 citations=InMemoryCitationReader(),
+             ),
+             account=build_account_service(
+diff --git a/backend/tests/api/test_conversations_api.py b/backend/tests/api/test_conversations_api.py
+index c25431e..5d3dc98 100644
+--- a/backend/tests/api/test_conversations_api.py
++++ b/backend/tests/api/test_conversations_api.py
+@@ -3,7 +3,6 @@ from datetime import UTC, datetime, timedelta
+ from pharma_agent.domain.agent.run import AnswerMode, AnswerPlan
+ from pharma_agent.domain.conversation.models import Conversation
+ from pharma_agent.domain.conversation.turns import build_turn_messages
+-from pharma_agent.domain.feedback.models import Feedback, Rating
+ from pharma_agent.domain.shared.ids import new_id
+ from tests.api.harness import OWNER, Harness, build_harness
+ from tests.api.test_chat_api import script_turn
+@@ -206,16 +205,6 @@ async def test_message_history_is_a_page_of_ui_messages() -> None:
+     )
+     conversation.record_turn(assistant_msg.created_at)
+     await harness.repo.append_turn(conversation, user_msg, assistant_msg)
+-    await harness.feedback_repo.save(
+-        Feedback.create(
+-            user_id=OWNER.hex,
+-            message_id=assistant_msg.message_id,
+-            rating=Rating.UP,
+-            note="",
+-            now=now,
+-        )
+-    )
+-
+     async with harness.client() as client:
+         response = await client.get(
+             f"/api/v1/conversations/{conversation.conversation_id}/messages"
+@@ -234,4 +223,3 @@ async def test_message_history_is_a_page_of_ui_messages() -> None:
+     source = assistant["parts"][1]
+     assert source["sourceId"] == str(build_citation().chunk_version_id)
+     assert source["providerMetadata"]["pharma"]["isCurrent"] is False
+-    assert assistant["metadata"]["feedback"] == {"rating": "up", "note": ""}
+diff --git a/backend/tests/api/test_e2e_postgres.py b/backend/tests/api/test_e2e_postgres.py
+index 0346d7f..5ec2c2b 100644
+--- a/backend/tests/api/test_e2e_postgres.py
++++ b/backend/tests/api/test_e2e_postgres.py
+@@ -1,7 +1,6 @@
+ """HTTP → cookie session → ChatService → Postgres repository, with the fake LLM/retriever
+ of Plan 1."""
+ 
+-import uuid
+ from collections.abc import AsyncGenerator
+ from contextlib import asynccontextmanager
+ from uuid import uuid4
+@@ -14,8 +13,6 @@ from pharma_agent.application.chat.graph import build_chat_graph
+ from pharma_agent.application.chat.runner import ChatTurnRunner
+ from pharma_agent.application.chat.service import ChatService, MemoryPolicy
+ from pharma_agent.application.conversation.service import ConversationService
+-from pharma_agent.application.feedback.service import FeedbackService
+-from pharma_agent.application.tracing import NullTracing
+ from pharma_agent.domain.agent.budget import BudgetLimits
+ from pharma_agent.domain.shared.clock import SystemClock
+ from pharma_agent.infrastructure.account_factory import build_account_service
+@@ -27,13 +24,7 @@ from pharma_agent.infrastructure.persistence.postgres.conversation_repository im
+     PostgresConversationRepository,
+ )
+ from pharma_agent.infrastructure.persistence.postgres.database import Database
+-from pharma_agent.infrastructure.persistence.postgres.feedback_repository import (
+-    PostgresFeedbackRepository,
+-)
+-from pharma_agent.infrastructure.persistence.postgres.tables import (
+-    FeedbackTable,
+-    MessageTable,
+-)
++from pharma_agent.infrastructure.persistence.postgres.tables import MessageTable
+ from pharma_agent.infrastructure.settings import Settings
+ from tests.api.asgi import running
+ from tests.api.harness import ui_chunks
+@@ -69,20 +60,15 @@ async def test_register_login_stream_and_persist(migrated_dsn: str) -> None:
+             BudgetLimits(),
+         )
+         clock = SystemClock()
+-        feedback_repository = PostgresFeedbackRepository(database.sessions)
+         try:
+             yield Container(
+                 sessions=database.sessions,
+                 conversations=ConversationService(
+                     repo,
+                     clock,
+-                    feedback=feedback_repository,
+                     citations=PostgresCitationReader(database.sessions),
+                 ),
+                 chat=ChatService(runner, repo, clock, MemoryPolicy()),
+-                feedback=FeedbackService(
+-                    repo, feedback_repository, NullTracing(), clock
+-                ),
+                 account=build_account_service(
+                     resolved,
+                     database.sessions,
+@@ -146,7 +132,6 @@ async def test_register_login_stream_and_persist(migrated_dsn: str) -> None:
+         chunks = ui_chunks(response.text)
+         assert_stream_invariants(chunks)
+         conversation_id = str(chunks[1]["data"]["id"])
+-        message_id = str(chunks[0]["messageId"])
+         assert chunks[-1]["messageMetadata"]["persisted"] is True
+ 
+         listed = await client.get("/api/v1/conversations")
+@@ -159,19 +144,3 @@ async def test_register_login_stream_and_persist(migrated_dsn: str) -> None:
+                 await session.execute(select(func.count()).select_from(MessageTable))
+             ).scalar_one()
+         assert message_count >= 2
+-
+-        rated = await client.post(
+-            f"/api/v1/messages/{message_id}/feedback",
+-            headers=headers,
+-            json={"rating": "up", "note": "đúng"},
+-        )
+-        assert rated.status_code == 201, rated.text
+-        async with database_holder["db"].sessions() as session:
+-            feedback_rows = (
+-                await session.execute(
+-                    select(func.count())
+-                    .select_from(FeedbackTable)
+-                    .where(FeedbackTable.message_id == uuid.UUID(hex=message_id))
+-                )
+-            ).scalar_one()
+-        assert feedback_rows == 1
+diff --git a/backend/tests/api/test_feedback_api.py b/backend/tests/api/test_feedback_api.py
+deleted file mode 100644
+index 7b4a6fe..0000000
+--- a/backend/tests/api/test_feedback_api.py
++++ /dev/null
+@@ -1,42 +0,0 @@
+-from tests.api.harness import OWNER, build_harness
+-from tests.api.test_chat_api import script_turn
+-
+-
+-async def test_feedback_on_own_assistant_message() -> None:
+-    harness = build_harness()
+-    script_turn(harness.llm)
+-    async with harness.client() as client:
+-        chat = (
+-            await client.post("/api/v1/chat", json={"message": "Paracetamol?"})
+-        ).json()
+-        message_id = chat["message_id"]
+-
+-        created = await client.post(
+-            f"/api/v1/messages/{message_id}/feedback",
+-            json={"rating": "down", "note": "thiếu liều trẻ em"},
+-        )
+-        assert created.status_code == 201, created.text
+-        assert created.json()["rating"] == "down"
+-        assert harness.sink.calls == [(chat["run_id"], "down", "thiếu liều trẻ em")]
+-
+-        again = await client.post(
+-            f"/api/v1/messages/{message_id}/feedback", json={"rating": "up"}
+-        )
+-        assert again.status_code == 201
+-        stored = await harness.feedback_repo.get(OWNER.hex, message_id)
+-        assert stored is not None and stored.rating.value == "up" and stored.note == ""
+-
+-        missing = await client.post(
+-            f"/api/v1/messages/{'f' * 32}/feedback", json={"rating": "up"}
+-        )
+-        assert missing.status_code == 404
+-        assert missing.json()["code"] == "MESSAGE_NOT_FOUND"
+-
+-        invalid = await client.post(
+-            f"/api/v1/messages/{message_id}/feedback", json={"rating": "meh"}
+-        )
+-        assert invalid.status_code == 422
+-        bad_id = await client.post(
+-            "/api/v1/messages/nope/feedback", json={"rating": "up"}
+-        )
+-        assert bad_id.status_code == 422
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..a208bb6 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -20,7 +20,6 @@ EXPECTED_OPERATION_IDS = {
+     "update_conversation",
+     "delete_conversation",
+     "get_message_citation",
+-    "submit_feedback",
+     "auth:cookie.login",
+     "auth:cookie.logout",
+     "register:register",
+@@ -159,7 +158,6 @@ def test_components_are_clean() -> None:
+         "ConversationView",
+         "ConversationPage",
+         "MessagePage",
+-        "FeedbackView",
+         "HealthResponse",
+         "Body_auth_cookie_login",
+     } <= set(schemas)
+@@ -195,7 +193,6 @@ UI_SCHEMAS = {
+     "MessageMetadata",
+     "MessageStatus",
+     "MessageUsage",
+-    "MessageFeedback",
+     "PharmaSourceMetadata",
+     "EvidenceItem",
+     "PharmaDataParts",
+diff --git a/backend/tests/api/test_problem_details.py b/backend/tests/api/test_problem_details.py
+index f10783c..595c461 100644
+--- a/backend/tests/api/test_problem_details.py
++++ b/backend/tests/api/test_problem_details.py
+@@ -124,14 +124,9 @@ async def test_service_errors_have_stable_codes() -> None:
+         assert_problem(await client.get("/api/v1/health"), 503, "SERVICE_STARTING")
+ 
+     harness = build_harness(agent=False)
+-    harness.container.feedback = None
+     async with harness.client() as client:
+         chat = await client.post("/api/v1/chat", json={"message": "hi"})
+-        feedback = await client.post(
+-            f"/api/v1/messages/{'f' * 32}/feedback", json={"rating": "up"}
+-        )
+     assert_problem(chat, 503, "AGENT_UNAVAILABLE")
+-    assert_problem(feedback, 503, "SERVICE_NOT_CONFIGURED")
+ 
+     anonymous = build_harness(authenticated=False)
+     async with anonymous.client() as client:
+diff --git a/backend/tests/application/test_conversation_citations.py b/backend/tests/application/test_conversation_citations.py
+index c1f64ff..7862679 100644
+--- a/backend/tests/application/test_conversation_citations.py
++++ b/backend/tests/application/test_conversation_citations.py
+@@ -9,7 +9,6 @@ from tests.domain.factories import NOW
+ from tests.memory_repository import (
+     InMemoryCitationReader,
+     InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+ )
+ 
+ OWNER, STRANGER = "a" * 32, "b" * 32
+@@ -26,7 +25,6 @@ async def test_get_citation_returns_the_cited_chunk_text() -> None:
+     service = ConversationService(
+         InMemoryConversationRepository(),
+         FixedClock(NOW),
+-        feedback=InMemoryFeedbackRepository(),
+         citations=reader,
+     )
+ 
+diff --git a/backend/tests/application/test_conversation_service.py b/backend/tests/application/test_conversation_service.py
+index 950bc9a..0e73f06 100644
+--- a/backend/tests/application/test_conversation_service.py
++++ b/backend/tests/application/test_conversation_service.py
+@@ -16,7 +16,6 @@ from tests.fakes import NOW
+ from tests.memory_repository import (
+     InMemoryCitationReader,
+     InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+ )
+ 
+ OWNER, STRANGER = "a" * 32, "b" * 32
+@@ -28,7 +27,6 @@ def service_for(
+     return ConversationService(
+         repo,
+         clock,
+-        feedback=InMemoryFeedbackRepository(),
+         citations=InMemoryCitationReader(),
+     )
+ 
+diff --git a/backend/tests/application/test_feedback_service.py b/backend/tests/application/test_feedback_service.py
+deleted file mode 100644
+index 3cd2c65..0000000
+--- a/backend/tests/application/test_feedback_service.py
++++ /dev/null
+@@ -1,107 +0,0 @@
+-import pytest
+-
+-from pharma_agent.application.errors import InvalidInput
+-from pharma_agent.application.feedback.service import FeedbackService, MessageNotFound
+-from pharma_agent.domain.agent.run import AnswerMode, AnswerPlan
+-from pharma_agent.domain.conversation.models import Conversation
+-from pharma_agent.domain.conversation.turns import build_turn_messages
+-from pharma_agent.domain.feedback.models import Rating
+-from pharma_agent.domain.shared.clock import FixedClock
+-from pharma_agent.domain.shared.ids import new_id
+-from tests.domain.factories import NOW, make_run
+-from tests.memory_repository import (
+-    InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+-)
+-
+-OWNER, STRANGER = "a" * 32, "b" * 32
+-
+-
+-class RecordingSink:
+-    def __init__(self, fail: bool = False) -> None:
+-        self.calls: list[tuple[str, str, str]] = []
+-        self.fail = fail
+-
+-    def record_feedback(self, *, run_id: str, rating: str, note: str) -> None:
+-        if self.fail:
+-            raise RuntimeError("langfuse down")
+-        self.calls.append((run_id, rating, note))
+-
+-
+-async def seeded() -> tuple[InMemoryConversationRepository, str, str]:
+-    repo = InMemoryConversationRepository()
+-    conversation = Conversation.start(user_id=OWNER, first_message="hi", now=NOW)
+-    await repo.create(conversation)
+-    run = make_run("q")
+-    run.submit_plan(AnswerPlan(mode=AnswerMode.NO_RETRIEVAL), now=NOW)
+-    run.complete()
+-    user_msg, assistant_msg = build_turn_messages(
+-        user_message_id=new_id(),
+-        assistant_message_id=new_id(),
+-        conversation_id=conversation.conversation_id,
+-        run=run,
+-        answer_text="a",
+-        citations=[],
+-        now=NOW,
+-    )
+-    conversation.record_turn(NOW)
+-    await repo.append_turn(conversation, user_msg, assistant_msg)
+-    return repo, user_msg.message_id, assistant_msg.message_id
+-
+-
+-async def test_submit_stores_feedback_and_scores_the_run() -> None:
+-    conversations, _, assistant_id = await seeded()
+-    feedback_repo, sink = InMemoryFeedbackRepository(), RecordingSink()
+-    service = FeedbackService(conversations, feedback_repo, sink, FixedClock(NOW))
+-
+-    view = await service.submit(
+-        user_id=OWNER, message_id=assistant_id, rating="up", note=" tốt "
+-    )
+-
+-    assert (
+-        view.rating is Rating.UP
+-        and view.note == "tốt"
+-        and view.message_id == assistant_id
+-    )
+-    stored = await feedback_repo.get(OWNER, assistant_id)
+-    assert stored is not None and stored.rating is Rating.UP
+-    assert sink.calls == [("run-1", "up", "tốt")]
+-
+-
+-async def test_submit_rejects_foreign_unknown_and_user_messages() -> None:
+-    conversations, user_id, assistant_id = await seeded()
+-    service = FeedbackService(
+-        conversations, InMemoryFeedbackRepository(), RecordingSink(), FixedClock(NOW)
+-    )
+-    for owner, message_id in (
+-        (STRANGER, assistant_id),
+-        (OWNER, "f" * 32),
+-        (OWNER, user_id),
+-    ):
+-        with pytest.raises(MessageNotFound):
+-            await service.submit(
+-                user_id=owner, message_id=message_id, rating="up", note=""
+-            )
+-    with pytest.raises(InvalidInput, match="rating"):
+-        await service.submit(
+-            user_id=OWNER, message_id=assistant_id, rating="meh", note=""
+-        )
+-    with pytest.raises(InvalidInput, match="note"):
+-        await service.submit(
+-            user_id=OWNER, message_id=assistant_id, rating="up", note="x" * 3000
+-        )
+-
+-
+-async def test_sink_failure_does_not_lose_feedback() -> None:
+-    conversations, _, assistant_id = await seeded()
+-    feedback_repo = InMemoryFeedbackRepository()
+-    service = FeedbackService(
+-        conversations, feedback_repo, RecordingSink(fail=True), FixedClock(NOW)
+-    )
+-    view = await service.submit(
+-        user_id=OWNER, message_id=assistant_id, rating="down", note=""
+-    )
+-    assert (
+-        view.rating is Rating.DOWN
+-        and await feedback_repo.get(OWNER, assistant_id) is not None
+-    )
+diff --git a/backend/tests/application/test_message_history.py b/backend/tests/application/test_message_history.py
+index 052d4b2..5e78137 100644
+--- a/backend/tests/application/test_message_history.py
++++ b/backend/tests/application/test_message_history.py
+@@ -1,11 +1,10 @@
+ import uuid
+-from collections.abc import Collection, Sequence
++from collections.abc import Collection
+ 
+ from pharma_agent.application.conversation.service import ConversationService
+ from pharma_agent.domain.agent.run import AnswerMode, AnswerPlan
+ from pharma_agent.domain.conversation.models import Conversation
+ from pharma_agent.domain.conversation.turns import build_turn_messages
+-from pharma_agent.domain.feedback.models import Feedback, Rating
+ from pharma_agent.domain.shared.clock import FixedClock
+ from pharma_agent.domain.shared.ids import new_id
+ from tests.citations import CURRENT_RELEASE_ID, OLD_RELEASE_ID, build_citation
+@@ -13,24 +12,11 @@ from tests.domain.factories import NOW, make_run
+ from tests.memory_repository import (
+     InMemoryCitationReader,
+     InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+ )
+ 
+ OWNER, STRANGER = "a" * 32, "b" * 32
+ 
+ 
+-class CountingFeedback(InMemoryFeedbackRepository):
+-    def __init__(self) -> None:
+-        super().__init__()
+-        self.lookups: list[list[str]] = []
+-
+-    async def for_messages(
+-        self, user_id: str, message_ids: Sequence[str]
+-    ) -> dict[str, Feedback]:
+-        self.lookups.append(list(message_ids))
+-        return await super().for_messages(user_id, message_ids)
+-
+-
+ class CountingCitations(InMemoryCitationReader):
+     def __init__(self, *current_release_ids: uuid.UUID) -> None:
+         super().__init__(*current_release_ids)
+@@ -43,12 +29,10 @@ class CountingCitations(InMemoryCitationReader):
+         return await super().current_release_ids(release_ids)
+ 
+ 
+-async def test_list_messages_returns_ui_messages_with_feedback_and_is_current() -> None:
+-    repo, feedback = InMemoryConversationRepository(), CountingFeedback()
++async def test_list_messages_returns_ui_messages_with_is_current() -> None:
++    repo = InMemoryConversationRepository()
+     citations = CountingCitations(CURRENT_RELEASE_ID)
+-    service = ConversationService(
+-        repo, FixedClock(NOW), feedback=feedback, citations=citations
+-    )
++    service = ConversationService(repo, FixedClock(NOW), citations=citations)
+     conversation = Conversation.start(
+         user_id=OWNER, first_message="Paracetamol?", now=NOW
+     )
+@@ -70,25 +54,6 @@ async def test_list_messages_returns_ui_messages_with_feedback_and_is_current()
+     )
+     conversation.record_turn(assistant_msg.created_at)
+     await repo.append_turn(conversation, user_msg, assistant_msg)
+-    await feedback.save(
+-        Feedback.create(
+-            user_id=OWNER,
+-            message_id=assistant_msg.message_id,
+-            rating=Rating.DOWN,
+-            note="thiếu liều trẻ em",
+-            now=NOW,
+-        )
+-    )
+-    await feedback.save(
+-        Feedback.create(
+-            user_id=STRANGER,
+-            message_id=assistant_msg.message_id,
+-            rating=Rating.UP,
+-            note="",
+-            now=NOW,
+-        )
+-    )
+-
+     page = await service.list_messages(OWNER, conversation.conversation_id, limit=30)
+ 
+     assert page.next_cursor is None
+@@ -98,7 +63,6 @@ async def test_list_messages_returns_ui_messages_with_feedback_and_is_current()
+     ]
+     user, assistant = (message.model_dump(mode="json") for message in page.items)
+     assert user["parts"] == [{"type": "text", "text": "Paracetamol?"}]
+-    assert user["metadata"]["feedback"] is None
+     assert [part["type"] for part in assistant["parts"]] == [
+         "text",
+         "source-document",
+@@ -108,10 +72,5 @@ async def test_list_messages_returns_ui_messages_with_feedback_and_is_current()
+         part["providerMetadata"]["pharma"]["isCurrent"]
+         for part in assistant["parts"][1:]
+     ] == [True, False]
+-    assert assistant["metadata"]["feedback"] == {
+-        "rating": "down",
+-        "note": "thiếu liều trẻ em",
+-    }
+     assert assistant["metadata"]["runId"] == run.run_id
+-    assert feedback.lookups == [[assistant_msg.message_id]]
+     assert citations.lookups == [{CURRENT_RELEASE_ID, OLD_RELEASE_ID}]
+diff --git a/backend/tests/application/test_tracing.py b/backend/tests/application/test_tracing.py
+index b9fae79..0447fa0 100644
+--- a/backend/tests/application/test_tracing.py
++++ b/backend/tests/application/test_tracing.py
+@@ -91,4 +91,3 @@ async def test_null_tracing_is_a_no_op() -> None:
+     ) as handle:
+         assert handle.callbacks == ()
+         handle.finish(status="completed", output="x")
+-    tracing.record_feedback(run_id="r", rating="up", note="")
+diff --git a/backend/tests/application/test_ui_message.py b/backend/tests/application/test_ui_message.py
+index 26e2b86..2c2559d 100644
+--- a/backend/tests/application/test_ui_message.py
++++ b/backend/tests/application/test_ui_message.py
+@@ -9,7 +9,6 @@ from pharma_agent.application.conversation.ui_message import (
+     ui_message_of,
+ )
+ from pharma_agent.domain.conversation.models import Message, MessageRole
+-from pharma_agent.domain.feedback.models import Feedback, Rating
+ from tests.citations import (
+     CURRENT_RELEASE_ID,
+     OLD_RELEASE_ID,
+@@ -89,7 +88,7 @@ def test_user_message_has_one_text_part_and_status_metadata() -> None:
+         run_id="r" * 32,
+         created_at=NOW,
+     )
+-    ui = ui_message_of(message, feedback=None, current_release_ids=set())
++    ui = ui_message_of(message, current_release_ids=set())
+     assert ui.model_dump(mode="json") == {
+         "id": "1" * 32,
+         "role": "user",
+@@ -101,12 +100,11 @@ def test_user_message_has_one_text_part_and_status_metadata() -> None:
+             "usage": None,
+             "runId": None,
+             "persisted": None,
+-            "feedback": None,
+         },
+     }
+ 
+ 
+-def test_assistant_message_carries_sources_feedback_and_is_current() -> None:
++def test_assistant_message_carries_sources_and_is_current() -> None:
+     message = Message(
+         message_id="2" * 32,
+         conversation_id="c" * 32,
+@@ -126,17 +124,7 @@ def test_assistant_message_carries_sources_feedback_and_is_current() -> None:
+         run_id="r" * 32,
+         created_at=NOW + timedelta(microseconds=1),
+     )
+-    feedback = Feedback.create(
+-        user_id="a" * 32,
+-        message_id="2" * 32,
+-        rating=Rating.DOWN,
+-        note="thiếu liều trẻ em",
+-        now=NOW,
+-    )
+-
+-    ui = ui_message_of(
+-        message, feedback=feedback, current_release_ids={CURRENT_RELEASE_ID}
+-    )
++    ui = ui_message_of(message, current_release_ids={CURRENT_RELEASE_ID})
+     dumped = ui.model_dump(mode="json")
+ 
+     assert [part["type"] for part in dumped["parts"]] == [
+@@ -161,7 +149,6 @@ def test_assistant_message_carries_sources_feedback_and_is_current() -> None:
+         },
+         "runId": "r" * 32,
+         "persisted": None,
+-        "feedback": {"rating": "down", "note": "thiếu liều trẻ em"},
+     }
+     assert UIMessage.model_validate(dumped) == ui
+ 
+@@ -192,7 +179,6 @@ def test_json_schema_uses_camel_case_names() -> None:
+         "usage",
+         "runId",
+         "persisted",
+-        "feedback",
+     }
+     assert defs["MessageStatus"]["enum"] == [
+         "completed",
+diff --git a/backend/tests/domain/test_feedback.py b/backend/tests/domain/test_feedback.py
+deleted file mode 100644
+index 5971f83..0000000
+--- a/backend/tests/domain/test_feedback.py
++++ /dev/null
+@@ -1,33 +0,0 @@
+-import pytest
+-
+-from pharma_agent.domain.feedback.models import (
+-    MAX_NOTE_CHARS,
+-    Feedback,
+-    InvalidNote,
+-    Rating,
+-)
+-from tests.domain.factories import NOW
+-
+-
+-def test_create_strips_note_and_assigns_id() -> None:
+-    feedback = Feedback.create(
+-        user_id="u" * 32,
+-        message_id="m" * 32,
+-        rating=Rating.UP,
+-        note="  hữu ích  ",
+-        now=NOW,
+-    )
+-    assert feedback.note == "hữu ích" and len(feedback.feedback_id) == 32
+-    assert feedback.rating is Rating.UP and feedback.created_at == NOW
+-
+-
+-def test_note_length_is_bounded() -> None:
+-    with pytest.raises(InvalidNote):
+-        Feedback.create(
+-            user_id="u",
+-            message_id="m",
+-            rating=Rating.DOWN,
+-            note="x" * (MAX_NOTE_CHARS + 1),
+-            now=NOW,
+-        )
+-    assert {r.value for r in Rating} == {"up", "down"}
+diff --git a/backend/tests/infrastructure/test_container.py b/backend/tests/infrastructure/test_container.py
+index 846d673..324564b 100644
+--- a/backend/tests/infrastructure/test_container.py
++++ b/backend/tests/infrastructure/test_container.py
+@@ -13,7 +13,6 @@ async def test_container_without_llm_serves_conversations_only(
+     monkeypatch.delenv("PHARMA_LLM__DEFAULT__API_KEY", raising=False)
+     async with open_container(Settings(_env_file=None)) as container:
+         assert container.chat is None and container.summarizer is None
+-        assert container.feedback is not None
+         assert await container.health_checks["postgres"]() is True
+         assert container.health_reasons == {}
+         page = await container.conversations.list_conversations("a" * 32, limit=5)
+diff --git a/backend/tests/infrastructure/test_conversation_repository.py b/backend/tests/infrastructure/test_conversation_repository.py
+index f637891..8995d84 100644
+--- a/backend/tests/infrastructure/test_conversation_repository.py
++++ b/backend/tests/infrastructure/test_conversation_repository.py
+@@ -313,8 +313,6 @@ async def test_citations_round_trip_through_message_citations(
+ 
+     messages = await repo.messages(conversation.conversation_id, limit=10)
+     assert [message.citations for message in messages] == [[], cited]
+-    loaded = await repo.get_message(owner, assistant_msg.message_id)
+-    assert loaded is not None and loaded.citations == cited
+ 
+     async with database.sessions() as session:
+         rows = (
+diff --git a/backend/tests/infrastructure/test_feedback_repository.py b/backend/tests/infrastructure/test_feedback_repository.py
+deleted file mode 100644
+index afe7985..0000000
+--- a/backend/tests/infrastructure/test_feedback_repository.py
++++ /dev/null
+@@ -1,126 +0,0 @@
+-import uuid
+-from collections.abc import AsyncGenerator
+-from datetime import timedelta
+-
+-import pytest
+-from sqlalchemy import text
+-
+-from pharma_agent.domain.conversation.models import Conversation, Message, MessageRole
+-from pharma_agent.domain.feedback.models import Feedback, Rating
+-from pharma_agent.infrastructure.persistence.postgres.conversation_repository import (
+-    PostgresConversationRepository,
+-)
+-from pharma_agent.infrastructure.persistence.postgres.database import Database
+-from pharma_agent.infrastructure.persistence.postgres.feedback_repository import (
+-    PostgresFeedbackRepository,
+-)
+-from pharma_agent.infrastructure.persistence.postgres.tables import UserTable
+-from tests.domain.factories import NOW
+-
+-pytestmark = pytest.mark.integration
+-
+-
+-@pytest.fixture
+-async def database(migrated_dsn: str) -> AsyncGenerator[Database]:
+-    db = Database(migrated_dsn, pool_size=2)
+-    async with db.engine.begin() as connection:
+-        await connection.execute(
+-            text('TRUNCATE "user", conversations, messages, feedback CASCADE')
+-        )
+-    yield db
+-    await db.dispose()
+-
+-
+-async def make_user(database: Database, email: str) -> str:
+-    user_id = uuid.uuid4()
+-    async with database.sessions.begin() as session:
+-        session.add(UserTable(id=user_id, email=email, hashed_password="x"))
+-    return user_id.hex
+-
+-
+-async def seed_turn(database: Database, owner: str) -> tuple[str, str]:
+-    conversations = PostgresConversationRepository(database.sessions)
+-    conversation = Conversation.start(user_id=owner, first_message="hi", now=NOW)
+-    await conversations.create(conversation)
+-    user_msg = Message(
+-        message_id=uuid.uuid4().hex,
+-        conversation_id=conversation.conversation_id,
+-        role=MessageRole.USER,
+-        content="q",
+-        status="completed",
+-        created_at=NOW,
+-    )
+-    assistant_msg = Message(
+-        message_id=uuid.uuid4().hex,
+-        conversation_id=conversation.conversation_id,
+-        role=MessageRole.ASSISTANT,
+-        content="a",
+-        status="completed",
+-        run_id="r" * 32,
+-        created_at=NOW + timedelta(microseconds=1),
+-    )
+-    conversation.record_turn(NOW)
+-    await conversations.append_turn(conversation, user_msg, assistant_msg)
+-    return user_msg.message_id, assistant_msg.message_id
+-
+-
+-async def test_get_message_is_owner_scoped(database: Database) -> None:
+-    owner = await make_user(database, "a@example.com")
+-    stranger = await make_user(database, "b@example.com")
+-    user_id, assistant_id = await seed_turn(database, owner)
+-    conversations = PostgresConversationRepository(database.sessions)
+-    found = await conversations.get_message(owner, assistant_id)
+-    assert (
+-        found is not None
+-        and found.role is MessageRole.ASSISTANT
+-        and found.run_id == "r" * 32
+-    )
+-    assert (await conversations.get_message(owner, user_id)) is not None
+-    assert await conversations.get_message(stranger, assistant_id) is None
+-    assert await conversations.get_message(owner, "nope") is None
+-
+-
+-async def test_save_upserts_per_user_and_message(database: Database) -> None:
+-    owner = await make_user(database, "a@example.com")
+-    _, assistant_id = await seed_turn(database, owner)
+-    repo = PostgresFeedbackRepository(database.sessions)
+-    first = Feedback.create(
+-        user_id=owner, message_id=assistant_id, rating=Rating.UP, note="ok", now=NOW
+-    )
+-    await repo.save(first)
+-    second = Feedback.create(
+-        user_id=owner,
+-        message_id=assistant_id,
+-        rating=Rating.DOWN,
+-        note="sai liều",
+-        now=NOW + timedelta(minutes=1),
+-    )
+-    await repo.save(second)
+-    stored = await repo.get(owner, assistant_id)
+-    assert stored is not None
+-    assert stored.feedback_id == first.feedback_id  # row identity is kept
+-    assert stored.rating is Rating.DOWN and stored.note == "sai liều"
+-    assert await repo.get("c" * 32, assistant_id) is None
+-
+-
+-async def test_for_messages_returns_only_this_users_feedback_in_one_call(
+-    database: Database,
+-) -> None:
+-    owner = await make_user(database, "a@example.com")
+-    stranger = await make_user(database, "b@example.com")
+-    _, first = await seed_turn(database, owner)
+-    _, second = await seed_turn(database, owner)
+-    repo = PostgresFeedbackRepository(database.sessions)
+-    mine = Feedback.create(
+-        user_id=owner, message_id=first, rating=Rating.DOWN, note="sai", now=NOW
+-    )
+-    theirs = Feedback.create(
+-        user_id=stranger, message_id=second, rating=Rating.UP, note="", now=NOW
+-    )
+-    await repo.save(mine)
+-    await repo.save(theirs)
+-
+-    found = await repo.for_messages(owner, [first, second, "not-a-uuid"])
+-
+-    assert found == {first: mine}
+-    assert await repo.for_messages(owner, []) == {}
+diff --git a/backend/tests/infrastructure/test_langfuse_tracing.py b/backend/tests/infrastructure/test_langfuse_tracing.py
+index 100e7df..3c0d443 100644
+--- a/backend/tests/infrastructure/test_langfuse_tracing.py
++++ b/backend/tests/infrastructure/test_langfuse_tracing.py
+@@ -22,7 +22,6 @@ from pharma_agent.infrastructure.observability.langfuse_retrieval import (
+     LangfuseTracedReranker,
+ )
+ from pharma_agent.infrastructure.observability.langfuse_tracing import (
+-    FEEDBACK_SCORE_NAME,
+     TURN_OBSERVATION_NAME,
+     LangfuseTracing,
+ )
+@@ -105,21 +104,6 @@ async def test_turn_becomes_one_trace_with_graph_spans(
+     client.shutdown()
+ 
+ 
+-def test_feedback_is_scored_on_the_turn_trace(server: FakeLangfuseServer) -> None:
+-    client = server.client()
+-    tracing = LangfuseTracing(client, public_key=server.public_key)
+-    tracing.record_feedback(run_id="run-1", rating="down", note="sai liều")
+-    tracing.flush()
+-    scores = [item for item in server.ingested if item.get("type") == "score-create"]
+-    assert len(scores) == 1
+-    body = scores[0]["body"]
+-    assert isinstance(body, dict)
+-    assert body["name"] == FEEDBACK_SCORE_NAME and body["value"] == 0.0
+-    assert body["traceId"] == tracing.trace_id_for("run-1")
+-    assert body["comment"] == "sai liều"
+-    client.shutdown()
+-
+-
+ async def test_rerank_is_a_retriever_observation_inside_the_turn_trace(
+     server: FakeLangfuseServer,
+ ) -> None:
+diff --git a/backend/tests/infrastructure/test_persistence_metadata.py b/backend/tests/infrastructure/test_persistence_metadata.py
+index 7bd9472..c61f36a 100644
+--- a/backend/tests/infrastructure/test_persistence_metadata.py
++++ b/backend/tests/infrastructure/test_persistence_metadata.py
+@@ -33,7 +33,6 @@ def test_target_metadata_holds_app_and_corpus_tables() -> None:
+     assert public == {
+         "access_tokens",
+         "conversations",
+-        "feedback",
+         "message_citations",
+         "messages",
+         "oauth_account",
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index c5b2452..921e730 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -1,5 +1,5 @@
+ import uuid
+-from collections.abc import Collection, Sequence
++from collections.abc import Collection
+ from datetime import datetime
+ 
+ from pharma_agent.domain.conversation.models import (
+@@ -9,7 +9,6 @@ from pharma_agent.domain.conversation.models import (
+     Turn,
+ )
+ from pharma_agent.domain.conversation.turns import pair_turns
+-from pharma_agent.domain.feedback.models import Feedback
+ 
+ 
+ class InMemoryConversationRepository:
+@@ -120,37 +119,6 @@ class InMemoryConversationRepository:
+             ]
+         return ordered[-limit:]
+ 
+-    async def get_message(self, user_id: str, message_id: str) -> Message | None:
+-        for conversation_id, messages in self.message_log.items():
+-            row = self.rows.get(conversation_id)
+-            if row is None or row.user_id != user_id:
+-                continue
+-            for message in messages:
+-                if message.message_id == message_id:
+-                    return message
+-        return None
+-
+-
+-class InMemoryFeedbackRepository:
+-    def __init__(self) -> None:
+-        self.rows: dict[tuple[str, str], Feedback] = {}
+-
+-    async def save(self, feedback: Feedback) -> None:
+-        self.rows[(feedback.user_id, feedback.message_id)] = feedback
+-
+-    async def get(self, user_id: str, message_id: str) -> Feedback | None:
+-        return self.rows.get((user_id, message_id))
+-
+-    async def for_messages(
+-        self, user_id: str, message_ids: Sequence[str]
+-    ) -> dict[str, Feedback]:
+-        wanted = set(message_ids)
+-        return {
+-            message_id: feedback
+-            for (owner, message_id), feedback in self.rows.items()
+-            if owner == user_id and message_id in wanted
+-        }
+-
+ 
+ class InMemoryCitationReader:
+     """Corpus-side citation reads for tests that run without Postgres."""
+diff --git a/frontend/README.md b/frontend/README.md
+index 7e53e91..e28a38f 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -26,7 +26,7 @@ Every widget comes from shadcn (style `base-nova`, on Base UI). Before building
+ - Lists `item` and `empty`; errors `alert` or `FieldError`; forms react-hook-form + zod + `field`; multi-value fields and multi-selects `combobox` with chips; editor toolbar `toggle`, `button-group`, `tooltip`; rendered Markdown the Tailwind typography plugin (`prose`).
+ - The only UI that is not shadcn: Tiptap (the document editor) and Streamdown (renders answer Markdown); shadcn has neither.
+ - Shared compositions on top of shadcn live in `app/components/` (`tags-input`, `name-form`, `code-step`, `otp-code-field`, `section-cards`, `data-table`).
+-- Chat-only compositions on top of shadcn live in `app/features/chat/components/elements/` (`agent-status`, `error-state`, `feedback-dialog`, `guardrail-notice`, `inline-citation`, `retrieval-chunks`, `sources`).
++- Chat-only compositions on top of shadcn live in `app/features/chat/components/elements/` (`agent-status`, `error-state`, `guardrail-notice`, `inline-citation`, `retrieval-chunks`, `sources`).
+ 
+ A few files in `app/components/ui/` differ from the registry on purpose because `npm run lint` (jsx-a11y) forbids the registry's version. `role="group"`/`role="list"` are dropped from `input-group`, `field`, `item` and `button-group`, and the addon click-to-focus handler is dropped from `input-group`. `spinner` is `aria-hidden` (callers wrap it in `<output>`), and `toggle-group` builds its gap style without a type assertion. `button`, `badge`, `bubble`, `input` and `input-group` also differ for accessibility on touch screens and contrast: controls grow to 44 px under `pointer-coarse` (inside an input group the control fills the group and its buttons stay 36 px), and primary surfaces darken on hover with `color-mix` instead of fading, which kept white text under 4.5:1. When `shadcn add` offers to overwrite these files, keep the local version.
+ 
+@@ -67,7 +67,6 @@ The Playwright suite in `tests/e2e/` runs the production build of this app again
+ - registration, login and logout
+ - session expiry
+ - asking a question and seeing the phase, the `[1]` citation, its preview and the full text
+-- 👎 feedback with a note
+ - loading older messages
+ - changing language and theme
+ - the `/en/` hreflang links
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..0a0bdd2 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -16,7 +16,6 @@ import {
+   JobStatus,
+   JobStep,
+   MessageStatus,
+-  Rating,
+   ReleaseStatus,
+   Role,
+   Visibility,
+@@ -38,7 +37,6 @@ import type {
+   ConversationView,
+   DocumentDetail,
+   DocumentView,
+-  FeedbackView,
+   GlossaryEntry,
+   HealthResponse,
+   InvitationPreview,
+@@ -456,16 +454,6 @@ export const getAdminConversationsMessagesResponseMock = (
+         ]),
+         undefined,
+       ]),
+-      feedback: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([
+-          {
+-            note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-            rating: faker.helpers.arrayElement(Object.values(Rating)),
+-          },
+-          null,
+-        ]),
+-        undefined,
+-      ]),
+       persisted: faker.helpers.arrayElement([
+         faker.helpers.arrayElement([faker.datatype.boolean(), null]),
+         undefined,
+@@ -1242,16 +1230,6 @@ export const getListMessagesResponseMock = (
+         ]),
+         undefined,
+       ]),
+-      feedback: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([
+-          {
+-            note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-            rating: faker.helpers.arrayElement(Object.values(Rating)),
+-          },
+-          null,
+-        ]),
+-        undefined,
+-      ]),
+       persisted: faker.helpers.arrayElement([
+         faker.helpers.arrayElement([faker.datatype.boolean(), null]),
+         undefined,
+@@ -1380,16 +1358,6 @@ export const getGetMessageCitationResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getSubmitFeedbackResponseMock = (
+-  overrideResponse: Partial<Extract<FeedbackView, object>> = {}
+-): FeedbackView => ({
+-  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+-  message_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  rating: faker.helpers.arrayElement(Object.values(Rating)),
+-  ...overrideResponse,
+-})
+-
+ export const getOrganizationsListResponseMock = (): OrganizationView[] =>
+   Array.from(
+     { length: faker.number.int({ min: 1, max: 10 }) },
+@@ -3195,30 +3163,6 @@ export const getGetMessageCitationMockHandler = (
+   )
+ }
+ 
+-export const getSubmitFeedbackMockHandler = (
+-  overrideResponse?:
+-    | FeedbackView
+-    | ((
+-        info: Parameters<Parameters<typeof http.post>[1]>[0]
+-      ) => Promise<FeedbackView> | FeedbackView),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.post(
+-    "*/api/v1/messages/:messageId/feedback",
+-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getSubmitFeedbackResponseMock(),
+-        { status: 201 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getOrganizationsListMockHandler = (
+   overrideResponse?:
+     | OrganizationView[]
+@@ -3705,7 +3649,6 @@ export const getViPharmindAPIMock = () => [
+   getInvitationsAcceptMockHandler(),
+   getInvitationsDeclineMockHandler(),
+   getGetMessageCitationMockHandler(),
+-  getSubmitFeedbackMockHandler(),
+   getOrganizationsListMockHandler(),
+   getOrganizationsCreateMockHandler(),
+   getOrganizationsDeleteMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..ba05478 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -59,8 +59,6 @@ import type {
+   EmailBody,
+   EmailCodeBody,
+   EmailVerifyBody,
+-  FeedbackRequest,
+-  FeedbackView,
+   GlossaryEntry,
+   HealthResponse,
+   InvitationBody,
+@@ -10662,123 +10660,6 @@ export function useGetMessageCitation<
+   return withQueryKey(query, queryOptions.queryKey)
+ }
+ 
+-export const getSubmitFeedbackUrl = (messageId: string) => {
+-  return `/api/v1/messages/${messageId}/feedback`
+-}
+-
+-/**
+- * @summary Submit Feedback
+- */
+-export const submitFeedback = async (
+-  messageId: string,
+-  feedbackRequest: FeedbackRequest,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<FeedbackView> => {
+-  const getHeaders = (
+-    h?: NonNullable<RequestInit["headers"]>
+-  ): Record<string, string | readonly string[]> => {
+-    if (!h) return {}
+-    if (h instanceof Headers) return Object.fromEntries(h.entries())
+-    if (Symbol.iterator in h) {
+-      return Object.fromEntries(
+-        Array.from(
+-          h as Iterable<Iterable<string>>,
+-          (entry) => Array.from(entry) as [string, string]
+-        )
+-      )
+-    }
+-    const headers: Record<string, string | readonly string[]> = {}
+-    for (const [name, value] of Object.entries<
+-      string | readonly string[] | undefined
+-    >(h)) {
+-      if (value !== undefined) headers[name] = value
+-    }
+-    return headers
+-  }
+-  return fetcher<FeedbackView>(getSubmitFeedbackUrl(messageId), {
+-    ...options,
+-    method: "POST",
+-    headers: {
+-      "Content-Type": "application/json",
+-      ...getHeaders(options?.headers),
+-    },
+-    body: JSON.stringify(feedbackRequest),
+-  })
+-}
+-
+-export const getSubmitFeedbackMutationKey = () => ["submitFeedback"] as const
+-
+-export const getSubmitFeedbackMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof submitFeedback>>,
+-    TError,
+-    SubmitFeedbackMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof submitFeedback>>,
+-  TError,
+-  SubmitFeedbackMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getSubmitFeedbackMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof submitFeedback>>,
+-    SubmitFeedbackMutationVariables
+-  > = (props) => {
+-    const { messageId, data } = props ?? {}
+-
+-    return submitFeedback(messageId, data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type SubmitFeedbackMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof submitFeedback>>
+->
+-export type SubmitFeedbackMutationBody = FeedbackRequest
+-export type SubmitFeedbackMutationError = Problem
+-export type SubmitFeedbackMutationVariables = {
+-  messageId: string
+-  data: FeedbackRequest
+-}
+-
+-/**
+- * @summary Submit Feedback
+- */
+-export const useSubmitFeedback = <TError = Problem, TContext = unknown>(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof submitFeedback>>,
+-      TError,
+-      SubmitFeedbackMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof submitFeedback>>,
+-  TError,
+-  SubmitFeedbackMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(getSubmitFeedbackMutationOptions(options), queryClient)
+-}
+-
+ export const getOrganizationsListUrl = () => {
+   return `/api/v1/organizations`
+ }
+diff --git a/frontend/app/api/gen/schemas/feedbackRequest.ts b/frontend/app/api/gen/schemas/feedbackRequest.ts
+deleted file mode 100644
+index 38352eb..0000000
+--- a/frontend/app/api/gen/schemas/feedbackRequest.ts
++++ /dev/null
+@@ -1,13 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-import type { FeedbackRequestRating } from "./feedbackRequestRating"
+-
+-export interface FeedbackRequest {
+-  /** @maxLength 2000 */
+-  note?: string
+-  rating: FeedbackRequestRating
+-}
+diff --git a/frontend/app/api/gen/schemas/feedbackRequestRating.ts b/frontend/app/api/gen/schemas/feedbackRequestRating.ts
+deleted file mode 100644
+index 97d232f..0000000
+--- a/frontend/app/api/gen/schemas/feedbackRequestRating.ts
++++ /dev/null
+@@ -1,14 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export type FeedbackRequestRating =
+-  (typeof FeedbackRequestRating)[keyof typeof FeedbackRequestRating]
+-
+-export const FeedbackRequestRating = {
+-  up: "up",
+-  down: "down",
+-} as const
+diff --git a/frontend/app/api/gen/schemas/feedbackView.ts b/frontend/app/api/gen/schemas/feedbackView.ts
+deleted file mode 100644
+index 5020f5c..0000000
+--- a/frontend/app/api/gen/schemas/feedbackView.ts
++++ /dev/null
+@@ -1,14 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-import type { Rating } from "./rating"
+-
+-export interface FeedbackView {
+-  created_at: string
+-  message_id: string
+-  note: string
+-  rating: Rating
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..45905d6 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -48,9 +48,6 @@ export * from "./emailCodeBody"
+ export * from "./emailVerifyBody"
+ export * from "./evidenceData"
+ export * from "./evidenceItem"
+-export * from "./feedbackRequest"
+-export * from "./feedbackRequestRating"
+-export * from "./feedbackView"
+ export * from "./glossaryEntry"
+ export * from "./healthResponse"
+ export * from "./healthResponseChecks"
+@@ -67,7 +64,6 @@ export * from "./listConversationsParams"
+ export * from "./listMessagesParams"
+ export * from "./memberItem"
+ export * from "./membershipView"
+-export * from "./messageFeedback"
+ export * from "./messageMetadata"
+ export * from "./messagePage"
+ export * from "./messageStatus"
+@@ -92,7 +88,6 @@ export * from "./problem"
+ export * from "./problemItem"
+ export * from "./profileUpdate"
+ export * from "./quotaUsage"
+-export * from "./rating"
+ export * from "./releaseStatus"
+ export * from "./releaseView"
+ export * from "./role"
+diff --git a/frontend/app/api/gen/schemas/messageFeedback.ts b/frontend/app/api/gen/schemas/messageFeedback.ts
+deleted file mode 100644
+index 9fe0e8e..0000000
+--- a/frontend/app/api/gen/schemas/messageFeedback.ts
++++ /dev/null
+@@ -1,12 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-import type { Rating } from "./rating"
+-
+-export interface MessageFeedback {
+-  note: string
+-  rating: Rating
+-}
+diff --git a/frontend/app/api/gen/schemas/messageMetadata.ts b/frontend/app/api/gen/schemas/messageMetadata.ts
+index ad478bc..665ac9c 100644
+--- a/frontend/app/api/gen/schemas/messageMetadata.ts
++++ b/frontend/app/api/gen/schemas/messageMetadata.ts
+@@ -4,14 +4,12 @@
+  * ViPharmind API
+  * OpenAPI spec version: 0.1.0
+  */
+-import type { MessageFeedback } from "./messageFeedback"
+ import type { MessageStatus } from "./messageStatus"
+ import type { MessageUsage } from "./messageUsage"
+ 
+ export interface MessageMetadata {
+   createdAt: string
+   errorCode?: string | null
+-  feedback?: MessageFeedback | null
+   persisted?: boolean | null
+   runId?: string | null
+   status: MessageStatus
+diff --git a/frontend/app/api/gen/schemas/rating.ts b/frontend/app/api/gen/schemas/rating.ts
+deleted file mode 100644
+index 6c25b80..0000000
+--- a/frontend/app/api/gen/schemas/rating.ts
++++ /dev/null
+@@ -1,13 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export type Rating = (typeof Rating)[keyof typeof Rating]
+-
+-export const Rating = {
+-  up: "up",
+-  down: "down",
+-} as const
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 1c10acb..6419701 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -629,15 +629,6 @@ export const AdminConversationsMessagesResponse = zod
+         metadata: zod.object({
+           createdAt: zod.iso.datetime({ offset: true }),
+           errorCode: zod.union([zod.string(), zod.null()]).optional(),
+-          feedback: zod
+-            .union([
+-              zod.object({
+-                note: zod.string(),
+-                rating: zod.enum(["up", "down"]),
+-              }),
+-              zod.null(),
+-            ])
+-            .optional(),
+           persisted: zod.union([zod.boolean(), zod.null()]).optional(),
+           runId: zod.union([zod.string(), zod.null()]).optional(),
+           status: zod.enum([
+@@ -1726,15 +1717,6 @@ export const ListMessagesResponse = zod
+         metadata: zod.object({
+           createdAt: zod.iso.datetime({ offset: true }),
+           errorCode: zod.union([zod.string(), zod.null()]).optional(),
+-          feedback: zod
+-            .union([
+-              zod.object({
+-                note: zod.string(),
+-                rating: zod.enum(["up", "down"]),
+-              }),
+-              zod.null(),
+-            ])
+-            .optional(),
+           persisted: zod.union([zod.boolean(), zod.null()]).optional(),
+           runId: zod.union([zod.string(), zod.null()]).optional(),
+           status: zod.enum([
+@@ -1924,33 +1906,6 @@ export const GetMessageCitationResponse = zod.object({
+   text: zod.string(),
+ })
+ 
+-/**
+- * @summary Submit Feedback
+- */
+-export const submitFeedbackPathMessageIdRegExp = new RegExp("^[0-9a-f]{32}$")
+-
+-export const SubmitFeedbackParams = zod.object({
+-  message_id: zod.string().regex(submitFeedbackPathMessageIdRegExp),
+-})
+-
+-export const submitFeedbackBodyNoteDefault = ``
+-export const submitFeedbackBodyNoteMax = 2000
+-
+-export const SubmitFeedbackBody = zod.object({
+-  note: zod
+-    .string()
+-    .max(submitFeedbackBodyNoteMax)
+-    .default(submitFeedbackBodyNoteDefault),
+-  rating: zod.enum(["up", "down"]),
+-})
+-
+-export const SubmitFeedbackResponse = zod.object({
+-  created_at: zod.iso.datetime({ offset: true }),
+-  message_id: zod.string(),
+-  note: zod.string(),
+-  rating: zod.enum(["up", "down"]),
+-})
+-
+ /**
+  * @summary Organizations:List
+  */
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx b/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
+index 8501f7a..f34a721 100644
+--- a/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
++++ b/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
+@@ -13,7 +13,7 @@ import { renderWithProviders } from "../../../../tests/chat/render"
+ import { worker } from "../../../../tests/msw/browser"
+ 
+ describe("ReadOnlyThread", () => {
+-  test("shows a user's conversation without feedback actions", async () => {
++  test("shows a user's conversation without actions", async () => {
+     worker.use(
+       http.get("*/api/v1/admin/users/u1/conversations/c1/messages", () =>
+         HttpResponse.json(
+@@ -34,7 +34,7 @@ describe("ReadOnlyThread", () => {
+       .element(page.getByText("Người lớn dùng 500 mg mỗi lần."))
+       .toBeVisible()
+     await expect
+-      .element(page.getByRole("button", { name: "Hữu ích" }))
++      .element(page.getByRole("button", { name: "Sao chép" }))
+       .not.toBeInTheDocument()
+   })
+ })
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.tsx b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+index 670b845..cc6e5e9 100644
+--- a/frontend/app/features/admin/components/ReadOnlyThread.tsx
++++ b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+@@ -10,7 +10,7 @@ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+ const noop = () => undefined
+ 
+-/** A user's conversation as they saw it, without retry, feedback or citation actions. */
++/** A user's conversation as they saw it, without retry or citation actions. */
+ export function ReadOnlyThread({
+   userId,
+   conversationId,
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index ecbe04b..6736221 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ import { useLocation, useNavigate } from "react-router"
+ 
+-import type { MessageFeedback, MessagePage } from "~/api/gen/schemas"
++import type { MessagePage } from "~/api/gen/schemas"
+ import {
+   MessageScroller,
+   MessageScrollerButton,
+@@ -31,7 +31,6 @@ import {
+   prependOlder,
+   questionBefore,
+   textOf,
+-  withFeedback,
+ } from "../lib/chat-messages"
+ import { createChatTransport } from "../lib/chat-transport"
+ import {
+@@ -196,24 +195,11 @@ export function ChatSession({
+     ask(textOf(last))
+   }, [messages, setMessages, ask])
+ 
+-  const changeFeedback = useCallback(
+-    (messageId: string, feedback: MessageFeedback | null) => {
+-      setMessages((current) => withFeedback(current, messageId, feedback))
+-    },
+-    [setMessages]
+-  )
+-
+   const renderActions = useCallback(
+-    (message: PharmaUIMessage, view: MessageView) => (
+-      <MessageActions
+-        conversationId={conversationId}
+-        messageId={message.id}
+-        text={view.text}
+-        feedback={view.feedback}
+-        onFeedbackChange={changeFeedback}
+-      />
++    (_message: PharmaUIMessage, view: MessageView) => (
++      <MessageActions text={view.text} />
+     ),
+-    [conversationId, changeFeedback]
++    []
+   )
+ 
+   const openCitation = useCallback((messageId: string, index: number) => {
+diff --git a/frontend/app/features/chat/components/ChatThread.browser.test.tsx b/frontend/app/features/chat/components/ChatThread.browser.test.tsx
+index 33494b2..08c6ee3 100644
+--- a/frontend/app/features/chat/components/ChatThread.browser.test.tsx
++++ b/frontend/app/features/chat/components/ChatThread.browser.test.tsx
+@@ -70,7 +70,7 @@ async function ask(question = QUESTION) {
+ const marker = () => page.getByRole("button", { name: "1", exact: true })
+ 
+ describe("ChatThread", () => {
+-  test("streams phase, answer and sources after the history, then offers feedback", async () => {
++  test("streams phase, answer and sources after the history, then offers actions", async () => {
+     withHistory()
+     const requests: StreamRequest[] = []
+     worker.use(
+@@ -85,7 +85,7 @@ describe("ChatThread", () => {
+       .toBeVisible()
+     await expect
+       .element(
+-        page.getByRole("button", { name: "Hữu ích", exact: true }).nth(1)
++        page.getByRole("button", { name: "Sao chép", exact: true }).nth(1)
+       )
+       .toBeVisible()
+     await expect
+@@ -163,7 +163,7 @@ describe("ChatThread", () => {
+     ])
+   })
+ 
+-  test("warns when the turn was not persisted and hides feedback for it", async () => {
++  test("warns when the turn was not persisted and hides actions for it", async () => {
+     withHistory()
+     worker.use(
+       chatStreamHandler([
+@@ -177,7 +177,7 @@ describe("ChatThread", () => {
+       .toBeVisible()
+     await expect.element(marker()).toBeVisible()
+     expect(
+-      page.getByRole("button", { name: "Hữu ích", exact: true }).elements()
++      page.getByRole("button", { name: "Sao chép", exact: true }).elements()
+     ).toHaveLength(1)
+   })
+ 
+diff --git a/frontend/app/features/chat/components/MessageActions.browser.test.tsx b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+index 7cc5d52..0e219b8 100644
+--- a/frontend/app/features/chat/components/MessageActions.browser.test.tsx
++++ b/frontend/app/features/chat/components/MessageActions.browser.test.tsx
+@@ -1,123 +1,22 @@
+-import { http, HttpResponse } from "msw"
+-import { useState } from "react"
+ import { describe, expect, test, vi } from "vitest"
+-import { page, userEvent } from "vitest/browser"
+-
+-import type { MessageFeedback } from "~/api/gen/schemas"
++import { page } from "vitest/browser"
+ 
+ import { renderRoutes } from "../../../../tests/chat/render"
+-import { worker } from "../../../../tests/msw/browser"
+ 
+ import { MessageActions } from "./MessageActions"
+ 
+-const FEEDBACK_URL = "*/api/v1/messages/:messageId/feedback"
+-
+-type FeedbackChange = (
+-  messageId: string,
+-  feedback: MessageFeedback | null
+-) => void
+-
+-function actionsPage(onChange: FeedbackChange) {
++function actionsPage() {
+   return function Page() {
+-    const [feedback, setFeedback] = useState<MessageFeedback | null>(null)
+-    return (
+-      <MessageActions
+-        conversationId="c1"
+-        messageId="a1"
+-        text="Người lớn 500 mg [1]."
+-        feedback={feedback}
+-        onFeedbackChange={(messageId, next) => {
+-          onChange(messageId, next)
+-          setFeedback(next)
+-        }}
+-      />
+-    )
++    return <MessageActions text="Người lớn 500 mg [1]." />
+   }
+ }
+ 
+-function captureFeedback(): unknown[] {
+-  const bodies: unknown[] = []
+-  worker.use(
+-    http.post(FEEDBACK_URL, async ({ request, params }) => {
+-      bodies.push(await request.json())
+-      return HttpResponse.json({
+-        message_id: String(params["messageId"]),
+-        rating: "up",
+-        note: "",
+-      })
+-    })
+-  )
+-  return bodies
+-}
+-
+ describe("MessageActions", () => {
+-  test("sends Hữu ích and marks it pressed", async () => {
+-    const bodies = captureFeedback()
+-    const onChange = vi.fn<FeedbackChange>()
+-    await renderRoutes(actionsPage(onChange), { initialEntry: "/chat/c1" })
+-    const up = page.getByRole("button", { name: "Hữu ích", exact: true })
+-    await up.click()
+-    await expect.element(up).toHaveAttribute("aria-pressed", "true")
+-    await vi.waitFor(() => expect(bodies).toEqual([{ rating: "up", note: "" }]))
+-    expect(onChange).toHaveBeenCalledWith("a1", { rating: "up", note: "" })
+-  })
+-
+-  test("sends Chưa hữu ích, then the reasons and note from the dialog", async () => {
+-    const bodies = captureFeedback()
+-    await renderRoutes(actionsPage(vi.fn<FeedbackChange>()), {
+-      initialEntry: "/chat/c1",
+-    })
+-    await page.getByRole("button", { name: "Chưa hữu ích" }).click()
+-    await page.getByRole("button", { name: "Sai thông tin" }).click()
+-    await userEvent.fill(
+-      page.getByRole("textbox", { name: "Ghi chú" }),
+-      "Thiếu liều trẻ em"
+-    )
+-    await page.getByRole("button", { name: "Gửi phản hồi" }).click()
+-    await expect.element(page.getByText("Cảm ơn bạn đã góp ý.")).toBeVisible()
+-    await vi.waitFor(() =>
+-      expect(bodies).toEqual([
+-        { rating: "down", note: "" },
+-        { rating: "down", note: "[Sai thông tin] Thiếu liều trẻ em" },
+-      ])
+-    )
+-  })
+-
+-  test("rolls back and shows a toast when the request fails", async () => {
+-    worker.use(
+-      http.post(FEEDBACK_URL, () =>
+-        HttpResponse.json(
+-          {
+-            type: "urn:pharma-agent:problem:message-not-found",
+-            title: "Message not found",
+-            status: 404,
+-            code: "MESSAGE_NOT_FOUND",
+-          },
+-          {
+-            status: 404,
+-            headers: { "Content-Type": "application/problem+json" },
+-          }
+-        )
+-      )
+-    )
+-    const onChange = vi.fn<FeedbackChange>()
+-    await renderRoutes(actionsPage(onChange), { initialEntry: "/chat/c1" })
+-    const up = page.getByRole("button", { name: "Hữu ích", exact: true })
+-    await up.click()
+-    await expect
+-      .element(page.getByText("Không gửi được đánh giá"))
+-      .toBeVisible()
+-    await expect.element(up).toHaveAttribute("aria-pressed", "false")
+-    expect(onChange).toHaveBeenLastCalledWith("a1", null)
+-  })
+-
+   test("copies the answer text", async () => {
+     const writeText = vi
+       .spyOn(navigator.clipboard, "writeText")
+       .mockResolvedValue(undefined)
+-    await renderRoutes(actionsPage(vi.fn<FeedbackChange>()), {
+-      initialEntry: "/chat/c1",
+-    })
++    await renderRoutes(actionsPage(), { initialEntry: "/chat/c1" })
+     await page.getByRole("button", { name: "Sao chép" }).click()
+     expect(writeText).toHaveBeenCalledWith("Người lớn 500 mg [1].")
+     await expect
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index 56edbf7..d5e3b67 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -1,62 +1,18 @@
+-import { useQueryClient } from "@tanstack/react-query"
+-import { CheckIcon, CopyIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
+-import { useEffect, useMemo, useState } from "react"
++import { CheckIcon, CopyIcon } from "lucide-react"
++import { useEffect, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+-import { useSubmitFeedback } from "~/api/gen/endpoints"
+-import type { MessageFeedback } from "~/api/gen/schemas"
+ import { Button } from "~/components/ui/button"
+-import {
+-  Dialog,
+-  DialogContent,
+-  DialogHeader,
+-  DialogTitle,
+-} from "~/components/ui/dialog"
+-import { toast } from "~/components/ui/toast"
+-import { setMessageFeedbackInCache } from "~/features/conversations/lib/conversation-cache"
+-import { cn } from "~/lib/utils"
+ 
+-import { composeFeedbackNote } from "../lib/feedback-note"
+-
+-import { FeedbackDialog, type FeedbackReason } from "./elements/feedback-dialog"
+ export type MessageActionsProps = {
+-  conversationId: string
+-  messageId: string
+   text: string
+-  feedback: MessageFeedback | null
+-  onFeedbackChange: (
+-    messageId: string,
+-    feedback: MessageFeedback | null
+-  ) => void
+ }
+ 
+ const COPIED_RESET_MS = 2000
+ 
+-export function MessageActions({
+-  conversationId,
+-  messageId,
+-  text,
+-  feedback,
+-  onFeedbackChange,
+-}: MessageActionsProps) {
++export function MessageActions({ text }: MessageActionsProps) {
+   const { t } = useTranslation("chat")
+-  const queryClient = useQueryClient()
+-  const submitFeedback = useSubmitFeedback()
+   const [copied, setCopied] = useState(false)
+-  const [dialogOpen, setDialogOpen] = useState(false)
+-  const [selected, setSelected] = useState<string[]>([])
+-  const [note, setNote] = useState("")
+-  const [sent, setSent] = useState(false)
+-
+-  const reasons = useMemo<FeedbackReason[]>(
+-    () => [
+-      { id: "incorrect", label: t("feedback.reasons.incorrect") },
+-      { id: "incomplete", label: t("feedback.reasons.incomplete") },
+-      { id: "wrongSource", label: t("feedback.reasons.wrongSource") },
+-      { id: "unclear", label: t("feedback.reasons.unclear") },
+-    ],
+-    [t]
+-  )
+ 
+   useEffect(() => {
+     if (!copied) {
+@@ -66,56 +22,11 @@ export function MessageActions({
+     return () => window.clearTimeout(timer)
+   }, [copied])
+ 
+-  function apply(next: MessageFeedback) {
+-    const previous = feedback
+-    onFeedbackChange(messageId, next)
+-    setMessageFeedbackInCache(queryClient, conversationId, messageId, next)
+-    submitFeedback.mutate(
+-      { messageId, data: next },
+-      {
+-        onError: () => {
+-          onFeedbackChange(messageId, previous)
+-          setMessageFeedbackInCache(
+-            queryClient,
+-            conversationId,
+-            messageId,
+-            previous
+-          )
+-          toast.add({ title: t("actions.feedbackFailed"), type: "error" })
+-        },
+-      }
+-    )
+-  }
+-
+   async function copy() {
+     await navigator.clipboard.writeText(text)
+     setCopied(true)
+   }
+ 
+-  function openNotHelpful() {
+-    setSelected([])
+-    setNote("")
+-    setSent(false)
+-    setDialogOpen(true)
+-    apply({ rating: "down", note: "" })
+-  }
+-
+-  function toggleReason(id: string) {
+-    setSelected((current) =>
+-      current.includes(id)
+-        ? current.filter((value) => value !== id)
+-        : [...current, id]
+-    )
+-  }
+-
+-  function sendDetails() {
+-    const labels = reasons
+-      .filter((reason) => selected.includes(reason.id))
+-      .map((reason) => reason.label)
+-    apply({ rating: "down", note: composeFeedbackNote(labels, note) })
+-    setSent(true)
+-  }
+-
+   return (
+     <div className="flex items-center gap-0.5">
+       <Button
+@@ -126,46 +37,6 @@ export function MessageActions({
+       >
+         {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+       </Button>
+-      <Button
+-        variant="ghost"
+-        size="icon-sm"
+-        aria-label={t("actions.up")}
+-        aria-pressed={feedback?.rating === "up"}
+-        onClick={() => apply({ rating: "up", note: "" })}
+-      >
+-        <ThumbsUpIcon
+-          aria-hidden
+-          className={cn(feedback?.rating === "up" && "fill-current")}
+-        />
+-      </Button>
+-      <Button
+-        variant="ghost"
+-        size="icon-sm"
+-        aria-label={t("actions.down")}
+-        aria-pressed={feedback?.rating === "down"}
+-        onClick={openNotHelpful}
+-      >
+-        <ThumbsDownIcon
+-          aria-hidden
+-          className={cn(feedback?.rating === "down" && "fill-current")}
+-        />
+-      </Button>
+-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+-        <DialogContent className="sm:max-w-md">
+-          <DialogHeader className="sr-only">
+-            <DialogTitle>{t("feedback.title")}</DialogTitle>
+-          </DialogHeader>
+-          <FeedbackDialog
+-            reasons={reasons}
+-            selected={selected}
+-            note={note}
+-            sent={sent}
+-            onToggleReason={toggleReason}
+-            onNoteChange={setNote}
+-            onSubmit={sendDetails}
+-          />
+-        </DialogContent>
+-      </Dialog>
+     </div>
+   )
+ }
+diff --git a/frontend/app/features/chat/components/MessageParts.browser.test.tsx b/frontend/app/features/chat/components/MessageParts.browser.test.tsx
+index 8e12a5e..e8c9077 100644
+--- a/frontend/app/features/chat/components/MessageParts.browser.test.tsx
++++ b/frontend/app/features/chat/components/MessageParts.browser.test.tsx
+@@ -137,7 +137,7 @@ describe("MessageParts", () => {
+     await expect.element(screen.getByText("Đã dừng")).toBeVisible()
+   })
+ 
+-  test("renders actions only for a message that accepts feedback", async () => {
++  test("renders actions only for a message that shows actions", async () => {
+     const { screen } = await renderParts({
+       message: toPharmaMessage(apiAssistantMessage("a1", "Liều.")),
+       renderActions: (message) => <span>{`actions-${message.id}`}</span>,
+diff --git a/frontend/app/features/chat/components/MessageParts.tsx b/frontend/app/features/chat/components/MessageParts.tsx
+index d9b4931..3f99bd2 100644
+--- a/frontend/app/features/chat/components/MessageParts.tsx
++++ b/frontend/app/features/chat/components/MessageParts.tsx
+@@ -143,7 +143,7 @@ export function MessageParts({
+             <MarkerContent>{t("stopped")}</MarkerContent>
+           </Marker>
+         ) : null}
+-        {renderActions !== undefined && view.canGiveFeedback ? (
++        {renderActions !== undefined && view.showActions ? (
+           <MessageFooter>{renderActions(message, view)}</MessageFooter>
+         ) : null}
+       </MessageContent>
+diff --git a/frontend/app/features/chat/components/elements/elements.browser.test.tsx b/frontend/app/features/chat/components/elements/elements.browser.test.tsx
+index dbf9869..63a096a 100644
+--- a/frontend/app/features/chat/components/elements/elements.browser.test.tsx
++++ b/frontend/app/features/chat/components/elements/elements.browser.test.tsx
+@@ -6,7 +6,6 @@ import { renderWithProviders } from "../../../../../tests/chat/render"
+ 
+ import { AgentStatus } from "./agent-status"
+ import { ErrorState } from "./error-state"
+-import { FeedbackDialog } from "./feedback-dialog"
+ import { GuardrailNotice } from "./guardrail-notice"
+ import { Citation } from "./inline-citation"
+ import { RetrievalChunks } from "./retrieval-chunks"
+@@ -144,27 +143,4 @@ describe("adapted elements", () => {
+     await trigger.click()
+     expect(onSelect).toHaveBeenCalledOnce()
+   })
+-
+-  test("FeedbackDialog toggles reasons, takes a note and submits", async () => {
+-    const onToggleReason = vi.fn<(id: string) => void>()
+-    const onNoteChange = vi.fn<(note: string) => void>()
+-    const onSubmit = vi.fn<() => void>()
+-    const screen = await renderWithProviders(
+-      <FeedbackDialog
+-        reasons={[{ id: "incorrect", label: "Sai thông tin" }]}
+-        selected={[]}
+-        note=""
+-        sent={false}
+-        onToggleReason={onToggleReason}
+-        onNoteChange={onNoteChange}
+-        onSubmit={onSubmit}
+-      />
+-    )
+-    await screen.getByRole("button", { name: "Sai thông tin" }).click()
+-    await userEvent.type(screen.getByRole("textbox", { name: "Ghi chú" }), "x")
+-    await screen.getByRole("button", { name: "Gửi phản hồi" }).click()
+-    expect(onToggleReason).toHaveBeenCalledWith("incorrect")
+-    expect(onNoteChange).toHaveBeenCalledWith("x")
+-    expect(onSubmit).toHaveBeenCalledOnce()
+-  })
+ })
+diff --git a/frontend/app/features/chat/components/elements/feedback-dialog.tsx b/frontend/app/features/chat/components/elements/feedback-dialog.tsx
+deleted file mode 100644
+index 1bbb5ce..0000000
+--- a/frontend/app/features/chat/components/elements/feedback-dialog.tsx
++++ /dev/null
+@@ -1,108 +0,0 @@
+-import { CheckIcon, ThumbsDownIcon } from "lucide-react"
+-import { useTranslation } from "react-i18next"
+-
+-import { Button } from "~/components/ui/button"
+-import { Textarea } from "~/components/ui/textarea"
+-import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group"
+-import { cn } from "~/lib/utils"
+-
+-export interface FeedbackReason {
+-  id: string
+-  label: string
+-}
+-
+-export type FeedbackDialogProps = {
+-  reasons: readonly FeedbackReason[]
+-  selected: readonly string[]
+-  note: string
+-  sent: boolean
+-  onToggleReason: (id: string) => void
+-  onNoteChange: (note: string) => void
+-  onSubmit: () => void
+-  className?: string
+-}
+-
+-export function FeedbackDialog({
+-  reasons,
+-  selected,
+-  note,
+-  sent,
+-  onToggleReason,
+-  onNoteChange,
+-  onSubmit,
+-  className,
+-}: FeedbackDialogProps) {
+-  const { t } = useTranslation("chat")
+-  return (
+-    <div
+-      data-slot="feedback-dialog"
+-      className={cn(
+-        "flex w-full text-sm",
+-        sent ? "items-center gap-2" : "flex-col gap-3",
+-        className
+-      )}
+-    >
+-      <output className={sent ? "flex items-center gap-2" : "sr-only"}>
+-        {sent ? (
+-          <>
+-            <CheckIcon aria-hidden className="size-4 text-emerald-500" />
+-            {t("feedback.sent")}
+-          </>
+-        ) : null}
+-      </output>
+-
+-      {sent ? null : (
+-        <>
+-          <div className="flex items-center gap-2">
+-            <ThumbsDownIcon
+-              aria-hidden
+-              className="size-4 text-muted-foreground"
+-            />
+-            <span className="font-medium">{t("feedback.title")}</span>
+-            <span className="ms-auto text-xs text-muted-foreground">
+-              {t("feedback.optional")}
+-            </span>
+-          </div>
+-
+-          <ToggleGroup
+-            multiple
+-            variant="outline"
+-            size="sm"
+-            className="flex-wrap"
+-            value={[...selected]}
+-            onValueChange={(next) => {
+-              const changed = reasons.find(
+-                (reason) =>
+-                  next.includes(reason.id) !== selected.includes(reason.id)
+-              )?.id
+-              if (changed !== undefined) onToggleReason(changed)
+-            }}
+-          >
+-            {reasons.map((reason) => (
+-              <ToggleGroupItem
+-                key={reason.id}
+-                value={reason.id}
+-                className="rounded-full"
+-              >
+-                {reason.label}
+-              </ToggleGroupItem>
+-            ))}
+-          </ToggleGroup>
+-
+-          <Textarea
+-            value={note}
+-            onChange={(event) => onNoteChange(event.target.value)}
+-            rows={3}
+-            placeholder={t("feedback.notePlaceholder")}
+-            aria-label={t("feedback.notePlaceholder")}
+-            className="resize-none"
+-          />
+-
+-          <Button size="sm" className="self-end" onClick={onSubmit}>
+-            {t("feedback.submit")}
+-          </Button>
+-        </>
+-      )}
+-    </div>
+-  )
+-}
+diff --git a/frontend/app/features/chat/lib/chat-messages.test.ts b/frontend/app/features/chat/lib/chat-messages.test.ts
+index 21ac790..358e5bb 100644
+--- a/frontend/app/features/chat/lib/chat-messages.test.ts
++++ b/frontend/app/features/chat/lib/chat-messages.test.ts
+@@ -15,7 +15,6 @@ import {
+   questionBefore,
+   textOf,
+   toPharmaMessage,
+-  withFeedback,
+ } from "./chat-messages"
+ 
+ describe("toPharmaMessage", () => {
+@@ -85,18 +84,6 @@ describe("message helpers", () => {
+     expect(questionBefore(messages, "missing")).toBeUndefined()
+   })
+ 
+-  test("sets feedback on one message", () => {
+-    const updated = withFeedback(messages, "a1", {
+-      rating: "down",
+-      note: "Thiếu liều trẻ em",
+-    })
+-    expect(updated[1]?.metadata?.feedback).toEqual({
+-      rating: "down",
+-      note: "Thiếu liều trẻ em",
+-    })
+-    expect(updated[0]).toBe(messages[0])
+-  })
+-
+   test("drops the trailing user and assistant pair", () => {
+     expect(dropTrailingTurn(messages)).toEqual([])
+     expect(dropTrailingTurn(messages.slice(0, 1))).toEqual([])
+diff --git a/frontend/app/features/chat/lib/chat-messages.ts b/frontend/app/features/chat/lib/chat-messages.ts
+index b721a44..4bd1404 100644
+--- a/frontend/app/features/chat/lib/chat-messages.ts
++++ b/frontend/app/features/chat/lib/chat-messages.ts
+@@ -1,8 +1,4 @@
+-import type {
+-  UIMessage as ApiUIMessage,
+-  MessageFeedback,
+-  MessagePage,
+-} from "~/api/gen/schemas"
++import type { UIMessage as ApiUIMessage, MessagePage } from "~/api/gen/schemas"
+ 
+ import type { PharmaMessagePart, PharmaUIMessage } from "./message-schema"
+ 
+@@ -66,18 +62,6 @@ export function questionBefore(
+   return undefined
+ }
+ 
+-export function withFeedback(
+-  messages: readonly PharmaUIMessage[],
+-  messageId: string,
+-  feedback: MessageFeedback | null
+-): PharmaUIMessage[] {
+-  return messages.map((message) =>
+-    message.id === messageId && message.metadata !== undefined
+-      ? { ...message, metadata: { ...message.metadata, feedback } }
+-      : message
+-  )
+-}
+-
+ export function dropTrailingTurn(
+   messages: readonly PharmaUIMessage[]
+ ): PharmaUIMessage[] {
+diff --git a/frontend/app/features/chat/lib/feedback-note.test.ts b/frontend/app/features/chat/lib/feedback-note.test.ts
+deleted file mode 100644
+index 45fe080..0000000
+--- a/frontend/app/features/chat/lib/feedback-note.test.ts
++++ /dev/null
+@@ -1,25 +0,0 @@
+-import { describe, expect, test } from "vitest"
+-
+-import { submitFeedbackBodyNoteMax } from "~/api/gen/zod"
+-
+-import { composeFeedbackNote } from "./feedback-note"
+-
+-describe("composeFeedbackNote", () => {
+-  test("puts selected reasons before the note", () => {
+-    expect(
+-      composeFeedbackNote(["Sai thông tin", "Khó hiểu"], "  Thiếu liều trẻ em ")
+-    ).toBe("[Sai thông tin, Khó hiểu] Thiếu liều trẻ em")
+-  })
+-
+-  test("handles reasons only, note only and nothing", () => {
+-    expect(composeFeedbackNote(["Sai thông tin"], "")).toBe("[Sai thông tin]")
+-    expect(composeFeedbackNote([], "Thiếu")).toBe("Thiếu")
+-    expect(composeFeedbackNote([], "   ")).toBe("")
+-  })
+-
+-  test("never exceeds the backend limit", () => {
+-    expect(
+-      composeFeedbackNote(["Sai thông tin"], "x".repeat(5000))
+-    ).toHaveLength(submitFeedbackBodyNoteMax)
+-  })
+-})
+diff --git a/frontend/app/features/chat/lib/feedback-note.ts b/frontend/app/features/chat/lib/feedback-note.ts
+deleted file mode 100644
+index 2e5c808..0000000
+--- a/frontend/app/features/chat/lib/feedback-note.ts
++++ /dev/null
+@@ -1,14 +0,0 @@
+-import { submitFeedbackBodyNoteMax } from "~/api/gen/zod"
+-
+-export function composeFeedbackNote(
+-  reasonLabels: readonly string[],
+-  note: string
+-): string {
+-  const trimmed = note.trim()
+-  const prefix = reasonLabels.length === 0 ? "" : `[${reasonLabels.join(", ")}]`
+-  let combined = trimmed
+-  if (prefix !== "") {
+-    combined = trimmed === "" ? prefix : `${prefix} ${trimmed}`
+-  }
+-  return combined.slice(0, submitFeedbackBodyNoteMax)
+-}
+diff --git a/frontend/app/features/chat/lib/message-view.test.ts b/frontend/app/features/chat/lib/message-view.test.ts
+index 0b1401b..18ddee3 100644
+--- a/frontend/app/features/chat/lib/message-view.test.ts
++++ b/frontend/app/features/chat/lib/message-view.test.ts
+@@ -51,26 +51,21 @@ describe("describeMessage", () => {
+     expect(view.evidence).toHaveLength(1)
+     expect(view.hasText).toBe(false)
+     expect(view.notice).toBeNull()
+-    expect(view.canGiveFeedback).toBe(false)
++    expect(view.showActions).toBe(false)
+   })
+ 
+   test("maps a completed history message with sorted sources", () => {
+     const message = toPharmaMessage(
+-      apiAssistantMessage(
+-        "a1",
+-        "Liều [2] [1].",
+-        [pharmaSource(2), pharmaSource(1)],
+-        {
+-          feedback: { rating: "up", note: "" },
+-        }
+-      )
++      apiAssistantMessage("a1", "Liều [2] [1].", [
++        pharmaSource(2),
++        pharmaSource(1),
++      ])
+     )
+     const view = describeMessage(message, IDLE)
+     expect(view.text).toBe("Liều [2] [1].")
+     expect(view.sources.map((source) => source.index)).toEqual([1, 2])
+     expect(view.showStatus).toBe(false)
+-    expect(view.feedback).toEqual({ rating: "up", note: "" })
+-    expect(view.canGiveFeedback).toBe(true)
++    expect(view.showActions).toBe(true)
+   })
+ 
+   test("maps guardrail and error statuses and keeps abstained as an answer", () => {
+@@ -93,7 +88,7 @@ describe("describeMessage", () => {
+     })
+     expect(of("timeout").notice).toEqual({ kind: "error", reason: "timeout" })
+     expect(of("error").notice).toEqual({ kind: "error", reason: "failed" })
+-    expect(of("timeout").canGiveFeedback).toBe(false)
++    expect(of("timeout").showActions).toBe(false)
+     expect(of("abstained").notice).toBeNull()
+   })
+ 
+@@ -108,11 +103,11 @@ describe("describeMessage", () => {
+     expect(view.notice).toEqual({ kind: "error", reason: "network" })
+   })
+ 
+-  test("refuses feedback on a turn that was not persisted", () => {
++  test("shows no actions on a turn that was not persisted", () => {
+     const message = toPharmaMessage(
+       apiAssistantMessage("a1", "Liều.", [], { persisted: false })
+     )
+-    expect(describeMessage(message, IDLE).canGiveFeedback).toBe(false)
++    expect(describeMessage(message, IDLE).showActions).toBe(false)
+   })
+ 
+   test("maps a user message to its text", () => {
+@@ -121,6 +116,6 @@ describe("describeMessage", () => {
+       IDLE
+     )
+     expect(view.text).toBe("Liều paracetamol?")
+-    expect(view.canGiveFeedback).toBe(false)
++    expect(view.showActions).toBe(false)
+   })
+ })
+diff --git a/frontend/app/features/chat/lib/message-view.ts b/frontend/app/features/chat/lib/message-view.ts
+index 186a63f..ddf0f38 100644
+--- a/frontend/app/features/chat/lib/message-view.ts
++++ b/frontend/app/features/chat/lib/message-view.ts
+@@ -1,6 +1,5 @@
+ import type {
+   EvidenceData,
+-  MessageFeedback,
+   PharmaSourceMetadata,
+   PhaseData,
+ } from "~/api/gen/schemas"
+@@ -22,8 +21,7 @@ export type MessageView = {
+   evidence: EvidenceData["items"]
+   sources: PharmaSourceMetadata[]
+   notice: MessageNotice
+-  feedback: MessageFeedback | null
+-  canGiveFeedback: boolean
++  showActions: boolean
+ }
+ 
+ export const PHASE_KEYS = {
+@@ -74,8 +72,7 @@ export function describeMessage(
+       (left, right) => left.index - right.index
+     ),
+     notice,
+-    feedback: metadata?.feedback ?? null,
+-    canGiveFeedback:
++    showActions:
+       message.role === "assistant" &&
+       !streaming &&
+       metadata !== undefined &&
+diff --git a/frontend/app/features/conversations/lib/conversation-cache.test.ts b/frontend/app/features/conversations/lib/conversation-cache.test.ts
+index 1543292..d1fcf7b 100644
+--- a/frontend/app/features/conversations/lib/conversation-cache.test.ts
++++ b/frontend/app/features/conversations/lib/conversation-cache.test.ts
+@@ -1,23 +1,17 @@
+ import { type InfiniteData, QueryClient } from "@tanstack/react-query"
+ import { describe, expect, test } from "vitest"
+ 
+-import {
+-  getListConversationsInfiniteQueryKey,
+-  getListMessagesInfiniteQueryKey,
+-} from "~/api/gen/endpoints"
+-import type { ConversationPage, MessagePage } from "~/api/gen/schemas"
++import { getListConversationsInfiniteQueryKey } from "~/api/gen/endpoints"
++import type { ConversationPage } from "~/api/gen/schemas"
+ 
+ import {
+-  apiAssistantMessage,
+   conversationPage,
+   conversationView,
+-  messagePage,
+ } from "../../../../tests/chat/fixtures"
+ 
+ import {
+   removeConversationFromCache,
+   replaceConversationInCache,
+-  setMessageFeedbackInCache,
+   updateConversationTitle,
+ } from "./conversation-cache"
+ 
+@@ -82,29 +76,4 @@ describe("conversation cache", () => {
+       "Amoxicillin cho trẻ",
+     ])
+   })
+-
+-  test("sets feedback on a cached history message", () => {
+-    const queryClient = new QueryClient()
+-    const key = getListMessagesInfiniteQueryKey("c1", { limit: 30 })
+-    queryClient.setQueryData<InfiniteData<MessagePage, Cursor>>(key, {
+-      pages: [
+-        messagePage([
+-          apiAssistantMessage("a1", "Liều."),
+-          apiAssistantMessage("a2", "Khác."),
+-        ]),
+-      ],
+-      pageParams: [undefined],
+-    })
+-    setMessageFeedbackInCache(queryClient, "c1", "a1", {
+-      rating: "down",
+-      note: "Thiếu",
+-    })
+-    const items =
+-      queryClient.getQueryData<InfiniteData<MessagePage, Cursor>>(key)?.pages[0]
+-        ?.items ?? []
+-    expect(items.map((item) => item.metadata.feedback ?? null)).toEqual([
+-      { rating: "down", note: "Thiếu" },
+-      null,
+-    ])
+-  })
+ })
+diff --git a/frontend/app/features/conversations/lib/conversation-cache.ts b/frontend/app/features/conversations/lib/conversation-cache.ts
+index 887a225..eb0e847 100644
+--- a/frontend/app/features/conversations/lib/conversation-cache.ts
++++ b/frontend/app/features/conversations/lib/conversation-cache.ts
+@@ -1,15 +1,7 @@
+ import type { InfiniteData, QueryClient } from "@tanstack/react-query"
+ 
+-import {
+-  getListConversationsInfiniteQueryKey,
+-  getListMessagesInfiniteQueryKey,
+-} from "~/api/gen/endpoints"
+-import type {
+-  ConversationPage,
+-  ConversationView,
+-  MessageFeedback,
+-  MessagePage,
+-} from "~/api/gen/schemas"
++import { getListConversationsInfiniteQueryKey } from "~/api/gen/endpoints"
++import type { ConversationPage, ConversationView } from "~/api/gen/schemas"
+ 
+ type Cursor = string | null | undefined
+ 
+@@ -74,28 +66,3 @@ export function invalidateConversations(
+     queryKey: getListConversationsInfiniteQueryKey(),
+   })
+ }
+-
+-export function setMessageFeedbackInCache(
+-  queryClient: QueryClient,
+-  conversationId: string,
+-  messageId: string,
+-  feedback: MessageFeedback | null
+-): void {
+-  queryClient.setQueriesData<InfiniteData<MessagePage, Cursor>>(
+-    { queryKey: getListMessagesInfiniteQueryKey(conversationId) },
+-    (data) =>
+-      data === undefined
+-        ? data
+-        : {
+-            ...data,
+-            pages: data.pages.map((page) => ({
+-              ...page,
+-              items: page.items.map((item) =>
+-                item.id === messageId
+-                  ? { ...item, metadata: { ...item.metadata, feedback } }
+-                  : item
+-              ),
+-            })),
+-          }
+-  )
+-}
+diff --git a/frontend/app/features/legal/lib/content.ts b/frontend/app/features/legal/lib/content.ts
+index cb1ed55..f8ff87b 100644
+--- a/frontend/app/features/legal/lib/content.ts
++++ b/frontend/app/features/legal/lib/content.ts
+@@ -42,7 +42,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           heading: "Dữ liệu chúng tôi lưu",
+           paragraphs: [
+             "Tài khoản: tên hiển thị, email, số điện thoại nếu bạn thêm, mật khẩu đã băm và liên kết Google nếu bạn đăng nhập bằng Google.",
+-            "Hội thoại: câu hỏi, câu trả lời, nguồn đã trích và phản hồi bạn gửi.",
++            "Hội thoại: câu hỏi, câu trả lời, và nguồn đã trích.",
+             "Nội dung bạn nạp: tài liệu, thuật ngữ và tên gọi dân gian trong các bộ tài liệu của bạn hoặc tổ chức của bạn.",
+             "Nhật ký hoạt động: các thao tác thay đổi tổ chức và bộ tài liệu (ai làm gì, lúc nào), để thành viên thấy thay đổi của nhau.",
+           ],
+@@ -91,7 +91,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           heading: "What we store",
+           paragraphs: [
+             "Account: display name, email, phone number if you add one, a hashed password and your Google link if you sign in with Google.",
+-            "Conversations: your questions, the answers, the cited sources and the feedback you send.",
++            "Conversations: your questions, the answers, and the cited sources.",
+             "Content you upload: documents, glossary terms and colloquial names in your own or your organization's collections.",
+             "Activity log: changes to organizations and collections (who did what, and when), so members can see each other's changes.",
+           ],
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 91e153f..427c097 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -64,23 +64,7 @@
+   },
+   "actions": {
+     "copy": "Copy",
+-    "copied": "Copied",
+-    "up": "Helpful",
+-    "down": "Not helpful",
+-    "feedbackFailed": "Could not send feedback"
+-  },
+-  "feedback": {
+-    "title": "What went wrong?",
+-    "optional": "optional",
+-    "notePlaceholder": "Note",
+-    "submit": "Send feedback",
+-    "sent": "Thanks for the feedback.",
+-    "reasons": {
+-      "incorrect": "Incorrect",
+-      "incomplete": "Incomplete",
+-      "wrongSource": "Citation does not match",
+-      "unclear": "Hard to understand"
+-    }
++    "copied": "Copied"
+   },
+   "conversations": {
+     "title": "Conversations",
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..443964b 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -6,7 +6,6 @@
+   "INVALID_INPUT": "The submitted data is not valid.",
+   "INVALID_CURSOR": "The next page could not be loaded. Please reload.",
+   "CONVERSATION_NOT_FOUND": "Conversation not found.",
+-  "MESSAGE_NOT_FOUND": "Message not found.",
+   "CITATION_NOT_FOUND": "Citation source not found.",
+   "PAYLOAD_TOO_LARGE": "The file is too large.",
+   "AGENT_UNAVAILABLE": "The agent is temporarily unavailable.",
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index c3c806d..dc2046c 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -64,23 +64,7 @@
+   },
+   "actions": {
+     "copy": "Sao chép",
+-    "copied": "Đã sao chép",
+-    "up": "Hữu ích",
+-    "down": "Chưa hữu ích",
+-    "feedbackFailed": "Không gửi được đánh giá"
+-  },
+-  "feedback": {
+-    "title": "Câu trả lời chưa tốt ở đâu?",
+-    "optional": "không bắt buộc",
+-    "notePlaceholder": "Ghi chú",
+-    "submit": "Gửi phản hồi",
+-    "sent": "Cảm ơn bạn đã góp ý.",
+-    "reasons": {
+-      "incorrect": "Sai thông tin",
+-      "incomplete": "Thiếu thông tin",
+-      "wrongSource": "Trích dẫn không khớp",
+-      "unclear": "Khó hiểu"
+-    }
++    "copied": "Đã sao chép"
+   },
+   "conversations": {
+     "title": "Cuộc trò chuyện",
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..3ad3d41 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -6,7 +6,6 @@
+   "INVALID_INPUT": "Dữ liệu gửi lên không hợp lệ.",
+   "INVALID_CURSOR": "Không tải được trang tiếp theo. Vui lòng tải lại.",
+   "CONVERSATION_NOT_FOUND": "Không tìm thấy cuộc trò chuyện.",
+-  "MESSAGE_NOT_FOUND": "Không tìm thấy tin nhắn.",
+   "CITATION_NOT_FOUND": "Không tìm thấy nguồn trích dẫn.",
+   "PAYLOAD_TOO_LARGE": "Tệp quá lớn.",
+   "AGENT_UNAVAILABLE": "Agent tạm thời không sẵn sàng.",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 7f163cf..ed283c2 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1434,57 +1434,6 @@
+         "title": "EvidenceItem",
+         "type": "object"
+       },
+-      "FeedbackRequest": {
+-        "properties": {
+-          "note": {
+-            "default": "",
+-            "maxLength": 2000,
+-            "title": "Note",
+-            "type": "string"
+-          },
+-          "rating": {
+-            "enum": [
+-              "up",
+-              "down"
+-            ],
+-            "title": "Rating",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "rating"
+-        ],
+-        "title": "FeedbackRequest",
+-        "type": "object"
+-      },
+-      "FeedbackView": {
+-        "properties": {
+-          "created_at": {
+-            "format": "date-time",
+-            "title": "Created At",
+-            "type": "string"
+-          },
+-          "message_id": {
+-            "title": "Message Id",
+-            "type": "string"
+-          },
+-          "note": {
+-            "title": "Note",
+-            "type": "string"
+-          },
+-          "rating": {
+-            "$ref": "#/components/schemas/Rating"
+-          }
+-        },
+-        "required": [
+-          "message_id",
+-          "rating",
+-          "note",
+-          "created_at"
+-        ],
+-        "title": "FeedbackView",
+-        "type": "object"
+-      },
+       "GlossaryEntry": {
+         "additionalProperties": false,
+         "description": "One row of ``data/sources/term_glossary.json``.",
+@@ -1895,23 +1844,6 @@
+         "title": "MembershipView",
+         "type": "object"
+       },
+-      "MessageFeedback": {
+-        "properties": {
+-          "note": {
+-            "title": "Note",
+-            "type": "string"
+-          },
+-          "rating": {
+-            "$ref": "#/components/schemas/Rating"
+-          }
+-        },
+-        "required": [
+-          "rating",
+-          "note"
+-        ],
+-        "title": "MessageFeedback",
+-        "type": "object"
+-      },
+       "MessageMetadata": {
+         "properties": {
+           "createdAt": {
+@@ -1930,16 +1862,6 @@
+             ],
+             "title": "Errorcode"
+           },
+-          "feedback": {
+-            "anyOf": [
+-              {
+-                "$ref": "#/components/schemas/MessageFeedback"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ]
+-          },
+           "persisted": {
+             "anyOf": [
+               {
+@@ -2494,14 +2416,6 @@
+         "title": "QuotaUsage",
+         "type": "object"
+       },
+-      "Rating": {
+-        "enum": [
+-          "up",
+-          "down"
+-        ],
+-        "title": "Rating",
+-        "type": "string"
+-      },
+       "ReleaseStatus": {
+         "enum": [
+           "building",
+@@ -7948,94 +7862,6 @@
+         ]
+       }
+     },
+-    "/api/v1/messages/{message_id}/feedback": {
+-      "post": {
+-        "operationId": "submit_feedback",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "message_id",
+-            "required": true,
+-            "schema": {
+-              "pattern": "^[0-9a-f]{32}$",
+-              "title": "Message Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "requestBody": {
+-          "content": {
+-            "application/json": {
+-              "schema": {
+-                "$ref": "#/components/schemas/FeedbackRequest"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "201": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/FeedbackView"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          },
+-          "503": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Service Unavailable"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Submit Feedback",
+-        "tags": [
+-          "feedback"
+-        ]
+-      }
+-    },
+     "/api/v1/organizations": {
+       "get": {
+         "operationId": "organizations:list",
+diff --git a/frontend/tests/chat/fixtures.ts b/frontend/tests/chat/fixtures.ts
+index 5d8f9e3..ba54673 100644
+--- a/frontend/tests/chat/fixtures.ts
++++ b/frontend/tests/chat/fixtures.ts
+@@ -58,7 +58,6 @@ export function apiAssistantMessage(
+     metadata: {
+       status: "completed",
+       createdAt: CREATED_AT,
+-      feedback: null,
+       ...metadata,
+     },
+   }
+diff --git a/frontend/tests/demo/chapters/chat.ts b/frontend/tests/demo/chapters/chat.ts
+index 9a8cf73..cdd0ab4 100644
+--- a/frontend/tests/demo/chapters/chat.ts
++++ b/frontend/tests/demo/chapters/chat.ts
+@@ -2,7 +2,7 @@ import { type Page, expect } from "@playwright/test"
+ 
+ import { type DemoContext, ask, caption, logIn } from "../support/demo"
+ 
+-/** Drug Q&A: streamed answer with steps and citations, a follow-up, an off-topic question, feedback. */
++/** Drug Q&A: streamed answer with steps and citations, a follow-up and an off-topic question. */
+ export async function chat(page: Page, ctx: DemoContext): Promise<void> {
+   if (ctx.owner !== undefined && !page.url().includes("/chat"))
+     await logIn(page, ctx.owner)
+@@ -31,11 +31,4 @@ export async function chat(page: Page, ctx: DemoContext): Promise<void> {
+ 
+   await caption(page, "Câu hỏi ngoài phạm vi thuốc được từ chối lịch sự")
+   await ask(page, "Viết giúp tôi một bài thơ về mùa thu")
+-
+-  await caption(page, "Đánh giá câu trả lời để nhóm phát triển cải thiện")
+-  await page
+-    .getByRole("button", { name: "Hữu ích", exact: true })
+-    .first()
+-    .click()
+-  await page.waitForTimeout(800)
+ }
+diff --git a/frontend/tests/demo/chapters/history.ts b/frontend/tests/demo/chapters/history.ts
+index 28a385c..434f40a 100644
+--- a/frontend/tests/demo/chapters/history.ts
++++ b/frontend/tests/demo/chapters/history.ts
+@@ -14,9 +14,7 @@ export async function history(page: Page, _ctx: DemoContext): Promise<void> {
+   await page.getByRole("link", { name: "Cuộc trò chuyện mới" }).click()
+   // Wait for the empty conversation before `ask` counts the answers on the page.
+   await expect(page).toHaveURL(/\/chat$/)
+-  await expect(page.getByRole("button", { name: "Chưa hữu ích" })).toHaveCount(
+-    0
+-  )
++  await expect(page.getByRole("button", { name: "Sao chép" })).toHaveCount(0)
+   await ask(page, "Amoxicillin có dùng được cho người dị ứng penicillin không?")
+ 
+   await caption(
+@@ -26,7 +24,7 @@ export async function history(page: Page, _ctx: DemoContext): Promise<void> {
+   await expect(items.first()).toContainText("Amoxicillin")
+   await items.nth(1).click()
+   await expect(
+-    page.getByRole("button", { name: "Chưa hữu ích" }).first()
++    page.getByRole("button", { name: "Sao chép" }).first()
+   ).toBeVisible()
+ 
+   await caption(page, "Đổi tên cuộc trò chuyện")
+diff --git a/frontend/tests/demo/support/demo.ts b/frontend/tests/demo/support/demo.ts
+index de96115..513d874 100644
+--- a/frontend/tests/demo/support/demo.ts
++++ b/frontend/tests/demo/support/demo.ts
+@@ -176,7 +176,7 @@ export async function switchUser(page: Page, user: DemoUser): Promise<void> {
+  * does not cost the whole recording.
+  */
+ export async function ask(page: Page, question: string): Promise<void> {
+-  const done = page.getByRole("button", { name: "Chưa hữu ích" })
++  const done = page.getByRole("button", { name: "Sao chép" })
+   const retry = page.getByRole("button", { name: "Thử lại" })
+   const before = await done.count()
+   const retriesBefore = await retry.count()
+diff --git a/frontend/tests/e2e/chat.e2e.ts b/frontend/tests/e2e/chat.e2e.ts
+index 7d837b0..d747567 100644
+--- a/frontend/tests/e2e/chat.e2e.ts
++++ b/frontend/tests/e2e/chat.e2e.ts
+@@ -1,26 +1,8 @@
+-import type { Locator, Page, Request, Response } from "@playwright/test"
+-import { z } from "zod"
++import type { Locator, Page, Request } from "@playwright/test"
+ 
+ import { API, askOverApi, createConversation } from "./support/api"
+ import { expect, test } from "./support/fixtures"
+ 
+-const MessagePage = z.object({
+-  items: z.array(
+-    z.object({
+-      id: z.string(),
+-      role: z.string(),
+-      metadata: z
+-        .object({
+-          feedback: z
+-            .object({ rating: z.string(), note: z.string().nullish() })
+-            .nullish(),
+-        })
+-        .nullish(),
+-    })
+-  ),
+-  next_cursor: z.string().nullable(),
+-})
+-
+ /** Records every "Đang …" text rendered from now on, however briefly. */
+ async function recordPhases(page: Page): Promise<void> {
+   await page.evaluate(() => {
+@@ -57,13 +39,6 @@ async function topOf(locator: Locator): Promise<number> {
+   return box.y
+ }
+ 
+-function isFeedbackPost(response: Response): boolean {
+-  return (
+-    response.request().method() === "POST" &&
+-    /\/messages\/[^/]+\/feedback$/.test(new URL(response.url()).pathname)
+-  )
+-}
+-
+ test("ask, see the phase, read the [1] answer, preview and open the full source", async ({
+   signedInPage: page,
+ }) => {
+@@ -96,59 +71,6 @@ test("ask, see the phase, read the [1] answer, preview and open the full source"
+   ).toBeVisible()
+ })
+ 
+-test("👎 with a reason and a note is stored for the answer", async ({
+-  signedInPage: page,
+-}) => {
+-  const conversationId = await createConversation(page)
+-  await askOverApi(page, conversationId, "Paracetamol dùng cho trẻ em thế nào?")
+-  await page.goto(`/chat/${conversationId}`)
+-
+-  const down = page.getByRole("button", { name: "Chưa hữu ích" }).last()
+-  await expect(down).toBeVisible()
+-  const answer = page
+-    .locator("[data-message-id]")
+-    .filter({ has: page.getByRole("button", { name: "Chưa hữu ích" }) })
+-    .last()
+-  const messageId = await answer.getAttribute("data-message-id")
+-  if (messageId === null) {
+-    throw new Error("the answer has no data-message-id")
+-  }
+-
+-  const vote = page.waitForResponse(isFeedbackPost)
+-  await down.click()
+-  expect((await vote).ok()).toBe(true)
+-
+-  const dialog = page.getByRole("dialog")
+-  await dialog.getByRole("button", { name: "Thiếu thông tin" }).click()
+-  await dialog
+-    .getByRole("textbox", { name: "Ghi chú" })
+-    .fill("Thiếu liều theo cân nặng")
+-  const details = page.waitForResponse(isFeedbackPost)
+-  await dialog.getByRole("button", { name: "Gửi phản hồi" }).click()
+-  expect((await details).ok()).toBe(true)
+-  await expect(dialog.getByText("Cảm ơn bạn đã góp ý.")).toBeVisible()
+-
+-  const response = await page.request.get(
+-    `${API}/conversations/${conversationId}/messages`
+-  )
+-  expect(response.status()).toBe(200)
+-  const body: unknown = await response.json()
+-  const stored = MessagePage.parse(body).items.find(
+-    (item) => item.id === messageId
+-  )
+-  expect(stored?.metadata?.feedback).toMatchObject({
+-    rating: "down",
+-    note: "[Thiếu thông tin] Thiếu liều theo cân nặng",
+-  })
+-
+-  await page.reload()
+-  await expect(
+-    page
+-      .locator(`[data-message-id="${messageId}"]`)
+-      .getByRole("button", { name: "Chưa hữu ích" })
+-  ).toHaveAttribute("aria-pressed", "true")
+-})
+-
+ test("scrolling to the top loads older messages and keeps the reading position", async ({
+   signedInPage: page,
+ }) => {

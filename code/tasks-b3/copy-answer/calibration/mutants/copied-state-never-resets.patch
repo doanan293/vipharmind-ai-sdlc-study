@@ -1,0 +1,36 @@
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index 56edbf7..455874b 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -1,6 +1,6 @@
+ import { useQueryClient } from "@tanstack/react-query"
+ import { CheckIcon, CopyIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
+-import { useEffect, useMemo, useState } from "react"
++import { useMemo, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import { useSubmitFeedback } from "~/api/gen/endpoints"
+@@ -30,8 +30,6 @@ export type MessageActionsProps = {
+   ) => void
+ }
+ 
+-const COPIED_RESET_MS = 2000
+-
+ export function MessageActions({
+   conversationId,
+   messageId,
+@@ -58,14 +56,6 @@ export function MessageActions({
+     [t]
+   )
+ 
+-  useEffect(() => {
+-    if (!copied) {
+-      return undefined
+-    }
+-    const timer = window.setTimeout(() => setCopied(false), COPIED_RESET_MS)
+-    return () => window.clearTimeout(timer)
+-  }, [copied])
+-
+   function apply(next: MessageFeedback) {
+     const previous = feedback
+     onFeedbackChange(messageId, next)

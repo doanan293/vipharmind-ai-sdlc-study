@@ -1,0 +1,19 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index b71d77f..ebbfa37 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -257,13 +257,7 @@ class PostgresConversationRepository:
+         owner, key = _uuid(user_id), _uuid(message_id)
+         if owner is None or key is None:
+             return None
+-        query = (
+-            select(MessageTable)
+-            .join(
+-                ConversationTable, ConversationTable.id == MessageTable.conversation_id
+-            )
+-            .where(MessageTable.id == key, ConversationTable.user_id == owner)
+-        )
++        query = select(MessageTable).where(MessageTable.id == key)
+         async with self._sessions() as session:
+             row = (await session.execute(query)).scalar_one_or_none()
+             if row is None:

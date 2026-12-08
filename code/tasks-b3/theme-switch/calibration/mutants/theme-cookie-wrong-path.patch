@@ -1,0 +1,13 @@
+diff --git a/frontend/app/lib/theme.server.ts b/frontend/app/lib/theme.server.ts
+index 7e66a19..bec1ab5 100644
+--- a/frontend/app/lib/theme.server.ts
++++ b/frontend/app/lib/theme.server.ts
+@@ -7,7 +7,7 @@ export const themeSessionResolver = createThemeSessionResolver(
+   createCookieSessionStorage({
+     cookie: {
+       name: "theme",
+-      path: "/",
++      path: "/actions",
+       httpOnly: true,
+       sameSite: "lax",
+       secure: process.env.NODE_ENV === "production",

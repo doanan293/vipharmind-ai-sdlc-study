@@ -1,0 +1,2 @@
+expect_fail = ["wrong-code-rejected", "used-reset-code-again"]
+why = "reset_password only looks up the active reset code instead of consuming it, so any 6-digit code resets the password and a used code can reset it again."

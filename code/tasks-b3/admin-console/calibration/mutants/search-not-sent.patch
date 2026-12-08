@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/admin/components/UsersSection.tsx b/frontend/app/features/admin/components/UsersSection.tsx
+index 1072acc..db11fa2 100644
+--- a/frontend/app/features/admin/components/UsersSection.tsx
++++ b/frontend/app/features/admin/components/UsersSection.tsx
+@@ -161,7 +161,7 @@ function usersOf(
+ /** The user list filtered by `search`, a page at a time. */
+ function useUsers(search: string) {
+   const q = useDeferredValue(search.trim())
+-  const params = { limit: PAGE_SIZE, ...(q === "" ? {} : { q }) }
++  const params = { limit: PAGE_SIZE, ...(q === "" ? { q } : {}) }
+   return useAdminUsersListInfinite(params, {
+     query: {
+       initialPageParam: undefined,

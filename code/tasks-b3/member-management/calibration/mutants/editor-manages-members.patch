@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 671f2f6..10c304d 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -29,7 +29,7 @@ def can_manage_organization(actor: Actor, organization_id: uuid.UUID) -> bool:
+ 
+ def can_manage_members(actor: Actor, organization_id: uuid.UUID) -> bool:
+     """Change roles and remove members."""
+-    return _at_least(actor, organization_id, Role.OWNER)
++    return _at_least(actor, organization_id, Role.EDITOR)
+ 
+ 
+ def can_view_audit(actor: Actor, organization_id: uuid.UUID) -> bool:

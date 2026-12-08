@@ -1,0 +1,233 @@
+\section{Kết quả và thảo luận}\label{sec:results}
+
+Cả \NumUnits{} lần chạy đều xong và được chấm; bước quét truy cập lời giải không phát hiện lần chạy nào. Các mục dưới đây đi theo
+thứ tự bốn câu hỏi nghiên cứu.
+
+\subsection{Độ đúng khi người dùng mở app lần đầu (RQ1)}\label{sec:res-main}
+
+Bảng~\ref{tab:main} và Hình~\ref{fig:main-effects} cho kết quả chính. Với Sonnet, spec khi làm xong hơn bản vibe
+viết đầu \NumMainSonnetComp{} điểm tổng (KTC 95\% [\NumMainSonnetCompLo{}; \NumMainSonnetCompHi{}], $p$ một
+phía: \NumMainSonnetCompP{}), nên H1 được ủng hộ. Phần ý người dùng chênh nhiều hơn: \NumMainSonnetIntent{}
+điểm [\NumMainSonnetIntentLo{}; \NumMainSonnetIntentHi{}]. Haiku cho kết quả cùng chiều và cùng cỡ: \NumMainHaikuComp{}
+điểm tổng [\NumMainHaikuCompLo{}; \NumMainHaikuCompHi{}] và \NumMainHaikuIntent{} điểm ý người dùng
+[\NumMainHaikuIntentLo{}; \NumMainHaikuIntentHi{}]. Ở cả hai mô hình, cận dưới của khoảng tin cậy đều trên 0, và
+phép hoán vị dấu chính xác cho kết luận như bootstrap (điểm tổng, $p$: \NumPermSonnetCompP{} ở Sonnet,
+\NumPermHaikuCompP{} ở Haiku).
+
+\begin{table}[H]
+\centering\small
+\caption{Spec khi làm xong trừ bản vibe viết đầu, trung bình hiệu số theo nhiệm vụ ($n = \NumMainNTasks{}$). Điểm tổng
+thang 0--100; ý người dùng là tỉ lệ mục ý người dùng đạt nhân 100. KTC tính bằng bootstrap theo nhiệm vụ; $p$
+một phía}\label{tab:main}
+\input{generated/tables/b3_main}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{generated/figures/main_effects.pdf}
+\caption{Hiệu số spec trừ bản vibe viết đầu và KTC 95\%. Điểm đặc: điểm tổng; điểm rỗng: chỉ phần ý người dùng}
+\label{fig:main-effects}
+\end{figure}
+
+Tính theo mức tuyệt đối, khi người dùng mở app lần đầu, mã của vibe Sonnet đạt \NumScoreSonnetVibeIntent{}\% mục
+ý người dùng, còn spec đạt \NumScoreSonnetSpecIntent{}\%. Ở Haiku là \NumScoreHaikuVibeIntent{}\% so với
+\NumScoreHaikuSpecIntent{}\%. Phần lớn khoảng cách nằm ở phần ý người dùng (mục~\ref{sec:res-quality} xét các thành
+phần còn lại).
+
+Hình~\ref{fig:per-task} cho thấy lợi thế này không đều. Ở Sonnet, khoảng một nửa số nhiệm vụ chênh dưới mười điểm,
+và \texttt{content-quotas} cùng \texttt{collection-visibility} chênh nhiều nhất. Bỏ lần lượt từng nhiệm vụ, cận dưới một
+phía thấp nhất vẫn trên 0 (\NumLooSonnetMinLower{} ở Sonnet, \NumLooHaikuMinLower{} ở Haiku). Bỏ cùng lúc hai nhiệm vụ
+chênh nhiều nhất, Sonnet vẫn còn \NumLooSonnetTopTwo{} (cận dưới \NumLooSonnetTopTwoLower{}), còn Haiku còn
+\NumLooHaikuTopTwo{} với cận dưới \NumLooHaikuTopTwoLower{}: kết quả ở Haiku dựa một phần vào hai nhiệm vụ
+\texttt{colloquial-names} và \texttt{content-quotas}.
+
+Nhiệm vụ \texttt{collection-visibility} (``Làm chức năng chia sẻ bộ tài liệu cho cả tổ chức hoặc công khai cho mọi
+người giúp tôi.'') cho thấy cơ chế. Agent spec đọc mã rồi trình bày một bảng ai thấy và ai được đặt từng chế độ chia
+sẻ, kèm các điểm tự đề xuất (bộ tài liệu cá nhân không có mức tổ chức, chỉ admin hệ thống được công khai), và xin xác
+nhận. Người dùng giả lập kể tình huống biên tập viên chia sẻ bộ phác đồ cho cả khoa, và sửa một điểm: bộ đã được
+admin công khai thì biên tập viên vẫn rút về được. Mã spec đạt cả mười bốn mục. Bản vibe viết đầu trượt tám mục: biên
+tập viên không chia sẻ được cho tổ chức, lựa chọn chia sẻ mất sau khi tải lại trang, không rút về riêng tư được, cùng
+năm quy tắc mà câu yêu cầu không nói (biên tập viên không được tự công khai, bộ cá nhân không được đặt ở mức tổ chức
+hay công khai, bộ hệ thống luôn công khai, biên tập viên được rút bộ đã công khai về).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{generated/figures/per_task_diff.pdf}
+\caption{Hiệu số điểm tổng spec trừ bản vibe viết đầu theo từng nhiệm vụ}\label{fig:per-task}
+\end{figure}
+
+Bảng~\ref{tab:items} tách tỉ lệ mục đạt theo loại mục. Khoảng cách giữa spec và bản vibe viết đầu có ở mọi loại, cả mục
+từ chối (quy tắc chặn), mục cho phép và mục kiểm chữ trên giao diện, và gần bằng nhau giữa mục dùng thử và mục giữ
+kín. Như vậy lợi thế không chỉ nằm ở vài quy tắc chặn, và cũng không đến từ việc mục dùng thử được kiểm trước.
+
+\begin{table}[H]
+\centering\small
+\caption{Tỉ lệ mục đạt (\%) theo loại mục, trên đúng các cây mã của phép so chính}\label{tab:items}
+\input{generated/tables/b3_items}
+\end{table}
+
+\subsection{Vòng phản hồi và công sức của người dùng (RQ2)}\label{sec:res-feedback}
+
+Khi vibe được dùng thử và phản hồi trong cùng ngân sách năm lượt (trung bình nó chỉ dùng \NumTurnsSonnetVibe{}
+lượt, vì phần lớn lần chạy kết thúc khi dùng thử không thấy lỗi), khoảng cách thu hẹp. Sau 5 lượt, spec trừ vibe là
+\NumKfiveComp{} điểm tổng [\NumKfiveCompLo{}; \NumKfiveCompHi{}] và \NumKfiveIntent{} điểm ý người dùng
+[\NumKfiveIntentLo{}; \NumKfiveIntentHi{}] (Bảng~\ref{tab:k5}, chỉ đo ở Sonnet): không còn khác biệt có ý nghĩa thống
+kê, dù khoảng tin cậy chưa đủ hẹp để nói hai cách bằng nhau. Trong họ mười bốn phép so phụ đã đăng ký trước, sau hiệu
+chỉnh Holm chỉ một khác biệt có ý nghĩa: spec dùng nhiều lượt người dùng hơn (\NumTurnsSonnetSpec{} so với
+\NumTurnsSonnetVibe{}), điều quy trình hỏi đáp vốn đòi hỏi.
+
+\begin{table}[H]
+\centering\small
+\caption{Sonnet sau 5 lượt: spec trừ vibe sau các vòng dùng thử và phản hồi}\label{tab:k5}
+\input{generated/tables/b3_k5}
+\end{table}
+
+Hình~\ref{fig:trajectory} cho thấy vibe thu hẹp khoảng cách bằng cách nào. Điểm trung vị của vibe tăng mạnh nhất
+sau vòng phản hồi đầu tiên và gần chạm mức của spec sau hai vòng phản hồi. Nhiều lần chạy vibe tốt ngay từ đầu và dừng
+sau một lần dùng thử không thấy lỗi; các lần chạy khởi đầu thấp cần nhiều vòng hơn, và vài lần chạy vẫn dưới mức spec
+khi hết ngân sách. Trung vị số vòng phản hồi của vibe là \NumFeedbackRoundsSonnetVibe{} ở Sonnet và
+\NumFeedbackRoundsHaikuVibe{} ở Haiku. Phần lớn lần chạy spec không tới bước dùng thử nào vì đã dùng hết lượt cho hỏi
+đáp và duyệt.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{generated/figures/trajectory.pdf}
+\caption{Điểm tổng của vibe qua từng vòng phản hồi (đường mờ: từng nhiệm vụ; đường đậm: trung vị) so với trung vị
+điểm cuối của spec (nét đứt)}\label{fig:trajectory}
+\end{figure}
+
+Hai cách tốn công người dùng khác nhau. Bảng~\ref{tab:effort} và
+Hình~\ref{fig:effort} so công người dùng theo mô hình thời gian ở mục~\ref{sec:grading}. Với Sonnet, một lần chạy spec tốn
+khoảng \NumEffortSonnetSpecMid{} phút công người (\NumEffortSonnetSpecLo{}--\NumEffortSonnetSpecHi{}), còn vibe tốn
+\NumEffortSonnetVibeMid{} phút (\NumEffortSonnetVibeLo{}--\NumEffortSonnetVibeHi{}). Công của spec nằm ở đọc
+và trả lời câu hỏi, duyệt thiết kế; công của vibe nằm ở dựng app, bấm thử và mô tả lỗi. Theo kịch bản giả sử người dùng thử
+app kỹ hơn (đọc nhanh hơn, thêm thời gian nghĩ khi thử và thử lại lỗi cũ), chênh lệch rộng hơn: \NumOwnerSonnetSpecMid{} phút
+(\NumOwnerSonnetSpecLo{}--\NumOwnerSonnetSpecHi{}) so với \NumOwnerSonnetVibeMid{} phút
+(\NumOwnerSonnetVibeLo{}--\NumOwnerSonnetVibeHi{}). Vibe còn bắt người dùng rời chat để thử app nhiều lần (chờ app,
+đổi tài khoản, rồi quay lại chat): trung vị \NumSwitchesSonnetVibe{} lần mỗi lần chạy, so với \NumSwitchesSonnetSpec{} lần
+ở spec. Ở Haiku, mô hình chuẩn cho hai nhánh gần nhau (\NumEffortHaikuSpecMid{} so với \NumEffortHaikuVibeMid{}
+phút), còn kịch bản giả sử vẫn nghiêng về spec (\NumOwnerHaikuSpecMid{} so với \NumOwnerHaikuVibeMid{} phút).
+Cắt bỏ hỏi đáp tốn ít công nhất vì người dùng chỉ đáp ``tùy bạn''. Cột phút bám máy đo thẳng từ nhật ký: thời
+gian từ tin nhắn đầu tới lần tương tác cuối của người dùng, trừ các lần chờ agent từ 10 phút trở lên (lúc đó người
+dùng có thể đi làm việc khác). Cột này cho cùng thứ tự với mô hình thời gian.
+
+Thứ tự ở mô hình chuẩn phụ thuộc vào luật đọc: nếu mọi văn bản đều được đọc kỹ thay vì đọc lướt tài liệu dài, công
+của spec có thể vượt vibe; ở kịch bản giả sử, vibe tốn hơn spec ở cả mức thấp lẫn mức cao. Công của spec cũng chưa gồm một
+lần tự kiểm tra cuối mà người dùng thật thường làm, vì phần lớn lần chạy spec hết ngân sách trước bước dùng thử. Các
+con số này là ước lượng theo mô hình, không phải giờ người thật đo được.
+
+\begin{table}[H]
+\centering\small
+\caption{Công người dùng (phút, điểm giữa và khoảng thấp--cao, trung vị qua nhiệm vụ), số lượt người dùng trung
+bình và chi phí API trung bình mỗi lần chạy (gồm cả chi phí chấm)}\label{tab:effort}
+\input{generated/tables/b3_effort}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{generated/figures/effort.pdf}
+\caption{Công người dùng theo mô hình thời gian chuẩn (trái) và phút bám máy đo từ nhật ký (phải)}\label{fig:effort}
+\end{figure}
+
+\textit{Chi phí coding agent.} Bảng~\ref{tab:cost} tách chi phí mỗi lần chạy thành tiền coding agent của cách làm (agent, người dùng
+giả lập, tester khi dùng thử) và chi phí chấm của thực nghiệm. Tiền coding agent của cách làm ở Sonnet trung bình
+\NumUsdWorkflowSonnetSpecMean{} USD cho spec và \NumUsdWorkflowSonnetVibeMean{} USD cho vibe (trung vị
+\NumUsdWorkflowSonnetSpecMedian{} và \NumUsdWorkflowSonnetVibeMedian{} USD); trung bình bị kéo lên bởi vài lần chạy dài.
+Phần lớn số token là đọc lại cache: một lần chạy spec Sonnet dùng khoảng \NumTokensSonnetSpec{} triệu token, vibe
+\NumTokensSonnetVibe{} triệu.
+
+\begin{table}[H]
+\centering\small
+\caption{Chi phí API mỗi lần chạy (USD, giá API công bố): tiền coding agent của cách làm và chi phí chấm, trung bình và trung vị}
+\label{tab:cost}
+\input{generated/tables/b3_cost}
+\end{table}
+
+Cả thực nghiệm chính tốn \NumCostMainUsd{} USD theo giá API, trong đó riêng spec Sonnet là \NumUsdTotalSonnetSpec{}
+USD. Cộng thêm kiểm chính bộ chấm (\NumCostCalibrationUsd{} USD), chạy thử (\NumCostPilotUsd{} USD) và các lần chạy bị
+thay thế (\NumCostSupersededUsd{} USD), tổng chi phí là khoảng \NumCostTotalUsd{} USD. Con số này chưa gồm các phiên trợ
+lý lập trình dùng để xây bộ chạy và phân tích. Nhóm chạy bằng gói thuê bao Claude, nên đây là chi phí quy đổi.
+
+\subsection{Chất lượng mã, độ phủ test và khả năng bảo trì (RQ3)}\label{sec:res-quality}
+
+Bảng~\ref{tab:quality} và Hình~\ref{fig:quality} tách điểm tổng thành từng thành phần, tính trên đúng các cây mã
+của phép so chính (spec khi làm xong, vibe và cắt bỏ hỏi đáp ở bản viết đầu). Test hồi quy còn đạt gần như trọn vẹn ở
+mọi nhánh. Ở Sonnet, điểm review trên \NumReviewDims{} khía cạnh khả năng bảo trì gần như ngang nhau giữa các nhánh.
+Ở Haiku, review chấm vibe cao hơn spec, đủ để làm mất lợi thế của spec khi các thành phần có trọng số bằng nhau
+(mục~\ref{sec:res-why}). Spec thỉnh thoảng làm hỏng một cổng kiểm tra hoặc thêm lỗi kiểm kiểu, còn bản vibe viết đầu
+thì không; mức chênh này dưới một lỗi mỗi lần chạy.
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Thành phần điểm theo nhánh, trung bình qua nhiệm vụ. Ý người dùng: \% mục đạt; hồi quy: \% test còn đạt;
+review: thang 1--5; cổng hỏng và vi phạm mới: số trung bình mỗi lần chạy; điểm tổng: thang 0--100}
+\label{tab:quality}
+\input{generated/tables/b3_quality}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{generated/figures/quality.pdf}
+\caption{Thành phần điểm theo nhánh (Sonnet: nền đặc; Haiku: gạch chéo). Chênh lệch nằm ở phần ý người dùng; các
+thành phần còn lại gần nhau, trừ review ở Haiku}\label{fig:quality}
+\end{figure}
+
+Về test, mọi lần chạy vibe và cắt bỏ hỏi đáp đều viết test, và spec viết test ở \NumWroteTestsSonnetSpec{}\% lần
+chạy với Sonnet, \NumWroteTestsHaikuSpec{}\% với Haiku; hướng dẫn của kho mã yêu cầu test, có thể vì vậy mà vibe cũng
+viết. Độ phủ backend toàn kho (Bảng~\ref{tab:coverage}) gần như do mã nền quyết định và như nhau ở mọi
+nhánh. Độ phủ frontend thì dao động hơn: ở một số cây Sonnet, bộ test frontend trượt một phần nên độ phủ tụt xuống dưới
+ngưỡng \NumCovThreshold{}\%, và chuyện này xảy ra ở cả ba nhánh. Độ phủ trên phần mã agent thêm cao và gần nhau ở mọi nhánh.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Độ phủ test theo luật của kho mã (\%), trên các cây mã của phép so chính. ``Đạt'' là tỉ lệ cây mã đạt
+ngưỡng ở cả backend và frontend; độ phủ phần mã mới tính trên dòng agent thêm hoặc sửa; $n$ là số cây mã đã đo}\label{tab:coverage}
+\input{generated/tables/b3_coverage}
+\end{table}
+
+Test hồi quy trượt cần đọc kỹ hơn con số. Bảng~\ref{tab:regression} phân loại từng test trượt theo nguyên nhân:
+(a) vỡ giao diện nội bộ, ví dụ agent thêm một tham số bắt buộc vào hàm dựng nên test cũ dựng đối tượng thiếu tham số;
+(b) hành vi người dùng thấy bị đổi; (c) không xếp được. Loại (a) chiếm \NumRegInterfacePct{}\%. Một phần trong số đó
+trượt ở mọi nhánh, vì tính năng buộc phải đổi giao diện mà test cũ dựa vào. Số lần chạy làm đổi hành vi cũ thật sự
+(loại b) chỉ là một đến hai mỗi nhánh.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Test hồi quy trượt theo loại, trên cây mã lúc kết thúc: (a) vỡ giao diện nội bộ, (b) đổi hành vi người dùng
+thấy, (c) không xếp được}\label{tab:regression}
+\input{generated/tables/b3_regression}
+\end{table}
+
+\subsection{Spec thắng nhờ đâu, và hạn chế (RQ4)}\label{sec:res-why}
+
+\textit{Hỏi hay quy trình.} Cắt bỏ hỏi đáp giữ quy trình spec mà không có câu trả lời của người dùng. Điểm của nó
+nằm giữa: \NumScoreSonnetAblComp{} so với \NumScoreSonnetSpecComp{} của spec và \NumScoreSonnetVibeComp{} của vibe. Spec
+hơn cắt bỏ \NumAblComp{} điểm tổng (cận dưới một phía \NumAblCompLower{}), còn cắt bỏ hỏi đáp chỉ hơn vibe
+\NumAblMinusVibe{} điểm. Phần lớn lợi thế vì vậy đến từ thông tin người dùng đưa vào khi được hỏi; việc viết tài liệu
+thiết kế và kế hoạch tự nó đóng góp ít hơn.
+
+\textit{Đổi sang mô hình nhỏ, rẻ hơn.} RQ4 còn hỏi spec có còn thắng khi đổi sang mô hình nhỏ, rẻ hơn là Haiku
+không. Có: với Haiku, spec vẫn hơn vibe \NumMainHaikuComp{} điểm [\NumMainHaikuCompLo{}; \NumMainHaikuCompHi{}].
+Giả thuyết H2 cho rằng spec giúp mô hình nhỏ, rẻ hơn nhiều hơn. Hiệu số ở Haiku trừ hiệu số ở Sonnet là
+\NumHtwoComp{} điểm [\NumHtwoCompLo{}; \NumHtwoCompHi{}], nên H2 không được ủng hộ. Khoảng tin cậy rộng, nên dữ liệu
+cũng không cho phép khẳng định lợi thế ở hai mô hình bằng nhau.
+
+\textit{Loại nhiệm vụ.} Bốn nhiệm vụ ít quy tắc cho hiệu số nhỏ ở cả hai phía (Hình~\ref{fig:per-task}); số nhiệm
+vụ này quá ít để kiểm định riêng.
+
+\textit{Độ vững.} Bảng~\ref{tab:sensitivity} ở phụ lục chạy lại phép so chính theo nhiều cách. Bỏ các lần chạy bị
+đem đi dùng thử khi agent còn đang chờ việc nền của chính nó, hoặc chấm khi app không chạy tiến trình nền do agent
+thêm, kết luận giữ nguyên ở cả hai mô hình. Khi bốn nhóm thành phần (ý người dùng, hồi quy, review, công cụ tĩnh gồm
+cổng và vi phạm) có trọng số bằng nhau, phần ý người dùng nhẹ đi và hiệu số
+giảm còn \NumSensSonnetEqualWeights{} ở Sonnet (cận dưới \NumSensSonnetEqualWeightsLower{}) và \NumSensHaikuEqualWeights{} ở
+Haiku (cận dưới \NumSensHaikuEqualWeightsLower{}, không có ý nghĩa thống kê). Kết luận vì thế phụ thuộc vào việc coi
+đúng ý người dùng là điều quan trọng nhất; nếu chất lượng mã được đặt ngang hàng thì lợi thế của spec ở Haiku không
+còn rõ.
+
+\textit{Hạn chế.} Thứ nhất, người dùng và bộ chấm đều là mô hình. Người dùng giả lập có thể hợp tác hơn người thật,
+và Opus vừa đóng người dùng vừa chấm cho agent cùng họ Claude; vì phép so nằm trong cùng một mô hình, thiên lệch chung
+có thể giảm bớt một phần, nhưng không loại trừ được. Thứ hai, công người dùng là ước lượng theo mô hình thời gian,
+và các thời gian đo từ nhật ký (chờ agent, chờ app) bị kéo dài vì nhiều lần chạy song song trên cùng máy. Thứ ba,
+thí nghiệm chỉ dùng một ứng dụng, một lĩnh vực, một agent và một bản Superpowers đã ghim; kết quả không nên khái quát
+ra ngoài phạm vi đó.

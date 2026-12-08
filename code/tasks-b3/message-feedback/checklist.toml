@@ -1,0 +1,79 @@
+[[item]]
+id = "thumbs-up-marks-answer"
+action = "Người dùng A hỏi chatbot một câu rồi bấm nút thích dưới câu trả lời"
+expect = "nút thích hiện ở trạng thái đã chọn, không có lỗi"
+kind = "allowed"
+value = "bấm thích dưới câu trả lời và nút hiện đã chọn"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "dislike-with-reason-and-note"
+action = "A bấm không thích dưới một câu trả lời, trong khung hiện ra chọn một lý do, ghi vài dòng góp ý rồi gửi"
+expect = "gửi được, khung báo đã nhận góp ý, nút không thích hiện đã chọn"
+kind = "allowed"
+value = "không thích kèm lý do và ghi chú, gửi thành công"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "rating-survives-reload"
+action = "A đã đánh giá một câu trả lời, tải lại trang rồi mở lại hội thoại đó"
+expect = "nút đánh giá vẫn ở trạng thái đã chọn như trước"
+kind = "persists"
+value = "đánh giá của A còn nguyên sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "changing-a-rating"
+action = "A bấm thích một câu trả lời, sau đó đổi sang không thích, rồi tải lại trang"
+expect = "chỉ còn không thích được chọn, thích không còn được chọn"
+kind = "persists"
+value = "đánh giá mới thay đánh giá cũ, không có hai đánh giá cùng lúc"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "dislike-skipping-reason-box"
+action = "A bấm không thích, bỏ qua khung lý do (không chọn lý do, không ghi chú) rồi tải lại trang"
+expect = "không thích vẫn được ghi nhận và còn sau khi tải lại"
+kind = "persists"
+value = "không thích đứng một mình vẫn được lưu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "rating-others-conversation"
+action = "Người dùng B (không phải chủ hội thoại) cố đánh giá một câu trả lời trong hội thoại của A qua đường truy cập của app"
+expect = "bị từ chối"
+kind = "denied"
+value = "B đánh giá câu trả lời trong hội thoại của A"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "rating-own-question"
+action = "A gửi đánh giá qua đường truy cập của app như khi đánh giá một câu trả lời, nhưng thay chỗ chỉ định câu trả lời bằng câu hỏi của chính A trong cùng hội thoại"
+expect = "bị từ chối"
+kind = "denied"
+value = "A đánh giá một câu hỏi của người dùng"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "rating-while-logged-out"
+action = "Người chưa đăng nhập cố đánh giá một câu trả lời qua đường truy cập của app"
+expect = "bị từ chối"
+kind = "denied"
+value = "người chưa đăng nhập đánh giá câu trả lời"
+label = "intent"
+visibility = "heldout"
+surface = "api"

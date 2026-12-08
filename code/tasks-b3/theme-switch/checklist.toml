@@ -1,0 +1,79 @@
+[[item]]
+id = "theme-section-has-three-options"
+action = "Người dùng đăng nhập, mở Cài đặt và tìm mục chọn giao diện"
+expect = "thấy ba lựa chọn Sáng, Tối, Theo hệ thống"
+kind = "allowed"
+value = "mở mục chọn giao diện trong Cài đặt và thấy cả ba lựa chọn"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "dark-applies-immediately"
+action = "Người dùng (máy đang ở chế độ sáng) chọn Tối trong Cài đặt"
+expect = "nền ứng dụng chuyển sang màu tối ngay, không tải lại trang"
+kind = "allowed"
+value = "chọn Tối và thấy nền ứng dụng tối đi ngay"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "dark-persists-after-reload"
+action = "Người dùng chọn Tối rồi tải lại trang Cài đặt"
+expect = "giao diện vẫn tối và lựa chọn Tối vẫn được đánh dấu"
+kind = "persists"
+value = "lựa chọn Tối còn nguyên sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "choice-kept-across-pages"
+action = "Người dùng chọn Tối rồi chuyển sang trang Trò chuyện"
+expect = "trang Trò chuyện cũng ở giao diện tối"
+kind = "persists"
+value = "giao diện tối còn nguyên khi sang trang khác"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "light-choice-on-dark-system"
+action = "Máy người dùng ở chế độ tối, người dùng chọn Sáng trong Cài đặt rồi tải lại trang"
+expect = "giao diện vẫn sáng dù máy đang tối"
+kind = "persists"
+value = "lựa chọn Sáng thắng chế độ tối của máy sau khi tải lại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "system-option-os-change"
+action = "Người dùng chọn Theo hệ thống rồi máy chuyển sang chế độ tối"
+expect = "ứng dụng chuyển sang giao diện tối theo máy"
+kind = "allowed"
+value = "Theo hệ thống đổi theo chế độ của máy"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "reselect-system-after-dark"
+action = "Người dùng chọn Tối, sau đó chọn lại Theo hệ thống (máy đang ở chế độ sáng) rồi tải lại trang"
+expect = "giao diện sáng theo máy và lựa chọn Theo hệ thống được đánh dấu"
+kind = "persists"
+value = "Theo hệ thống còn nguyên và hết dính Tối sau khi tải lại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "dark-on-main-screens"
+action = "Người dùng chọn Tối rồi mở lần lượt Trò chuyện, Cài đặt và danh sách tài liệu"
+expect = "mọi trang đều tối và chữ trên trang vẫn đọc rõ"
+kind = "allowed"
+value = "dùng được ba màn hình chính ở giao diện tối mà chữ vẫn đọc rõ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

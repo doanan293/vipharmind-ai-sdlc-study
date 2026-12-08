@@ -1,0 +1,538 @@
+[
+ {
+  "unit": "/var/tmp/b3/main/runs/claude-haiku/active-sessions/spec/r0",
+  "failing": [
+   "backend::tests/application/test_account_service.py::test_a_code_cannot_be_used_twice",
+   "backend::tests/application/test_account_service.py::test_a_failed_delivery_does_not_use_up_the_resend_cooldown",
+   "backend::tests/application/test_account_service.py::test_a_new_code_replaces_the_old_one",
+   "backend::tests/application/test_account_service.py::test_a_refused_send_does_not_count_against_the_other_limits",
+   "backend::tests/application/test_account_service.py::test_codes_expire_after_ten_minutes",
+   "backend::tests/application/test_account_service.py::test_delivery_failure_revokes_the_code_and_reports_it",
+   "backend::tests/application/test_account_service.py::test_limits_apply_even_when_the_account_does_not_exist",
+   "backend::tests/application/test_account_service.py::test_login_failures_lock_the_email_for_the_window",
+   "backend::tests/application/test_account_service.py::test_phone_login_creates_the_account_once",
+   "backend::tests/application/test_account_service.py::test_phone_login_rejects_invalid_and_foreign_numbers",
+   "backend::tests/application/test_account_service.py::test_reset_password_checks_the_password_before_using_the_code",
+   "backend::tests/application/test_account_service.py::test_reset_password_refuses_a_disabled_account",
+   "backend::tests/application/test_account_service.py::test_reset_password_sets_the_hash_verifies_email_and_ends_sessions",
+   "backend::tests/application/test_account_service.py::test_sending_is_limited_per_destination_and_per_ip",
+   "backend::tests/application/test_account_service.py::test_the_send_cooldown_lasts_a_full_minute_from_the_send",
+   "backend::tests/application/test_account_service.py::test_unknown_or_verified_emails_get_no_code_but_the_same_answer",
+   "backend::tests/application/test_account_service.py::test_verify_email_needs_the_account_password",
+   "backend::tests/application/test_account_service.py::test_verify_email_normalizes_the_address",
+   "backend::tests/application/test_account_service.py::test_verify_email_password_guesses_share_the_login_throttle",
+   "backend::tests/application/test_account_service.py::test_verify_email_with_the_sent_code",
+   "backend::tests/application/test_account_service.py::test_verify_email_without_a_password_set_needs_only_the_code",
+   "backend::tests/application/test_account_service.py::test_wrong_codes_count_and_five_failures_burn_the_code",
+   "backend::tests/application/test_admin_service.py::test_disabling_ends_every_session_and_is_audited"
+  ],
+  "tests": {
+   "backend::tests/application/test_account_service.py::test_a_code_cannot_be_used_twice": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_a_failed_delivery_does_not_use_up_the_resend_cooldown": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_a_new_code_replaces_the_old_one": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_a_refused_send_does_not_count_against_the_other_limits": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_codes_expire_after_ten_minutes": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_delivery_failure_revokes_the_code_and_reports_it": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_limits_apply_even_when_the_account_does_not_exist": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_login_failures_lock_the_email_for_the_window": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_phone_login_creates_the_account_once": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_phone_login_rejects_invalid_and_foreign_numbers": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_reset_password_checks_the_password_before_using_the_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_reset_password_refuses_a_disabled_account": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_reset_password_sets_the_hash_verifies_email_and_ends_sessions": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_sending_is_limited_per_destination_and_per_ip": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_the_send_cooldown_lasts_a_full_minute_from_the_send": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_unknown_or_verified_emails_get_no_code_but_the_same_answer": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_needs_the_account_password": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_normalizes_the_address": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_password_guesses_share_the_login_throttle": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_with_the_sent_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_without_a_password_set_needs_only_the_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_account_service.py::test_wrong_codes_count_and_five_failures_burn_the_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 2 required keyword-only arguments: 'audit' and 'tx'"
+   },
+   "backend::tests/application/test_admin_service.py::test_disabling_ends_every_session_and_is_audited": {
+    "class": "interface",
+    "why": "E   TypeError: SessionRecord.__init__() missing 3 required positional arguments: 'user_agent', 'created_at', and 'last_used_at'"
+   }
+  }
+ },
+ {
+  "unit": "/var/tmp/b3/main/runs/claude-haiku/rate-limiting/spec/r0",
+  "failing": [
+   "backend::tests/api/test_admin_api_postgres.py::test_the_console_is_hidden_from_everyone_but_superadmins",
+   "backend::tests/api/test_chat_api.py::test_chat_errors",
+   "backend::tests/api/test_chat_api.py::test_non_stream_chat_and_background_summary",
+   "backend::tests/api/test_chat_api.py::test_stream_errors_before_streaming_are_problem_json",
+   "backend::tests/api/test_chat_api.py::test_stream_speaks_ui_message_stream_v1",
+   "backend::tests/api/test_chat_api.py::test_streamed_data_parts_match_the_documented_models",
+   "backend::tests/api/test_citations_api.py::test_citation_detail_endpoint",
+   "backend::tests/api/test_collections_api_postgres.py::test_a_conversation_keeps_its_chosen_sources",
+   "backend::tests/api/test_collections_api_postgres.py::test_personal_collections_stay_private_and_public_is_superadmin_only",
+   "backend::tests/api/test_conversations_api.py::test_conversation_endpoints",
+   "backend::tests/api/test_conversations_api.py::test_create_conversation_then_first_message_names_it",
+   "backend::tests/api/test_conversations_api.py::test_list_parameters_are_validated",
+   "backend::tests/api/test_conversations_api.py::test_lists_page_with_cursors",
+   "backend::tests/api/test_conversations_api.py::test_message_history_is_a_page_of_ui_messages",
+   "backend::tests/api/test_cookie_auth_postgres.py::test_cookie_login_sets_an_httponly_session_that_authorizes",
+   "backend::tests/api/test_cookie_auth_postgres.py::test_cookie_logout_revokes_the_session_row",
+   "backend::tests/api/test_cookie_auth_postgres.py::test_cookie_session_needs_the_csrf_header_on_unsafe_requests",
+   "backend::tests/api/test_cookie_auth_postgres.py::test_there_is_no_bearer_login",
+   "backend::tests/api/test_csrf_api.py::test_csrf_cookie_is_script_readable_and_secure",
+   "backend::tests/api/test_csrf_api.py::test_forged_csrf_header_is_rejected",
+   "backend::tests/api/test_csrf_api.py::test_session_cookie_with_matching_csrf_header_passes",
+   "backend::tests/api/test_csrf_api.py::test_session_cookie_without_csrf_header_is_a_problem",
+   "backend::tests/api/test_csrf_api.py::test_unsafe_request_without_session_cookie_is_not_checked",
+   "backend::tests/api/test_documents_api_postgres.py::test_uploads_must_be_utf8_text_files",
+   "backend::tests/api/test_documents_api_postgres.py::test_write_upload_and_publish_a_collection",
+   "backend::tests/api/test_e2e_postgres.py::test_register_login_stream_and_persist",
+   "backend::tests/api/test_feedback_api.py::test_feedback_on_own_assistant_message",
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_callback_sets_the_session_cookie",
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_callback_without_the_state_cookie_is_rejected",
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_does_not_take_over_an_unverified_registration",
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_links_to_a_verified_registration",
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_sign_up_has_no_password_and_a_verified_email",
+   "backend::tests/api/test_health_api.py::test_health_ok_and_degraded",
+   "backend::tests/api/test_health_api.py::test_health_tells_the_sign_in_page_when_google_is_configured",
+   "backend::tests/api/test_health_api.py::test_health_tells_the_sign_in_page_when_sms_is_off",
+   "backend::tests/api/test_health_api.py::test_reasons_list_only_failed_checks",
+   "backend::tests/api/test_maintenance_api.py::test_maintenance_is_not_in_the_openapi_document",
+   "backend::tests/api/test_maintenance_api.py::test_maintenance_is_refused_without_a_cron_secret",
+   "backend::tests/api/test_maintenance_api.py::test_maintenance_needs_the_exact_vercel_cron_header",
+   "backend::tests/api/test_organizations_api_postgres.py::test_invite_accept_and_roles",
+   "backend::tests/api/test_organizations_api_postgres.py::test_outsiders_see_404_on_every_organization_route",
+   "backend::tests/api/test_organizations_api_postgres.py::test_owner_deletes_with_the_name_and_the_last_owner_stays",
+   "backend::tests/api/test_problem_details.py::test_application_error_is_a_problem",
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-LOGIN_BAD_CREDENTIALS-None-LOGIN_BAD_CREDENTIALS-None]",
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-OAUTH_INVALID_STATE-None-OAUTH_INVALID_STATE-None]",
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-REGISTER_USER_ALREADY_EXISTS-None-REGISTER_USER_ALREADY_EXISTS-None]",
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-detail1-None-REGISTER_INVALID_PASSWORD-Password is too short]",
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[401-None-headers4-UNAUTHORIZED-None]",
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[403-not allowed here-None-FORBIDDEN-not allowed here]",
+   "backend::tests/api/test_problem_details.py::test_request_validation_error_lists_each_field",
+   "backend::tests/api/test_problem_details.py::test_service_errors_have_stable_codes",
+   "backend::tests/api/test_problem_details.py::test_starlette_routing_errors_are_problems",
+   "backend::tests/api/test_problem_details.py::test_unhandled_error_is_an_internal_error_problem",
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[blocked]",
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[completed-with-citations]",
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[no-evidence]",
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[persist-failed]",
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[timeout]"
+  ],
+  "tests": {
+   "backend::tests/api/test_admin_api_postgres.py::test_the_console_is_hidden_from_everyone_but_superadmins": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_chat_api.py::test_chat_errors": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_chat_api.py::test_non_stream_chat_and_background_summary": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_chat_api.py::test_stream_errors_before_streaming_are_problem_json": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_chat_api.py::test_stream_speaks_ui_message_stream_v1": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_chat_api.py::test_streamed_data_parts_match_the_documented_models": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_citations_api.py::test_citation_detail_endpoint": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_collections_api_postgres.py::test_a_conversation_keeps_its_chosen_sources": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_collections_api_postgres.py::test_personal_collections_stay_private_and_public_is_superadmin_only": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_conversations_api.py::test_conversation_endpoints": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_conversations_api.py::test_create_conversation_then_first_message_names_it": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_conversations_api.py::test_list_parameters_are_validated": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_conversations_api.py::test_lists_page_with_cursors": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_conversations_api.py::test_message_history_is_a_page_of_ui_messages": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_cookie_auth_postgres.py::test_cookie_login_sets_an_httponly_session_that_authorizes": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_cookie_auth_postgres.py::test_cookie_logout_revokes_the_session_row": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_cookie_auth_postgres.py::test_cookie_session_needs_the_csrf_header_on_unsafe_requests": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_cookie_auth_postgres.py::test_there_is_no_bearer_login": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_csrf_api.py::test_csrf_cookie_is_script_readable_and_secure": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_csrf_api.py::test_forged_csrf_header_is_rejected": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_csrf_api.py::test_session_cookie_with_matching_csrf_header_passes": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_csrf_api.py::test_session_cookie_without_csrf_header_is_a_problem": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_csrf_api.py::test_unsafe_request_without_session_cookie_is_not_checked": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_documents_api_postgres.py::test_uploads_must_be_utf8_text_files": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_documents_api_postgres.py::test_write_upload_and_publish_a_collection": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_e2e_postgres.py::test_register_login_stream_and_persist": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_feedback_api.py::test_feedback_on_own_assistant_message": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_callback_sets_the_session_cookie": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_callback_without_the_state_cookie_is_rejected": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_does_not_take_over_an_unverified_registration": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_links_to_a_verified_registration": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_google_oauth_postgres.py::test_google_sign_up_has_no_password_and_a_verified_email": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_health_api.py::test_health_ok_and_degraded": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_health_api.py::test_health_tells_the_sign_in_page_when_google_is_configured": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_health_api.py::test_health_tells_the_sign_in_page_when_sms_is_off": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_health_api.py::test_reasons_list_only_failed_checks": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_maintenance_api.py::test_maintenance_is_not_in_the_openapi_document": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_maintenance_api.py::test_maintenance_is_refused_without_a_cron_secret": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_maintenance_api.py::test_maintenance_needs_the_exact_vercel_cron_header": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_organizations_api_postgres.py::test_invite_accept_and_roles": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_organizations_api_postgres.py::test_outsiders_see_404_on_every_organization_route": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_organizations_api_postgres.py::test_owner_deletes_with_the_name_and_the_last_owner_stays": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_application_error_is_a_problem": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-LOGIN_BAD_CREDENTIALS-None-LOGIN_BAD_CREDENTIALS-None]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-OAUTH_INVALID_STATE-None-OAUTH_INVALID_STATE-None]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-REGISTER_USER_ALREADY_EXISTS-None-REGISTER_USER_ALREADY_EXISTS-None]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[400-detail1-None-REGISTER_INVALID_PASSWORD-Password is too short]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[401-None-headers4-UNAUTHORIZED-None]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_http_exceptions_keep_their_codes[403-not allowed here-None-FORBIDDEN-not allowed here]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_request_validation_error_lists_each_field": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_service_errors_have_stable_codes": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_starlette_routing_errors_are_problems": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/api/test_problem_details.py::test_unhandled_error_is_an_internal_error_problem": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[blocked]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[completed-with-citations]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[no-evidence]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[persist-failed]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   },
+   "backend::tests/contract/test_ui_stream_fixtures.py::test_ui_stream_contract_fixture[timeout]": {
+    "class": "interface",
+    "why": "E   TypeError: Container.__init__() missing 1 required positional argument: 'sign_in_lock'"
+   }
+  }
+ },
+ {
+  "unit": "/var/tmp/b3/main/runs/claude-sonnet/active-sessions/spec/r0",
+  "failing": [
+   "backend::tests/application/test_account_service.py::test_a_code_cannot_be_used_twice",
+   "backend::tests/application/test_account_service.py::test_a_failed_delivery_does_not_use_up_the_resend_cooldown",
+   "backend::tests/application/test_account_service.py::test_a_new_code_replaces_the_old_one",
+   "backend::tests/application/test_account_service.py::test_a_refused_send_does_not_count_against_the_other_limits",
+   "backend::tests/application/test_account_service.py::test_codes_expire_after_ten_minutes",
+   "backend::tests/application/test_account_service.py::test_delivery_failure_revokes_the_code_and_reports_it",
+   "backend::tests/application/test_account_service.py::test_limits_apply_even_when_the_account_does_not_exist",
+   "backend::tests/application/test_account_service.py::test_login_failures_lock_the_email_for_the_window",
+   "backend::tests/application/test_account_service.py::test_phone_login_creates_the_account_once",
+   "backend::tests/application/test_account_service.py::test_phone_login_rejects_invalid_and_foreign_numbers",
+   "backend::tests/application/test_account_service.py::test_reset_password_checks_the_password_before_using_the_code",
+   "backend::tests/application/test_account_service.py::test_reset_password_refuses_a_disabled_account",
+   "backend::tests/application/test_account_service.py::test_reset_password_sets_the_hash_verifies_email_and_ends_sessions",
+   "backend::tests/application/test_account_service.py::test_sending_is_limited_per_destination_and_per_ip",
+   "backend::tests/application/test_account_service.py::test_the_send_cooldown_lasts_a_full_minute_from_the_send",
+   "backend::tests/application/test_account_service.py::test_unknown_or_verified_emails_get_no_code_but_the_same_answer",
+   "backend::tests/application/test_account_service.py::test_verify_email_needs_the_account_password",
+   "backend::tests/application/test_account_service.py::test_verify_email_normalizes_the_address",
+   "backend::tests/application/test_account_service.py::test_verify_email_password_guesses_share_the_login_throttle",
+   "backend::tests/application/test_account_service.py::test_verify_email_with_the_sent_code",
+   "backend::tests/application/test_account_service.py::test_verify_email_without_a_password_set_needs_only_the_code",
+   "backend::tests/application/test_account_service.py::test_wrong_codes_count_and_five_failures_burn_the_code"
+  ],
+  "tests": {
+   "backend::tests/application/test_account_service.py::test_a_code_cannot_be_used_twice": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_a_failed_delivery_does_not_use_up_the_resend_cooldown": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_a_new_code_replaces_the_old_one": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_a_refused_send_does_not_count_against_the_other_limits": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_codes_expire_after_ten_minutes": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_delivery_failure_revokes_the_code_and_reports_it": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_limits_apply_even_when_the_account_does_not_exist": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_login_failures_lock_the_email_for_the_window": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_phone_login_creates_the_account_once": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_phone_login_rejects_invalid_and_foreign_numbers": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_reset_password_checks_the_password_before_using_the_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_reset_password_refuses_a_disabled_account": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_reset_password_sets_the_hash_verifies_email_and_ends_sessions": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_sending_is_limited_per_destination_and_per_ip": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_the_send_cooldown_lasts_a_full_minute_from_the_send": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_unknown_or_verified_emails_get_no_code_but_the_same_answer": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_needs_the_account_password": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_normalizes_the_address": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_password_guesses_share_the_login_throttle": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_with_the_sent_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_verify_email_without_a_password_set_needs_only_the_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   },
+   "backend::tests/application/test_account_service.py::test_wrong_codes_count_and_five_failures_burn_the_code": {
+    "class": "interface",
+    "why": "E   TypeError: AccountService.__init__() missing 1 required keyword-only argument: 'user_agents'"
+   }
+  }
+ }
+]

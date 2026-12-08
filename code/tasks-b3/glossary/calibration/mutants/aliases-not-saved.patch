@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+index 7ab81ba..59d38b1 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+@@ -207,7 +207,7 @@ class PostgresSourceRepository:
+                         "case_sensitive": entry.case_sensitive,
+                         "vietnamese_expansions": entry.vietnamese_expansions,
+                         "english_expansions": entry.english_expansions,
+-                        "aliases": entry.aliases,
++                        "aliases": [],
+                         "category": entry.category,
+                     }
+                     for position, entry in enumerate(entries)

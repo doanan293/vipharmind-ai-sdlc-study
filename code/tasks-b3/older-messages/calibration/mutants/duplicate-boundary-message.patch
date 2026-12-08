@@ -1,0 +1,27 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index b71d77f..98c4085 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -240,7 +240,7 @@ class PostgresConversationRepository:
+                 return []
+             query = query.where(
+                 tuple_(MessageTable.created_at, MessageTable.id)
+-                < tuple_(
++                <= tuple_(
+                     literal(created_at, DateTime(timezone=True)),
+                     literal(before, Uuid()),
+                 )
+diff --git a/frontend/app/features/chat/lib/chat-messages.ts b/frontend/app/features/chat/lib/chat-messages.ts
+index b721a44..29116c6 100644
+--- a/frontend/app/features/chat/lib/chat-messages.ts
++++ b/frontend/app/features/chat/lib/chat-messages.ts
+@@ -30,8 +30,7 @@ export function prependOlder(
+   current: readonly PharmaUIMessage[],
+   older: readonly PharmaUIMessage[]
+ ): PharmaUIMessage[] {
+-  const known = new Set(current.map((message) => message.id))
+-  return [...older.filter((message) => !known.has(message.id)), ...current]
++  return [...older, ...current]
+ }
+ 
+ export function olderMessagesFrom(

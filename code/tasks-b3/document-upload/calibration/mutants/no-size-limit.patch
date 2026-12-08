@@ -1,0 +1,26 @@
+diff --git a/backend/src/pharma_agent/api/routers/documents.py b/backend/src/pharma_agent/api/routers/documents.py
+index 7f940ae..585df55 100644
+--- a/backend/src/pharma_agent/api/routers/documents.py
++++ b/backend/src/pharma_agent/api/routers/documents.py
+@@ -72,7 +72,7 @@ def _add_document_routes(router: APIRouter, current_actor: ActorDependency) -> N
+     ) -> UploadResult:
+         # Checks the actor may write here before reading the file.
+         await require_content(container).list_documents(actor, collection_id)
+-        data = await file.read(MAX_UPLOAD_BYTES + 1)
++        data = await file.read()
+         return read_upload(file.filename or "", data)
+ 
+     @router.get("/documents/{document_id}", name="documents:get")
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..7932468 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -421,8 +421,6 @@ def read_upload(filename: str, data: bytes) -> UploadResult:
+     lowered = name.lower()
+     if not lowered.endswith(UPLOAD_SUFFIXES):
+         raise InvalidInput("upload a .md or .txt file")
+-    if len(data) > MAX_UPLOAD_BYTES:
+-        raise PayloadTooLarge(f"files are limited to {MAX_UPLOAD_BYTES} bytes")
+     try:
+         text = data.decode("utf-8-sig")
+     except UnicodeDecodeError as exc:

@@ -1,0 +1,16 @@
+diff --git a/frontend/app/features/settings/components/PasswordForm.tsx b/frontend/app/features/settings/components/PasswordForm.tsx
+index 74da04d..4d72abf 100644
+--- a/frontend/app/features/settings/components/PasswordForm.tsx
++++ b/frontend/app/features/settings/components/PasswordForm.tsx
+@@ -152,11 +152,6 @@ export function PasswordForm({
+         void onSubmit(event)
+       }}
+     >
+-      {hasVerifiedEmail ? null : (
+-        <p className="text-sm text-muted-foreground">
+-          {t("password.needsEmail")}
+-        </p>
+-      )}
+       {passwordSet ? (
+         <PasswordField
+           control={form.control}

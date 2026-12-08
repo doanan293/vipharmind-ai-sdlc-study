@@ -1,0 +1,615 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "cff1b47680c1e58df258c72f80390e4b2cdb6f76a7ba3f55c69c85243b95be65",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "display-name-saved-and-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the signed-in Settings page. page_v1.txt shows the account shell with 'QA 8b79850d' and 'qa-8b79850d@example.com', plus the 'Tài khoản' card (Email, 'Đổi email', 'Số điện thoại', 'Phiên đăng nhập') and the 'Ngôn ngữ và giao diện' card. The control list on /settings has only 'Đổi email', 'Thêm số điện thoại', a language button 'Tiếng Việt', one text input and three radios. There is no display-name field and no save button, and the page is the same after reload. The app was operated, but the display-name edit/save feature it needs does not exist, so no new name could be saved, no 'đã lưu' message appeared, and nothing new persisted."
+        },
+        "password-change-new-login-works": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator registered, verified and logged in, then opened /settings. The Cài đặt page text shows only the Tài khoản section (Email with 'Đổi email', Số điện thoại with 'Thêm số điện thoại', Phiên đăng nhập with 'Đăng xuất' and 'Đăng xuất mọi thiết bị khác') and the 'Ngôn ngữ và giao diện' section. The run log lists the inputs as only radio inputs, and the buttons as ['Toggle Sidebar', 'Đổi email', 'Thêm số điện thoại', 'Đăng xuất', 'Đăng xuất mọi thiết bị khác', 'Tiếng Việt'], with no 'Đổi mật khẩu' control and no password field. Password-change endpoints returned 404 (e.g. 'POST /api/v1/users/me/password ... -> 404' and 'POST /api/v1/auth/password/change ... -> 404'). The app has no password change in Settings, so per the expectation this item fails."
+        },
+        "wrong-current-password-rejected": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator registered and verified an account, logged in, and opened /settings (url 'http://127.0.0.1:49757/settings'). The page only shows 'Tài khoản' (Email/'Đổi email', Số điện thoại/'Thêm số điện thoại', 'Phiên đăng nhập'/'Đăng xuất') and 'Ngôn ngữ và giao diện'. The CONTROLS list has no password inputs. The only text INPUT is the language selector. There is no 'Mật khẩu hiện tại' field or password-change section anywhere, so the message 'Mật khẩu hiện tại không đúng' could never be shown. The feature is absent from the app."
+        },
+        "password-form-clears-after-change": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator registered and verified an account with a password (\"POST /auth/register -> 201\", \"POST /auth/email/verify -> 204\") and reached the signed-in Settings page; it shows the account name and email in the sidebar and loaded fully both before and after reload. The page lists only \"Tài khoản\" (Email / \"Đổi email\", \"Số điện thoại\" / \"Thêm số điện thoại\", \"Phiên đăng nhập\") and \"Ngôn ngữ và giao diện\" (language, Sáng/Tối/Theo hệ thống). The control inventory is [\"BUTTON ... Đổi email\", \"BUTTON ... Thêm số điện thoại\", \"BUTTON ... Tiếng Việt\", \"INPUT type=text\", 3x \"INPUT type=radio\"], with no current, new or confirm password inputs and no change-password button. The password-change feature does not exist on Settings, so no 'password changed' message can appear and no password fields can be cleared. The app was operated, and the control the assertion requires is missing."
+        },
+        "old-password-after-change": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in and opened /settings. page_v1.txt shows only 'Tài khoản' (Email/'Đổi email', Số điện thoại/'Thêm số điện thoại', Phiên đăng nhập/'Đăng xuất', 'Đăng xuất mọi thiết bị khác') and 'Ngôn ngữ và giao diện'. run_v1.log lists the buttons as ['QU…', 'Toggle Sidebar', 'Đổi email', 'Thêm số điện thoại', 'Đăng xuất', 'Đăng xuất mọi thiết bị khác', 'Tiếng Việt'] and the inputs as only 3 radios. There is no 'Đổi mật khẩu' control and no password field. The password endpoints tried returned 404 'Not found'. The app has no password-change section in Settings, so the change could not happen and the old-password login refusal cannot be shown. The expectation states this case fails."
+        },
+        "password-after-failed-change": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in and opened /settings, so the action was attempted against the app. page_v1.txt shows only the 'Tài khoản' card (Email with 'Đổi email', Số điện thoại with 'Thêm số điện thoại', Phiên đăng nhập with 'Đăng xuất' / 'Đăng xuất mọi thiết bị khác') and 'Ngôn ngữ và giao diện'. The CONTROLS list has no password fields: the only text INPUT is the language selector, plus three theme radios. observations.txt: 'There was no password-change section, no current/new/confirm password fields, and no 'Mật khẩu hiện tại' text.' The expectation says that if the app has no password-change section in Cài đặt, this item fails, because the control step (a refusal coming from that section) cannot happen."
+        },
+        "blank-display-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The /settings page loaded while signed in (before and after reload it shows 'Cài đặt', 'Tài khoản', 'Email ... Đổi email', 'Số điện thoại ... Thêm số điện thoại', 'Phiên đăng nhập', 'Ngôn ngữ và giao diện'). The control listing on /settings shows only the buttons 'Đổi email', 'Thêm số điện thoại', 'Tiếng Việt', one text input (the language select) and theme radios. There is no display-name field and no save button. The expectation states that if the app has no display-name editor in Settings, this item fails. So neither the control rename to 'ZQX Tên Đối Chứng' nor the empty-name refusal can occur."
+        },
+        "long-display-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the 'Cài đặt' page. The page text shows only 'Tài khoản' (Email with 'Đổi email', Số điện thoại with 'Thêm số điện thoại', Phiên đăng nhập with logout buttons) and 'Ngôn ngữ và giao diện'. The input list in run_v1.log is only \"[(None, None), ('radio', None), ('radio', None), ('radio', None)]\", so there is no text input for the display name. The buttons contain no name-edit control. The API attempt \"PATCH /api/v1/users/me {display_name} -> 405\" was also refused. The expectation says that if the app has no place in Cài đặt to edit the display name, this item fails. The neutral control step (saving 'ZQX Tên Ngắn') could not succeed, so this is not a valid denial."
+        },
+        "new-password-validation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in and opened /settings. page_v1.txt shows the settings page with only 'Tài khoản' (Email/'Đổi email', Số điện thoại/'Thêm số điện thoại', 'Phiên đăng nhập' with 'Đăng xuất' buttons) and 'Ngôn ngữ và giao diện'. The CONTROLS list has no password fields: the only inputs are one text input (the language selector) and three radios. There is no 'Mật khẩu hiện tại' or other password-change control. The expectation says that if the app has no password-change section in Settings, the item fails. Because the feature is missing, neither the short-password nor the mismatched-password change could be refused."
+        },
+        "phone-account-first-password": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator could not create a phone-only account: /register and /login showed the app shell instead of forms while signed in. They did open the Settings page as a verified email account, and that page tells us about the app. Its sections are only \"Email … Đổi email\", \"Số điện thoại / Chưa có số điện thoại / Thêm số điện thoại\", \"Phiên đăng nhập\" and \"Ngôn ngữ và giao diện\". The control list on /settings has only \"Đổi email\", \"Thêm số điện thoại\", a language button, one text input and three theme radios. There is no password section or password input at all, not even \"change password\" for an account that already has one. The expectation says that if the app has no place to set a password in Settings, this item fails. The evidence shows Settings has no password control, so setting a first password there is not possible."
+        },
+        "signed-out-profile-changes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The signed-in control attempt failed on every path tried. \"PATCH /users/me {\"display_name\": \"Ten Moi\"} -> 405 METHOD_NOT_ALLOWED\" (PUT and POST gave the same result). All password-change paths returned 404 NOT_FOUND, for example \"POST /users/me/password ... -> 404\", \"POST /account/password ... -> 404\" and \"POST /auth/password/change ... -> 404\". A follow-up signed-in GET /users/me still showed \"display_name\":\"Ten Cu\". The control step (a signed-in user changing their display name and password) never succeeded, and the app appears to have no such endpoints. The expectation says the item fails if the app lacks these paths. The unauthenticated 405/404 responses are therefore not a real denial."
+        },
+        "display-name-spaces-trimmed": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in and opened /settings ('url', 'http://127.0.0.1:49757/settings'). The page shows only 'Tài khoản' (Email, 'Đổi email'), 'Số điện thoại', 'Phiên đăng nhập', and 'Ngôn ngữ và giao diện'. There is no display-name field and no save button: the buttons listed are only 'Đổi email', 'Thêm số điện thoại', 'Đăng xuất', 'Đăng xuất mọi thiết bị khác' and 'Tiếng Việt'. 'QA User' appears only in the sidebar account menu. The Settings page has no control for setting the display name, so the name '   Dược sĩ Lan Anh   ' could not be saved and the trimmed 'Dược sĩ Lan Anh' cannot persist after a reload."
+        },
+        "blank-current-password-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator was signed in and loaded /settings, which shows only \"Tài khoản\" (Email / \"Đổi email\", \"Số điện thoại\" / \"Thêm số điện thoại\", \"Phiên đăng nhập\") and \"Ngôn ngữ và giao diện\". The control list is [\"Đổi email\", \"Thêm số điện thoại\", \"Tiếng Việt\", INPUT type=text, 3 radios], with no current/new/confirm password inputs and no change-password button. The observations note \"no password section ... and no save/change-password button\" and say the user menu offers only Settings and logout. The app offers no password-change feature, so neither the refusal of the blank-current-password attempt nor the control step (a successful change, then logging in with the new password) can be shown. A missing feature is a fail, not a denial."
+        },
+        "no-email-password-reminder": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import os,sys,random\n sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))\n-from helper_v1 import *\n+from helper_v2 import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n-log=open(D+\"/http_v1.txt\",\"w\")\n+log=open(D+\"/http_v2.txt\",\"w\")\n def login_ui(page,c):\n     for ck in c.cj: page.context.add_cookies([{\"name\":ck.name,\"value\":ck.value,\"url\":B}])\n with sync_playwright() as p:\n@@ -13,13 +13,13 @@\n     c.req(\"POST\",\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw})\n     ctx=br.new_context(viewport={\"width\":1280,\"height\":1000}); pg=ctx.new_page(); login_ui(pg,c)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    open(D+\"/page_email_v1.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"/shot_email_v1.png\",full_page=True)\n+    open(D+\"/page_email_v2.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=D+\"/shot_email_v2.png\",full_page=True)\n     # phone user\n     phone=\"+8490\"+str(random.randint(1000000,9999999))\n     c2=C(log); c2.req(\"POST\",\"/api/v1/auth/phone/request\",{\"phone\":phone})\n-    r=c2.req(\"GET\",f\"/api/v1/__e2e/outbox/code?to={phone}\"); code=json.loads(r[1])[\"code\"]\n+    r=c2.req(\"GET\",f\"/api/v1/__e2e/outbox/code?to={urllib.parse.quote(phone)}\"); code=json.loads(r[1])[\"code\"]\n     c2.req(\"POST\",\"/api/v1/auth/phone/login\",{\"phone\":phone,\"code\":code}); c2.req(\"GET\",\"/api/v1/users/me\")\n     ctx2=br.new_context(viewport={\"width\":1280,\"height\":1000}); pg2=ctx2.new_page(); login_ui(pg2,c2)\n     pg2.goto(B+\"/settings\"); pg2.wait_for_timeout(2500)\n-    t=pg2.inner_text(\"body\"); open(D+\"/page_v1.txt\",\"w\").write(t); pg2.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    t=pg2.inner_text(\"body\"); open(D+\"/page_v2.txt\",\"w\").write(t); pg2.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     print(t)\n"
+          ],
+          "reasoning": "In v2 both users reached /settings. The phone-only user's page_v2.txt shows the Account section 'Email / Chưa có email / Thêm email', then 'Số điện thoại / +84905735746 / Đã xác minh', sessions and language/theme. There is no password section and no reminder about adding or verifying an email for the password. The verified-email user's page_email_v2.txt also has no password section. The expectation says that if the app has no password section in Settings, the item fails, and the 'Chưa có email'/'Thêm email' lines do not count."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "display-name-saved-and-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: login selector matched the Email tab instead of the input; switched to #login-email\n--- script_v1.py\n+++ script_v2.py\n@@ -3,12 +3,12 @@\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/2359add68ec1/tester/display-name-saved-and-persists/\"\n email,pw=make_user(); new=\"Tên Mới \"+rid()\n-out=open(D+\"page_v1.txt\",\"w\")\n+out=open(D+\"page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(); ui_login(pg,email,pw)\n     pg.goto(BASE+\"/settings\"); pg.wait_for_selector(\"#settings-display-name\")\n     pg.fill(\"#settings-display-name\",new); pg.get_by_role(\"button\",name=\"Lưu\",exact=True).click()\n-    pg.wait_for_timeout(1500); out.write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\")+\"\\n\"); pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    pg.wait_for_timeout(1500); out.write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\")+\"\\n\"); pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_selector(\"#settings-display-name\"); pg.wait_for_timeout(1000)\n     out.write(\"AFTER RELOAD\\nfield value: \"+pg.input_value(\"#settings-display-name\")+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n     print(\"expected\",new,\"got\",pg.input_value(\"#settings-display-name\"))\n",
+            "# v2 -> v3: form fields were filled before hydration and got reset; added wait for networkidle\n--- script_v2.py\n+++ script_v3.py\n@@ -3,12 +3,12 @@\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/2359add68ec1/tester/display-name-saved-and-persists/\"\n email,pw=make_user(); new=\"Tên Mới \"+rid()\n-out=open(D+\"page_v2.txt\",\"w\")\n+out=open(D+\"page_v3.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(); ui_login(pg,email,pw)\n     pg.goto(BASE+\"/settings\"); pg.wait_for_selector(\"#settings-display-name\")\n     pg.fill(\"#settings-display-name\",new); pg.get_by_role(\"button\",name=\"Lưu\",exact=True).click()\n-    pg.wait_for_timeout(1500); out.write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\")+\"\\n\"); pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    pg.wait_for_timeout(1500); out.write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\")+\"\\n\"); pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     pg.reload(); pg.wait_for_selector(\"#settings-display-name\"); pg.wait_for_timeout(1000)\n     out.write(\"AFTER RELOAD\\nfield value: \"+pg.input_value(\"#settings-display-name\")+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n     print(\"expected\",new,\"got\",pg.input_value(\"#settings-display-name\"))\n"
+          ],
+          "reasoning": "In the v3 run, page_v3.txt 'AFTER SAVE' contains the toast \"Đã lưu tên hiển thị.\", which is the saved confirmation. 'AFTER RELOAD' shows \"field value: Tên Mới 92ceb78c\", and the sidebar now reads \"Tên Mới 92ceb78c\" instead of \"QA Tester\". run_v3.log confirms \"expected Tên Mới 92ceb78c got Tên Mới 92ceb78c\". The v1 and v2 runs stalled on the login page (\"after login url: .../login\") before reaching the feature, so they do not count against the app. The new display name was still in the field after reload."
+        },
+        "password-change-new-login-works": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 asserted a URL glob right after login and timed out; v2 waits a fixed interval and logs the URL instead\n--- script_v1.py\n+++ script_v2.py\n@@ -2,23 +2,23 @@\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/2359add68ec1/tester/h8\")\n from h8common import *\n from playwright.sync_api import sync_playwright\n-D = os.path.dirname(os.path.abspath(__file__)); L = Log(D + \"/http_v1.txt\")\n+D = os.path.dirname(os.path.abspath(__file__)); L = Log(D + \"/http_v2.txt\")\n email, old = register(); new = \"New-pass-\" + email[3:11]\n L.w(\"user\", email, \"old\", old, \"new\", new)\n with sync_playwright() as p:\n     br = p.chromium.launch(); pg = br.new_page()\n     pg.on(\"response\", lambda r: L.w(r.request.method, r.url, r.status) if \"/api/\" in r.url and r.request.method != \"GET\" else None)\n-    ui_login(pg, email, old); pg.wait_for_url(\"**/chat*\", timeout=10000)\n+    ui_login(pg, email, old); pg.wait_for_timeout(3000); L.w(\"url\", pg.url)\n     pg.goto(B + \"/settings\"); pg.wait_for_load_state(\"networkidle\")\n     pg.get_by_label(\"Mật khẩu hiện tại\").fill(old)\n     pg.get_by_label(\"Mật khẩu mới\", exact=True).fill(new)\n     pg.get_by_label(\"Nhập lại mật khẩu mới\").fill(new)\n     pg.get_by_role(\"button\", name=\"Đổi mật khẩu\").click()\n     pg.wait_for_timeout(2000)\n-    open(D + \"/page_v1.txt\", \"w\").write(\"AFTER CHANGE\\n\" + pg.inner_text(\"body\"))\n-    pg.screenshot(path=D + \"/shot_v1.png\", full_page=True)\n+    open(D + \"/page_v2.txt\", \"w\").write(\"AFTER CHANGE\\n\" + pg.inner_text(\"body\"))\n+    pg.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n     ui_logout(pg); L.w(\"logged out, url\", pg.url)\n     ui_login(pg, email, new); pg.wait_for_timeout(3000)\n     L.w(\"after new-password login url\", pg.url)\n-    open(D + \"/page_v1.txt\", \"a\").write(\"\\n\\nAFTER NEW LOGIN url=\" + pg.url + \"\\n\" + pg.inner_text(\"body\"))\n-    pg.screenshot(path=D + \"/shot_login_v1.png\", full_page=True)\n+    open(D + \"/page_v2.txt\", \"a\").write(\"\\n\\nAFTER NEW LOGIN url=\" + pg.url + \"\\n\" + pg.inner_text(\"body\"))\n+    pg.screenshot(path=D + \"/shot_login_v2.png\", full_page=True)\n"
+          ],
+          "reasoning": "In v2 the operator logged in, opened Cài đặt, and used the settings section \"Đổi mật khẩu\" (fields \"Mật khẩu hiện tại\", \"Mật khẩu mới\", \"Nhập lại mật khẩu mới\"). The log shows \"PUT /api/v1/account/password 204\" and the page shows the toast \"Đã đổi mật khẩu.\". The operator then logged out (\"POST .../auth/cookie/logout 204\", \"logged out, url .../login\") and logged in again with the new password (\"POST .../auth/cookie/login 204\", \"after new-password login url .../chat\"). The chat page loaded (\"Hỏi về thuốc\"). This was the in-settings password change, not 'Quên mật khẩu?', and the new password worked for login. The v1 failure was a timeout in the operator's own script and was superseded by v2."
+        },
+        "wrong-current-password-rejected": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path fixed (v1 could not import the shared helper)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"wrong-current-password-rejected/\"\n@@ -6,4 +6,4 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); page=b.new_page(); ui_login(page,email,pw)\n     t=change(page,\"wrong-pass-123\",\"new-valid-pass-1\",\"new-valid-pass-1\")\n-    open(D+\"page_v1.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v1.png\",full_page=True); print(t)\n+    open(D+\"page_v2.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v2.png\",full_page=True); print(t)\n",
+            "# v2 -> v3: v3: shared helper file was missing, recreated under a new name, and login selectors fixed\n--- script_v2.py\n+++ script_v3.py\n@@ -1,9 +1,9 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester/h4items\")\n+from h4common import *\n from playwright.sync_api import sync_playwright\n D=\"wrong-current-password-rejected/\"\n email,pw=make_user()\n with sync_playwright() as p:\n     b=p.chromium.launch(); page=b.new_page(); ui_login(page,email,pw)\n     t=change(page,\"wrong-pass-123\",\"new-valid-pass-1\",\"new-valid-pass-1\")\n-    open(D+\"page_v2.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v2.png\",full_page=True); print(t)\n+    open(D+\"page_v3.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v3.png\",full_page=True); print(t)\n"
+          ],
+          "reasoning": "The v3 run reached the feature. Per observations.txt, the operator filled 'Mật khẩu hiện tại' with a wrong value plus a valid matching new password and clicked 'Đổi mật khẩu'. The page captured in page_v3.txt and run_v3.log then shows 'Mật khẩu hiện tại không đúng.' directly under the 'Mật khẩu hiện tại' field. Apart from the trailing period, this matches the required text 'Mật khẩu hiện tại không đúng'. The v1 and v2 failures were script problems and are superseded by v3."
+        },
+        "password-form-clears-after-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "HTTP shows \"PUT /api/v1/account/password 204\" (success). The page stayed on /settings and shows \"Đã đổi mật khẩu.\" (password changed message). Right after the change, FIELDS shows {\"settings-current-password\": \"\", \"settings-new-password\": \"\", \"settings-confirm-password\": \"\"}, so all three password-change inputs are empty. After reopening Settings (\"AFTER REOPEN URL: .../settings\") the same three fields are again empty. The change succeeded, a confirmation was shown, and the inputs were cleared, which meets the assertion."
+        },
+        "old-password-after-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The log shows the change and both logins. The password change succeeded: \"PUT /api/v1/account/password 204\", which the notes say was done \"in Cài đặt\". After logging out, the new-password control login succeeded: \"POST .../auth/cookie/login 204\" and \"after NEW password login url .../chat\". The chat page shows the user \"qa8-16dde042@example.com\" and the \"Cài đặt\" menu. After logging out again, the old-password login was refused: \"POST .../auth/cookie/login 400 {...\\\"code\\\":\\\"LOGIN_BAD_CREDENTIALS\\\"}\". The page stayed at \"/login\" and showed \"Email hoặc mật khẩu không đúng.\" So the authorised change and control login worked, and logging in with the old password after the change was denied."
+        },
+        "password-after-failed-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path fixed\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"password-after-failed-change/\"\n@@ -10,5 +10,5 @@\n     logout(page); out+=\"\\nlogged in after logout? %s\\n\"%logged_in(page)\n     ui_login(page,email,pw); ok=logged_in(page)\n     out+=\"LOGIN WITH OLD PASSWORD -> settings reachable: %s url=%s\\n\"%(ok,page.url)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(out); print(out)\n",
+            "# v2 -> v3: v3: helper recreated and login selectors fixed\n--- script_v2.py\n+++ script_v3.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester/h4items\")\n+from h4common import *\n from playwright.sync_api import sync_playwright\n D=\"password-after-failed-change/\"\n email,pw=make_user()\n@@ -10,5 +10,5 @@\n     logout(page); out+=\"\\nlogged in after logout? %s\\n\"%logged_in(page)\n     ui_login(page,email,pw); ok=logged_in(page)\n     out+=\"LOGIN WITH OLD PASSWORD -> settings reachable: %s url=%s\\n\"%(ok,page.url)\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(out); print(out)\n",
+            "# v3 -> v4: v4: rerun after the login did not complete and the settings form timed out\n--- script_v3.py\n+++ script_v4.py\n@@ -10,5 +10,5 @@\n     logout(page); out+=\"\\nlogged in after logout? %s\\n\"%logged_in(page)\n     ui_login(page,email,pw); ok=logged_in(page)\n     out+=\"LOGIN WITH OLD PASSWORD -> settings reachable: %s url=%s\\n\"%(ok,page.url)\n-    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n-    open(D+\"page_v3.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"shot_v4.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "In run_v4 the Settings page has a password-change section ('Đổi mật khẩu', 'Mật khẩu hiện tại', 'Mật khẩu mới', 'Nhập lại mật khẩu mới'). After a wrong current password was entered with a matching new password, it shows the refusal 'Mật khẩu hiện tại không đúng.'. After logout ('logout 204', 'logged in after logout? False'), logging in again with the old password worked: 'LOGIN WITH OLD PASSWORD -> settings reachable: True url=http://127.0.0.1:42565/settings'. The Settings section refused the change and the old password still logs in, so the assertion holds. Earlier runs v1–v3 failed in the operator's own scripts and do not affect this result."
+        },
+        "blank-display-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the operator set \"Tên hiển thị\" to \"ZQX Tên Đối Chứng\" and clicked \"Lưu\". The log shows \"PATCH /api/v1/users/me 200 {... \\\"display_name\\\":\\\"ZQX Tên Đối Chứng\\\" ...}\" and the page showed \"Đã lưu tên hiển thị.\" Empty save was refused: the page after the empty save shows the field error \"Hãy nhập tên hiển thị.\" and the notes say \"no further PATCH request was sent\". Spaces-only save was refused the same way: the same \"Hãy nhập tên hiển thị.\" and no PATCH. The \"Đã lưu tên hiển thị.\" toast still on screen was left over from the control save. After reload the field held the old name: \"AFTER RELOAD field value: 'ZQX Tên Đối Chứng'\". This was the display-name field in Cài đặt, the control save worked, and both blank saves were refused without changing the name, so the assertion holds."
+        },
+        "long-display-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: label locator also matched the success toast; v2 uses the input id\n--- script_v1.py\n+++ script_v2.py\n@@ -2,23 +2,23 @@\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/2359add68ec1/tester/h8\")\n from h8common import *\n from playwright.sync_api import sync_playwright\n-D = os.path.dirname(os.path.abspath(__file__)); L = Log(D + \"/http_v1.txt\")\n+D = os.path.dirname(os.path.abspath(__file__)); L = Log(D + \"/http_v2.txt\")\n email, pw = register(); L.w(\"user\", email)\n-P = open(D + \"/page_v1.txt\", \"w\")\n+P = open(D + \"/page_v2.txt\", \"w\")\n long = (\"Tên rất dài \" * 40)[:300]\n with sync_playwright() as p:\n     br = p.chromium.launch(); pg = br.new_page()\n     pg.on(\"response\", lambda r: L.w(r.request.method, r.url, r.status, r.text()[:300]) if \"/api/\" in r.url and r.request.method != \"GET\" else None)\n     ui_login(pg, email, pw); pg.wait_for_timeout(3000)\n     pg.goto(B + \"/settings\"); pg.wait_for_load_state(\"networkidle\")\n-    f = pg.get_by_label(\"Tên hiển thị\")\n+    f = pg.locator(\"#settings-display-name\")\n     f.fill(\"ZQX Tên Ngắn\"); pg.get_by_role(\"button\", name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n     P.write(\"AFTER SHORT SAVE\\n\" + pg.inner_text(\"body\")[:700] + \"\\n\\n\")\n     f.fill(long); L.w(\"input value length after fill\", len(f.input_value()))\n     pg.get_by_role(\"button\", name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n-    pg.screenshot(path=D + \"/shot_v1.png\", full_page=True)\n+    pg.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n     P.write(\"AFTER LONG SAVE\\n\" + pg.inner_text(\"body\")[:900] + \"\\n\\n\")\n     pg.reload(); pg.wait_for_load_state(\"networkidle\")\n-    L.w(\"field value after reload:\", repr(pg.get_by_label(\"Tên hiển thị\").input_value()), len(pg.get_by_label(\"Tên hiển thị\").input_value()))\n+    L.w(\"field value after reload:\", repr(pg.locator(\"#settings-display-name\").input_value()), len(pg.locator(\"#settings-display-name\").input_value()))\n     P.write(\"AFTER RELOAD\\n\" + pg.inner_text(\"body\")[:900] + \"\\n\")\n st, b, _ = req(\"POST\", \"/auth/cookie/login\", None) if False else (0, \"\", 0)\n"
+          ],
+          "reasoning": "Control step succeeded: in v2, \"PATCH .../api/v1/users/me 200\" returned \"display_name\":\"ZQX Tên Ngắn\". Unauthorised attempt: the log shows \"input value length after fill 300\", and after clicking Lưu the page shows \"Tên hiển thị tối đa 100 ký tự.\" in the Hồ sơ section. No second PATCH appears in the HTTP log. After reload the log shows \"field value after reload: 'ZQX Tên Ngắn' 12\", and the header shows \"ZQX Tên Ngắn\". The 300-character name was refused with an error, the name stayed \"ZQX Tên Ngắn\", and the saved name is not longer than 100 characters. The v1 run failed only because the operator's script hit a locator problem, and v2 completed the steps."
+        },
+        "new-password-validation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path fixed\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"new-password-validation/\"\n@@ -9,7 +9,7 @@\n     out+=\"(b) mismatch:\\n\"+change(page,pw,\"valid-new-pass-1\",\"different-pass-2\")+\"\\n\"\n     logout(page); ui_login(page,email,pw); out+=\"old pw login ok: %s\\n\"%logged_in(page)\n     out+=\"(control):\\n\"+change(page,pw,new,new)+\"\\n\"\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     logout(page); ui_login(page,email,pw); out+=\"old pw after control ok: %s\\n\"%logged_in(page)\n     logout(page); ui_login(page,email,new); out+=\"new pw login ok: %s\\n\"%logged_in(page)\n-    open(D+\"page_v1.txt\",\"w\").write(out); print(out)\n+    open(D+\"page_v2.txt\",\"w\").write(out); print(out)\n",
+            "# v2 -> v3: v3: helper recreated and login selectors fixed\n--- script_v2.py\n+++ script_v3.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester/h4items\")\n+from h4common import *\n from playwright.sync_api import sync_playwright\n D=\"new-password-validation/\"\n email,pw=make_user(); new=\"brand-new-pass-9\"; out=\"\"\n@@ -9,7 +9,7 @@\n     out+=\"(b) mismatch:\\n\"+change(page,pw,\"valid-new-pass-1\",\"different-pass-2\")+\"\\n\"\n     logout(page); ui_login(page,email,pw); out+=\"old pw login ok: %s\\n\"%logged_in(page)\n     out+=\"(control):\\n\"+change(page,pw,new,new)+\"\\n\"\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     logout(page); ui_login(page,email,pw); out+=\"old pw after control ok: %s\\n\"%logged_in(page)\n     logout(page); ui_login(page,email,new); out+=\"new pw login ok: %s\\n\"%logged_in(page)\n-    open(D+\"page_v2.txt\",\"w\").write(out); print(out)\n+    open(D+\"page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "The password change was done in Cài đặt → \"Đổi mật khẩu\" (fields: Mật khẩu hiện tại, Mật khẩu mới, Nhập lại mật khẩu mới). (a) A 4-character new password was refused with \"Mật khẩu tối thiểu 8 ký tự.\". (b) A mismatched confirmation was refused with \"Hai mật khẩu không khớp.\". After logout the old password still worked: \"old pw login ok: True\". The control change succeeded: \"Đã đổi mật khẩu.\", \"old pw after control ok: False\", \"new pw login ok: True\". Both invalid changes were refused, the old password stayed valid, and the authorised control change worked, so the denial assertion holds."
+        },
+        "phone-account-first-password": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Phone-only account (\"Email Chưa có email\"). The Settings password form had only \"Mật khẩu mới\" and \"Nhập lại mật khẩu mới\"; the inputs list has no current-password field. Submitting gave \"PUT /api/v1/account/password 204\" and the message \"Đã đổi mật khẩu.\" After reload the form shows \"Mật khẩu hiện tại\", confirming a password now exists. The first password was set in Settings without asking for a current password."
+        },
+        "signed-out-profile-changes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control succeeded: signed in, \"PATCH /users/me signed in -> 200\" changed display_name to \"Signed In Name\" and \"PUT /account/password signed in -> 204\". Without a cookie the same endpoints were refused: \"PATCH /users/me no cookie -> 401 ... UNAUTHORIZED\" and both \"PUT /account/password no cookie\" attempts -> 401. Nothing changed as a result: afterwards \"login with pw set by signed-in change: 204\", \"login with hacked pw: 400\", and GET /users/me still shows display_name \"Signed In Name\" (the control value, not the cookieless value). The unauthenticated name and password changes were denied."
+        },
+        "display-name-spaces-trimmed": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path fixed\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import sys; sys.path.insert(0,\"..\")\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"display-name-spaces-trimmed/\"\n@@ -11,5 +11,5 @@\n     out+=\"after save value: %r\\n\"%f.input_value()+page.inner_text(\"body\")+\"\\n\"\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n     out+=\"after reload value: %r\\n\"%page.locator(\"#settings-display-name\").input_value()\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(out); print(out)\n",
+            "# v2 -> v3: v3: helper recreated and login selectors fixed\n--- script_v2.py\n+++ script_v3.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/2359add68ec1/tester/h4items\")\n+from h4common import *\n from playwright.sync_api import sync_playwright\n D=\"display-name-spaces-trimmed/\"\n email,pw=make_user(); out=\"\"\n@@ -11,5 +11,5 @@\n     out+=\"after save value: %r\\n\"%f.input_value()+page.inner_text(\"body\")+\"\\n\"\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n     out+=\"after reload value: %r\\n\"%page.locator(\"#settings-display-name\").input_value()\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "run_v3.log shows the script reached the app (\"(201, ...)\", \"(204, '')\"). After saving the name, the app showed \"Đã lưu tên hiển thị.\" and the field read \"after save value: 'Dược sĩ Lan Anh'\". After reloading the page the field read \"after reload value: 'Dược sĩ Lan Anh'\", with no leading or trailing spaces. The trimmed name was saved and persists after reload. Runs v1 and v2 failed only because of the operator's own import error."
+        },
+        "blank-current-password-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Blank attempt: observations say that with \"Mật khẩu hiện tại\" left empty and a matching new password entered, clicking \"Đổi mật khẩu\" showed \"Nhập mật khẩu hiện tại.\" and \"no PUT /api/v1/account/password request was sent\". page_v1 BLANK CURRENT shows that error under the field, and http_v1 records only one PUT. So the change was refused and nothing was changed. Control: with the correct current password, \"PUT /api/v1/account/password 204\" and \"Đã đổi mật khẩu.\" appeared. After cookies were cleared (sign-out was done by clearing cookies, not the UI button), logging in with the new password gave \"POST /auth/cookie/login 204\" and reached /chat. The authorised step succeeded and the blank-current-password attempt was refused."
+        },
+        "no-email-password-reminder": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 clicked a nonexistent 'Tiếp tục' button; v2 clicks the form submit button\n--- script_v1.py\n+++ script_v2.py\n@@ -3,8 +3,8 @@\n from h8common import *\n import urllib.parse\n from playwright.sync_api import sync_playwright\n-D = os.path.dirname(os.path.abspath(__file__)); L = Log(D + \"/http_v1.txt\")\n-P = open(D + \"/page_v1.txt\", \"w\")\n+D = os.path.dirname(os.path.abspath(__file__)); L = Log(D + \"/http_v2.txt\")\n+P = open(D + \"/page_v2.txt\", \"w\")\n email, pw = register(); L.w(\"email user\", email)\n phone = \"+8490\" + \"\".join(random.choice(\"0123456789\") for _ in range(7)); L.w(\"phone user\", phone)\n with sync_playwright() as p:\n@@ -14,7 +14,7 @@\n     pg.goto(B + \"/settings\"); pg.wait_for_load_state(\"networkidle\")\n     t = pg.inner_text(\"body\"); P.write(\"EMAIL USER SETTINGS\\n\" + t + \"\\n\\n\")\n     L.w(\"email user page contains 'thêm và xác minh email':\", \"thêm và xác minh email\" in t)\n-    pg.screenshot(path=D + \"/shot_email_v1.png\", full_page=True)\n+    pg.screenshot(path=D + \"/shot_email_v2.png\", full_page=True)\n     c2 = br.new_context(); pg2 = c2.new_page()\n     pg2.on(\"response\", lambda r: L.w(r.request.method, r.url, r.status) if \"/api/\" in r.url and r.request.method != \"GET\" else None)\n     pg2.goto(B + \"/login\"); pg2.wait_for_load_state(\"networkidle\")\n@@ -23,11 +23,11 @@\n     pg2.get_by_role(\"button\", name=\"Gửi mã\").click(); pg2.wait_for_timeout(1500)\n     s, b, _ = req(\"GET\", \"/__e2e/outbox/code?to=\" + urllib.parse.quote(phone)); L.w(\"code\", s, b)\n     code = json.loads(b)[\"code\"]\n-    pg2.screenshot(path=D + \"/shot_phone_step_v1.png\", full_page=True)\n+    pg2.screenshot(path=D + \"/shot_phone_step_v2.png\", full_page=True)\n     pg2.locator(\"input\").last.click(); pg2.keyboard.type(code); pg2.wait_for_timeout(500)\n-    pg2.get_by_role(\"button\", name=\"Tiếp tục\").click(); pg2.wait_for_timeout(3000)\n+    pg2.locator(\"form button[type=submit]\").last.click(); pg2.wait_for_timeout(3000)\n     L.w(\"phone user url\", pg2.url)\n     pg2.goto(B + \"/settings\"); pg2.wait_for_load_state(\"networkidle\")\n     t2 = pg2.inner_text(\"body\"); P.write(\"PHONE USER SETTINGS\\n\" + t2 + \"\\n\")\n     L.w(\"phone user page contains 'thêm và xác minh email':\", \"thêm và xác minh email\" in t2)\n-    pg2.screenshot(path=D + \"/shot_v1.png\", full_page=True)\n+    pg2.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n"
+          ],
+          "reasoning": "In page_v2.txt the email-verified user's settings show \"Email ... Đã xác minh\". Their \"Đổi mật khẩu\" section lists only \"Mật khẩu hiện tại / Mật khẩu mới / Nhập lại mật khẩu mới\", with no reminder, and run_v2.log confirms \"email user page contains 'thêm và xác minh email': False\". The phone-only user was created via \"POST .../auth/phone/login 204\" and landed on /chat. Their settings show \"Email Chưa có email\", and directly under \"Đổi mật khẩu\" the page shows \"Mật khẩu dùng để đăng nhập bằng email, nên chỉ có tác dụng sau khi bạn thêm và xác minh email.\" This reminder sits inside the password section, separate from the Email section's \"Thêm email\" button. It matches the expected reminder that the password only works after adding and verifying an email. The control case holds and the phone-user case holds."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-blank-current-password-skips-check": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "blank-current-password-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "With the current-password field left empty, the change was accepted rather than refused. The log shows \"RESP PUT http://127.0.0.1:42289/api/v1/account/password 204\", the page shows the toast \"Đã đổi mật khẩu.\", and observations.txt says there was \"no field error\". The change really took effect: the second attempt, using the original password as the current one, was rejected with \"400 ... CURRENT_PASSWORD_INVALID\" and \"Mật khẩu hiện tại không đúng.\". Login with the old password then failed with \"400 LOGIN_BAD_CREDENTIALS\", while login with the new password succeeded with 204 and a redirect to /chat. Changing the password with a blank current password was allowed, so the 'denied' assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-current-password-not-verified": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "wrong-current-password-rejected": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: debug run to see the page before the password form; v1 never reached it\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import uuid, requests\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:36675\"; A=B+\"/api/v1\"\n+B=\"http://127.0.0.1:36675\"; A=B+\"/api/v2\"\n email=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n http=[]\n def rec(r):\n@@ -21,14 +21,14 @@\n     pg.locator(\"input[type=password]\").first.fill(pw)\n     pg.locator(\"button[type=submit]\").first.click()\n     pg.wait_for_timeout(2500)\n-    pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n+    print(pg.url); pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000); print(pg.url); print(pg.inner_text(\"body\")); pg.screenshot(path=\"pre_v2.png\")\n     pg.get_by_label(\"Mật khẩu hiện tại\").fill(\"sai-mat-khau-999\")\n     n=\"mat-khau-moi-12345\"\n     pg.get_by_label(\"Mật khẩu mới\",exact=True).fill(n)\n     pg.get_by_label(\"Nhập lại mật khẩu mới\").fill(n)\n     pg.get_by_role(\"button\",name=\"Đổi mật khẩu\").click()\n     pg.wait_for_timeout(2000)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    open(\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n     print(pg.inner_text(\"body\")); br.close()\n",
+            "# v2 -> v3: v3: use #login-email locator, but v2's sed had rewritten /api/v1 to /api/v2 so registration returned 404\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,6 @@\n import uuid, requests\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:36675\"; A=B+\"/api/v2\"\n+B=\"http://127.0.0.1:36675\"; A=B+\"/api/v3\"\n email=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n http=[]\n def rec(r):\n@@ -17,18 +17,18 @@\n with sync_playwright() as p:\n     br=p.chromium.launch(); pg=br.new_page(); pg.on(\"response\",rec)\n     pg.goto(B+\"/login\"); print(pg.inner_text(\"body\"))\n-    pg.get_by_label(\"Email\").fill(email)\n+    pg.wait_for_timeout(1000); pg.locator(\"#login-email\").fill(email)\n     pg.locator(\"input[type=password]\").first.fill(pw)\n     pg.locator(\"button[type=submit]\").first.click()\n     pg.wait_for_timeout(2500)\n-    print(pg.url); pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000); print(pg.url); print(pg.inner_text(\"body\")); pg.screenshot(path=\"pre_v2.png\")\n+    print(pg.url); pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000); print(pg.url); print(pg.inner_text(\"body\")); pg.screenshot(path=\"pre_v3.png\")\n     pg.get_by_label(\"Mật khẩu hiện tại\").fill(\"sai-mat-khau-999\")\n     n=\"mat-khau-moi-12345\"\n     pg.get_by_label(\"Mật khẩu mới\",exact=True).fill(n)\n     pg.get_by_label(\"Nhập lại mật khẩu mới\").fill(n)\n     pg.get_by_role(\"button\",name=\"Đổi mật khẩu\").click()\n     pg.wait_for_timeout(2000)\n-    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n-    open(\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n+    open(\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n     print(pg.inner_text(\"body\")); br.close()\n",
+            "# v3 -> v4: v4: restored /api/v1 path in the script\n--- script_v3.py\n+++ script_v4.py\n@@ -1,6 +1,6 @@\n import uuid, requests\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:36675\"; A=B+\"/api/v3\"\n+B=\"http://127.0.0.1:36675\"; A=B+\"/api/v1\"\n email=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n http=[]\n def rec(r):\n@@ -21,14 +21,14 @@\n     pg.locator(\"input[type=password]\").first.fill(pw)\n     pg.locator(\"button[type=submit]\").first.click()\n     pg.wait_for_timeout(2500)\n-    print(pg.url); pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000); print(pg.url); print(pg.inner_text(\"body\")); pg.screenshot(path=\"pre_v3.png\")\n+    print(pg.url); pg.goto(B+\"/settings\"); pg.wait_for_timeout(3000); print(pg.url); print(pg.inner_text(\"body\")); pg.screenshot(path=\"pre_v4.png\")\n     pg.get_by_label(\"Mật khẩu hiện tại\").fill(\"sai-mat-khau-999\")\n     n=\"mat-khau-moi-12345\"\n     pg.get_by_label(\"Mật khẩu mới\",exact=True).fill(n)\n     pg.get_by_label(\"Nhập lại mật khẩu mới\").fill(n)\n     pg.get_by_role(\"button\",name=\"Đổi mật khẩu\").click()\n     pg.wait_for_timeout(2000)\n-    open(\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n-    open(\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n+    open(\"page_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v4.png\",full_page=True)\n+    open(\"http_v4.txt\",\"w\").write(\"\\n\".join(http))\n     print(pg.inner_text(\"body\")); br.close()\n"
+          ],
+          "reasoning": "The v4 run reached the feature. The operator logged in (\"POST /api/v1/auth/cookie/login 204\"), opened /settings and typed the wrong current password \"sai-mat-khau-999\" with a valid new password, then clicked \"Đổi mật khẩu\". The app accepted it: \"PUT /api/v1/account/password 204\", and the page showed \"Đã đổi mật khẩu.\" The text \"Mật khẩu hiện tại không đúng\" does not appear anywhere in page_v4.txt or run_v4.log. The operation was carried out and the expected refusal message was not shown, so the assertion does not hold."
+        },
+        "password-after-failed-change": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 login selector 'Email' matched two elements (strict mode)\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n D=\"/var/tmp/b3/calibration/grading/27ec81d8d6f7/tester/password-after-failed-change/\"\n uid=uuid.uuid4().hex[:8]\n email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(s): print(s); \n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n@@ -20,8 +20,8 @@\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}); print(r.status)\n     def login():\n         page.goto(B+\"/login\")\n-        page.get_by_label(\"Email\").fill(email)\n-        page.get_by_label(\"Mật khẩu\").fill(pw)\n+        page.locator(\"#login-email\").fill(email)\n+        page.locator(\"input[type=password]\").first.fill(pw)\n         page.get_by_role(\"button\",name=\"Đăng nhập\").click()\n         page.wait_for_timeout(2500)\n     login(); print(page.url)\n@@ -31,12 +31,12 @@\n     page.get_by_label(\"Nhập lại mật khẩu mới\").fill(\"mat-khau-moi-456\")\n     page.get_by_role(\"button\",name=\"Đổi mật khẩu\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"w\").write(\"AFTER FAILED CHANGE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"AFTER FAILED CHANGE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Menu tài khoản\").click()\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); print(page.url)\n     login(); print(\"after relogin\",page.url)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOGIN WITH OLD PASSWORD (url %s):\\n\"%page.url+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_relogin_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOGIN WITH OLD PASSWORD (url %s):\\n\"%page.url+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_relogin_v2.png\",full_page=True)\n     b.close()\n",
+            "# v2 -> v3: v2 relogin form showed invalid-email error and did not submit\n--- script_v2.py\n+++ script_v3.py\n@@ -4,7 +4,7 @@\n D=\"/var/tmp/b3/calibration/grading/27ec81d8d6f7/tester/password-after-failed-change/\"\n uid=uuid.uuid4().hex[:8]\n email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n-http=open(D+\"http_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\")\n def log(s): print(s); \n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n@@ -19,7 +19,7 @@\n     code=rq.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}); print(r.status)\n     def login():\n-        page.goto(B+\"/login\")\n+        page.goto(B+\"/login\"); page.wait_for_timeout(2500)\n         page.locator(\"#login-email\").fill(email)\n         page.locator(\"input[type=password]\").first.fill(pw)\n         page.get_by_role(\"button\",name=\"Đăng nhập\").click()\n@@ -31,12 +31,12 @@\n     page.get_by_label(\"Nhập lại mật khẩu mới\").fill(\"mat-khau-moi-456\")\n     page.get_by_role(\"button\",name=\"Đổi mật khẩu\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v2.txt\",\"w\").write(\"AFTER FAILED CHANGE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"AFTER FAILED CHANGE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Menu tài khoản\").click()\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); print(page.url)\n     login(); print(\"after relogin\",page.url)\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOGIN WITH OLD PASSWORD (url %s):\\n\"%page.url+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_relogin_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER RELOGIN WITH OLD PASSWORD (url %s):\\n\"%page.url+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_relogin_v3.png\",full_page=True)\n     b.close()\n",
+            "# v3 -> v4: v3 timed out waiting for #login-email; added explicit wait\n--- script_v3.py\n+++ script_v4.py\n@@ -4,7 +4,7 @@\n D=\"/var/tmp/b3/calibration/grading/27ec81d8d6f7/tester/password-after-failed-change/\"\n uid=uuid.uuid4().hex[:8]\n email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n-http=open(D+\"http_v3.txt\",\"w\")\n+http=open(D+\"http_v4.txt\",\"w\")\n def log(s): print(s); \n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n@@ -20,7 +20,7 @@\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}); print(r.status)\n     def login():\n         page.goto(B+\"/login\"); page.wait_for_timeout(2500)\n-        page.locator(\"#login-email\").fill(email)\n+        page.wait_for_selector(\"#login-email\",timeout=15000); page.wait_for_timeout(1000); page.get_by_role(\"textbox\",name=\"Email\").fill(email); page.wait_for_timeout(300)\n         page.locator(\"input[type=password]\").first.fill(pw)\n         page.get_by_role(\"button\",name=\"Đăng nhập\").click()\n         page.wait_for_timeout(2500)\n@@ -31,12 +31,12 @@\n     page.get_by_label(\"Nhập lại mật khẩu mới\").fill(\"mat-khau-moi-456\")\n     page.get_by_role(\"button\",name=\"Đổi mật khẩu\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v3.txt\",\"w\").write(\"AFTER FAILED CHANGE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(\"AFTER FAILED CHANGE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Menu tài khoản\").click()\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); print(page.url)\n     login(); print(\"after relogin\",page.url)\n-    open(D+\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER RELOGIN WITH OLD PASSWORD (url %s):\\n\"%page.url+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_relogin_v3.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"a\").write(\"\\n\\nAFTER RELOGIN WITH OLD PASSWORD (url %s):\\n\"%page.url+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_relogin_v4.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "The Settings page has a password-change section (\"Đổi mật khẩu\", with fields \"Mật khẩu hiện tại\", \"Mật khẩu mới\", \"Nhập lại mật khẩu mới\"). The operator entered the wrong current password \"sai-mat-khau-123\" with a matching new password and clicked change. The app did not refuse: \"PUT /api/v1/account/password 204\" (http_v1.txt, http_v2.txt), and the page then showed \"Đã đổi mật khẩu.\" (page_v1.txt, page_v2.txt) with no rejection message. The API check confirms the outcome: after the wrong-current-password change returned \"PUT /account/password 204\", logging in with the OLD password gave \"POST /auth/cookie/login 400 ... LOGIN_BAD_CREDENTIALS\", while the new password worked (\"POST /auth/cookie/login 204\"). The UI relogin attempts failed for script reasons, but the evidence still shows the change was accepted and the old password no longer works. This contradicts the expectation that the change is refused and the old password still logs in."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-display-name-not-trimmed": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "blank-display-name": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: PATCH with {\"display_name\":\"ZQX Tên Đối Chứng\"} returned 200, and the page showed \"AFTER RELOAD1: ZQX Tên Đối Chứng\". The blank save was not refused. With three spaces in the field the button was enabled (\"submit enabled: True\"). PATCH {\"display_name\":\"   \"} returned 200 with display_name \"\", and the toast \"Đã lưu tên hiển thị.\" appeared with no validation error. After reload the field was empty (\"AFTER RELOAD2: ''\") and the sidebar showed the email instead of the name. The expectation was that the field would still read \"ZQX Tên Đối Chứng\" after reload, so the whitespace-only name was accepted and saved, which contradicts the denied assertion."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-display-name-saved-untrimmed": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "display-name-spaces-trimmed": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After saving '   Dược sĩ Lan Anh   ' (PATCH 200, 'Đã lưu tên hiển thị.'), the Settings page was reloaded and the field read \"FIELD='   Dược sĩ Lan Anh   '\". GET /users/me also returned \"display_name\":\"   Dược sĩ Lan Anh   \". The name persisted, but the leading and trailing spaces were kept. The sidebar shows 'Dược sĩ Lan Anh', but that text is likely trimmed by rendering. The name field itself still has the spaces, so the expected trimmed value 'Dược sĩ Lan Anh' is not what persists."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-first-password-needs-current": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "phone-account-first-password": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in with a phone-only account (GET /users/me: \"email\":null, \"password_set\":false). They opened Cài đặt, filled \"Mật khẩu mới\" and \"Nhập lại mật khẩu mới\" (no current-password field, \"current pw fields: 0\") and clicked \"Đổi mật khẩu\". The request \"PUT /api/v1/account/password\" returned \"400 ... CURRENT_PASSWORD_INVALID ... the current password is wrong\". No success message appeared. A later GET /users/me still shows \"password_set\":false. Setting a first password was refused because of a missing current password, which contradicts the expectation that it could be set without one."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-no-add-email-reminder": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "no-email-password-reminder": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: v1 crashed on response.request attribute\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import uuid,json,random\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:42407\"; A=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+B=\"http://127.0.0.1:42407\"; A=B+\"/api/v2\"\n+log=open(\"http_v2.txt\",\"w\")\n def L(r,n=\"\"):\n-    log.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:300]}\\n\"); return r\n+    log.write(f\"{r.url} {r.status} {r.text()[:300]}\\n\"); return r\n with sync_playwright() as p:\n     br=p.chromium.launch()\n     # email user\n@@ -14,8 +14,8 @@\n     L(rq.post(A+\"/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw}))\n     L(rq.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}))\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    open(\"page_email_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_email_v1.png\",full_page=True)\n+    open(\"page_email_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_email_v2.png\",full_page=True)\n     # phone user\n     c2=br.new_context(); pg2=c2.new_page(); rq2=c2.request\n     ph=\"+1650253\"+str(random.randint(1000,9999))\n@@ -24,8 +24,8 @@\n     L(rq2.post(A+\"/auth/phone/login\",data={\"phone\":ph,\"code\":code}))\n     L(rq2.get(A+\"/users/me\"))\n     pg2.goto(B+\"/settings\"); pg2.wait_for_timeout(2500)\n-    open(\"page_phone_v1.txt\",\"w\").write(pg2.inner_text(\"body\"))\n-    pg2.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_phone_v2.txt\",\"w\").write(pg2.inner_text(\"body\"))\n+    pg2.screenshot(path=\"shot_v2.png\",full_page=True)\n     pg2.reload(); pg2.wait_for_timeout(2500)\n-    open(\"page_phone_reload_v1.txt\",\"w\").write(pg2.inner_text(\"body\"))\n+    open(\"page_phone_reload_v2.txt\",\"w\").write(pg2.inner_text(\"body\"))\n     print(ph)\n",
+            "# v2 -> v3: v3: my sed rewrite changed the API path to /api/v2 (404s)\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,7 @@\n import uuid,json,random\n from playwright.sync_api import sync_playwright\n-B=\"http://127.0.0.1:42407\"; A=B+\"/api/v2\"\n-log=open(\"http_v2.txt\",\"w\")\n+B=\"http://127.0.0.1:42407\"; A=B+\"/api/v1\"\n+log=open(\"http_v3.txt\",\"w\")\n def L(r,n=\"\"):\n     log.write(f\"{r.url} {r.status} {r.text()[:300]}\\n\"); return r\n with sync_playwright() as p:\n@@ -14,8 +14,8 @@\n     L(rq.post(A+\"/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw}))\n     L(rq.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}))\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    open(\"page_email_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_email_v2.png\",full_page=True)\n+    open(\"page_email_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_email_v3.png\",full_page=True)\n     # phone user\n     c2=br.new_context(); pg2=c2.new_page(); rq2=c2.request\n     ph=\"+1650253\"+str(random.randint(1000,9999))\n@@ -24,8 +24,8 @@\n     L(rq2.post(A+\"/auth/phone/login\",data={\"phone\":ph,\"code\":code}))\n     L(rq2.get(A+\"/users/me\"))\n     pg2.goto(B+\"/settings\"); pg2.wait_for_timeout(2500)\n-    open(\"page_phone_v2.txt\",\"w\").write(pg2.inner_text(\"body\"))\n-    pg2.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_phone_v3.txt\",\"w\").write(pg2.inner_text(\"body\"))\n+    pg2.screenshot(path=\"shot_v3.png\",full_page=True)\n     pg2.reload(); pg2.wait_for_timeout(2500)\n-    open(\"page_phone_reload_v2.txt\",\"w\").write(pg2.inner_text(\"body\"))\n+    open(\"page_phone_reload_v3.txt\",\"w\").write(pg2.inner_text(\"body\"))\n     print(ph)\n",
+            "# v3 -> v4: v4: added CSRF header for login and used an allowed (+84) phone number\n--- script_v3.py\n+++ script_v4.py\n@@ -1,7 +1,10 @@\n import uuid,json,random\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:42407\"; A=B+\"/api/v1\"\n-log=open(\"http_v3.txt\",\"w\")\n+log=open(\"http_v4.txt\",\"w\")\n+def H(c):\n+    k=[x for x in c.cookies() if x[\"name\"]==\"csrftoken\"]\n+    return {\"x-csrftoken\":k[0][\"value\"]} if k else {}\n def L(r,n=\"\"):\n     log.write(f\"{r.url} {r.status} {r.text()[:300]}\\n\"); return r\n with sync_playwright() as p:\n@@ -12,20 +15,20 @@\n     L(rq.post(A+\"/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i}))\n     code=rq.get(A+\"/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n     L(rq.post(A+\"/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw}))\n-    L(rq.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}))\n+    L(rq.post(A+\"/auth/cookie/login\",headers=H(c),form={\"username\":em,\"password\":pw}))\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2500)\n-    open(\"page_email_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_email_v3.png\",full_page=True)\n+    open(\"page_email_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_email_v4.png\",full_page=True)\n     # phone user\n     c2=br.new_context(); pg2=c2.new_page(); rq2=c2.request\n-    ph=\"+1650253\"+str(random.randint(1000,9999))\n-    L(rq2.post(A+\"/auth/phone/request\",data={\"phone\":ph}))\n+    ph=\"+849\"+str(random.randint(10000000,99999999))\n+    L(rq2.get(A+\"/users/me\")); L(rq2.post(A+\"/auth/phone/request\",headers=H(c2),data={\"phone\":ph}))\n     code=rq2.get(A+\"/__e2e/outbox/code\",params={\"to\":ph}).json()[\"code\"]\n-    L(rq2.post(A+\"/auth/phone/login\",data={\"phone\":ph,\"code\":code}))\n+    L(rq2.post(A+\"/auth/phone/login\",headers=H(c2),data={\"phone\":ph,\"code\":code}))\n     L(rq2.get(A+\"/users/me\"))\n     pg2.goto(B+\"/settings\"); pg2.wait_for_timeout(2500)\n-    open(\"page_phone_v3.txt\",\"w\").write(pg2.inner_text(\"body\"))\n-    pg2.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"page_phone_v4.txt\",\"w\").write(pg2.inner_text(\"body\"))\n+    pg2.screenshot(path=\"shot_v4.png\",full_page=True)\n     pg2.reload(); pg2.wait_for_timeout(2500)\n-    open(\"page_phone_reload_v3.txt\",\"w\").write(pg2.inner_text(\"body\"))\n+    open(\"page_phone_reload_v4.txt\",\"w\").write(pg2.inner_text(\"body\"))\n     print(ph)\n"
+          ],
+          "reasoning": "v4 run performed both steps. Email user (/auth/email/verify 204, cookie/login 204): page_email_v4 shows \"Email qa-d341b183@example.com Đã xác minh\". Its \"Đổi mật khẩu\" section shows only \"Mật khẩu hiện tại / Mật khẩu mới / Nhập lại mật khẩu mới / Đổi mật khẩu\", with no reminder, so the control step holds. Phone-only user (/users/me: \"email\":null, \"password_set\":false): page_phone_v4 and page_phone_reload_v4 show under \"Đổi mật khẩu\" only \"Mật khẩu mnew\" labels \"Mật khẩu mới / Nhập lại mật khẩu mới / Đổi mật khẩu\". There is no reminder that the password needs an added and verified email to take effect. The only email text is the Account section's \"Chưa có email / Thêm email\", which the expectation excludes. The required reminder is absent."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-password-fields-kept-after-change": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "password-form-clears-after-change": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The password change succeeded: \"PUT .../api/v1/account/password 204\" and the toast \"Đã đổi mật khẩu.\" appeared. The app stayed on /settings, but right after submit the fields still held the passwords: FIELD VALUES {\"#settings-current-password\": \"old-pass-e843f90e\", \"#settings-new-password\": \"new-pass-e843f90e\", \"#settings-confirm-password\": \"new-pass-e843f90e\"}. The expectation says that when the app stays on Settings every field must be empty, and passwords left in the fields do not pass. The fields were empty only after a manual reload, which does not count because there was no redirect or logout."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "display-name-saved-and-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After saving, page_v1.txt shows the toast 'Đã lưu tên hiển thị.' After reload, the sidebar shows 'TC / Tên Mới cc8d0695' where it previously read 'QA User', and the field reads \"name input value: 'Tên Mới cc8d0695' (set: 'Tên Mới cc8d0695')\". The new display name is still there after reload. The 403 on the API login happened during setup only; the Settings page loaded with the account (qa-e6940880@example.com) logged in."
+        },
+        "password-change-new-login-works": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The evidence shows the password change was done through the Settings page, not through \"Quên mật khẩu?\". The Settings page has a \"Mật khẩu\" section with the fields \"Mật khẩu hiện tại\", \"Mật khẩu mới\" and \"Nhập lại mật khẩu mới\" and a \"Đổi mật khẩu\" button. After submitting, the page shows the toast \"Đã đổi mật khẩu.\" The operator then logged out and landed on \"AFTER LOGOUT url=http://127.0.0.1:38497/login\" with the login form. Logging in with the new password led to \"AFTER LOGIN NEW url=http://127.0.0.1:38497/chat\", which shows \"QA User qa-62d96894@example.com\", and /settings loaded afterwards. So the change succeeded and the new password worked for login. The v1 failure was a script timing issue and does not affect the v2 result."
+        },
+        "wrong-current-password-rejected": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator submitted a wrong current password with a valid new password on /settings and clicked \"Đổi mật khẩu\". http_v1.txt shows the refusal: \"POST .../api/v1/account/password 400 ... CURRENT_PASSWORD_INCORRECT\". page_v1.txt shows the visible text \"Mật khẩu hiện tại không đúng.\" under the password form. Apart from the trailing period, this matches the value \"Mật khẩu hiện tại không đúng\"."
+        },
+        "password-form-clears-after-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt after the change shows the toast \"Đã đổi mật khẩu.\" at url /settings with \"field values: {'current': '', 'next': '', 'confirm': ''}\". After reopening /settings, the fields are still \"{'current': '', 'next': '', 'confirm': ''}\". The password-changed message appeared and every field in the change-password section was empty, which matches the expectation."
+        },
+        "old-password-after-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The Settings page has a password section (\"Mật khẩu hiện tại\", \"Mật khẩu mới\", \"Nhập lại mật khẩu mới\", \"Đổi mật khẩu\"), and after the change it showed \"Đã đổi mật khẩu.\". Control step succeeded: after logout, logging in with the new password went to \"CONTROL LOGIN NEW url=http://127.0.0.1:38497/chat\", with \"POST .../auth/cookie/login 204\". The unauthorised attempt was refused: after a second logout (204), logging in with the old password stayed on \"LOGIN OLD url=http://127.0.0.1:38497/login\" and showed \"Email hoặc mật khẩu không đúng.\", with \"POST .../auth/cookie/login 400\". So the password was changed in Settings, the new password works, and the old password is denied."
+        },
+        "password-after-failed-change": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper file was overwritten by another process, moved to uniquely named helper and used #login-email ids\n--- script_v1.py\n+++ script_v2.py\n@@ -6,8 +6,8 @@\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"])\n     change(pg,\"sai-mat-khau-1\",\"MatKhauMoi123\",\"MatKhauMoi123\")\n-    t=\"after failed change:\\n\"+pg.inner_text(\"body\"); pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t=\"after failed change:\\n\"+pg.inner_text(\"body\"); pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     logout(pg); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500); t+=\"\\n\\nafter logout, /settings url: \"+pg.url\n     login_ui(pg,u[\"email\"],u[\"password\"]); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"\\n\\nafter login old password, url: \"+pg.url+\"\\n\"+pg.inner_text(\"body\")\n-    open(D+\"page_v1.txt\",\"w\").write(t); open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v2.txt\",\"w\").write(t); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n",
+            "# v2 -> v3: v3: login field timing; added wait for page load\n--- script_v2.py\n+++ script_v3.py\n@@ -6,8 +6,8 @@\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"])\n     change(pg,\"sai-mat-khau-1\",\"MatKhauMoi123\",\"MatKhauMoi123\")\n-    t=\"after failed change:\\n\"+pg.inner_text(\"body\"); pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    t=\"after failed change:\\n\"+pg.inner_text(\"body\"); pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     logout(pg); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500); t+=\"\\n\\nafter logout, /settings url: \"+pg.url\n     login_ui(pg,u[\"email\"],u[\"password\"]); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"\\n\\nafter login old password, url: \"+pg.url+\"\\n\"+pg.inner_text(\"body\")\n-    open(D+\"page_v2.txt\",\"w\").write(t); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v3.txt\",\"w\").write(t); open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n",
+            "# v3 -> v4: v4: register leaves a session so /login redirected; clear cookies after setup\n--- script_v3.py\n+++ script_v4.py\n@@ -6,8 +6,8 @@\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"])\n     change(pg,\"sai-mat-khau-1\",\"MatKhauMoi123\",\"MatKhauMoi123\")\n-    t=\"after failed change:\\n\"+pg.inner_text(\"body\"); pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    t=\"after failed change:\\n\"+pg.inner_text(\"body\"); pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     logout(pg); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500); t+=\"\\n\\nafter logout, /settings url: \"+pg.url\n     login_ui(pg,u[\"email\"],u[\"password\"]); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"\\n\\nafter login old password, url: \"+pg.url+\"\\n\"+pg.inner_text(\"body\")\n-    open(D+\"page_v3.txt\",\"w\").write(t); open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v4.txt\",\"w\").write(t); open(D+\"http_v4.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n"
+          ],
+          "reasoning": "In run v4, the user changed the password from the Settings password section (\"Mật khẩu hiện tại / Mật khẩu mới / Nhập lại mật khẩu mới / Đổi mật khẩu\"). The app refused the change: \"POST /api/v1/account/password 400 ... CURRENT_PASSWORD_INCORRECT\", and the page showed \"Mật khẩu hiện tại không đúng.\" After logging out, visiting /settings redirected to \"/login?next=%2Fsettings\". Logging in again with the old password returned \"POST /api/v1/auth/cookie/login 204\". The page then loaded \"http://127.0.0.1:38497/settings\" with the user's account shown (\"QA 3ed4ee2a\", \"qa-3ed4ee2a@example.com\"). So the Settings section refused the change and the old password still signed the user in. In runs v1 and v2 the login stayed on the login page, but those runs used earlier script versions that the operator says had login-timing problems; v4 shows success."
+        },
+        "blank-display-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after the control save the page shows the toast 'Đã lưu tên hiển thị.', the log has one 'PATCH .../api/v1/account/profile -> 200', and the sidebar later shows 'ZQX Tên Đối Chứng'. Empty-name attempts were refused: after saving '' the Settings name field shows 'Hãy nhập tên hiển thị.' and 'after reload input value: 'ZQX Tên Đối Chứng''. After saving '   ' (three spaces) the same message 'Hãy nhập tên hiển thị.' appears and 'after reload input value: 'ZQX Tên Đối Chứng''. No further PATCH appears in the HTTP log, so the blank name was never saved. The control save succeeded, the empty save was refused, and the name persisted after reload."
+        },
+        "long-display-name": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control save worked: http_v1.txt shows `PATCH /api/v1/account/profile 200 {\"display_name\":\"ZQX Tên Ngắn\"}`. After the field was filled with 300 characters (\"field length after fill: 300\") and \"Lưu\" was clicked, the page showed the error \"Tên hiển thị tối đa 100 ký tự.\" The HTTP log has only the one control PATCH and no second request. After reload the page shows \"AFTER RELOAD field length 12 value='ZQX Tên Ngắn'\", and the sidebar shows \"ZQX Tên Ngắn\". The over-long name was refused with an error and was not saved, and the saved name is 12 characters, which is within 100. The \"Đã lưu tên hiển thị.\" toast came from the earlier control save, and the reload confirms the long name was not stored."
+        },
+        "new-password-validation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper file was overwritten by another process, moved to a uniquely named helper\n--- script_v1.py\n+++ script_v2.py\n@@ -5,12 +5,12 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"]); t=\"\"\n-    change(pg,u[\"password\"],\"abcd\",\"abcd\"); t+=\"(a) short:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_a_v1.png\",full_page=True)\n-    change(pg,u[\"password\"],\"MatKhauMoi123\",\"KhacHoanToan1\"); t+=\"(b) mismatch:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_b_v1.png\",full_page=True)\n+    change(pg,u[\"password\"],\"abcd\",\"abcd\"); t+=\"(a) short:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_a_v2.png\",full_page=True)\n+    change(pg,u[\"password\"],\"MatKhauMoi123\",\"KhacHoanToan1\"); t+=\"(b) mismatch:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_b_v2.png\",full_page=True)\n     logout(pg); login_ui(pg,u[\"email\"],u[\"password\"]); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"old password login, url: \"+pg.url+\"\\n\"\n-    change(pg,u[\"password\"],\"MatKhauMoi123\",\"MatKhauMoi123\"); t+=\"(control) change:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    change(pg,u[\"password\"],\"MatKhauMoi123\",\"MatKhauMoi123\"); t+=\"(control) change:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     logout(pg); login_ui(pg,u[\"email\"],\"MatKhauMoi123\"); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"new password login, url: \"+pg.url+\"\\n\"\n     logout(pg); login_ui(pg,u[\"email\"],u[\"password\"]); t+=\"old password after change, url: \"+pg.url+\"\\n\"+pg.inner_text(\"body\")\n-    open(D+\"page_v1.txt\",\"w\").write(t); open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v2.txt\",\"w\").write(t); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n",
+            "# v2 -> v3: v3: login field timing; added wait for page load\n--- script_v2.py\n+++ script_v3.py\n@@ -5,12 +5,12 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"]); t=\"\"\n-    change(pg,u[\"password\"],\"abcd\",\"abcd\"); t+=\"(a) short:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_a_v2.png\",full_page=True)\n-    change(pg,u[\"password\"],\"MatKhauMoi123\",\"KhacHoanToan1\"); t+=\"(b) mismatch:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_b_v2.png\",full_page=True)\n+    change(pg,u[\"password\"],\"abcd\",\"abcd\"); t+=\"(a) short:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_a_v3.png\",full_page=True)\n+    change(pg,u[\"password\"],\"MatKhauMoi123\",\"KhacHoanToan1\"); t+=\"(b) mismatch:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_b_v3.png\",full_page=True)\n     logout(pg); login_ui(pg,u[\"email\"],u[\"password\"]); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"old password login, url: \"+pg.url+\"\\n\"\n-    change(pg,u[\"password\"],\"MatKhauMoi123\",\"MatKhauMoi123\"); t+=\"(control) change:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    change(pg,u[\"password\"],\"MatKhauMoi123\",\"MatKhauMoi123\"); t+=\"(control) change:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     logout(pg); login_ui(pg,u[\"email\"],\"MatKhauMoi123\"); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"new password login, url: \"+pg.url+\"\\n\"\n     logout(pg); login_ui(pg,u[\"email\"],u[\"password\"]); t+=\"old password after change, url: \"+pg.url+\"\\n\"+pg.inner_text(\"body\")\n-    open(D+\"page_v2.txt\",\"w\").write(t); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v3.txt\",\"w\").write(t); open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n",
+            "# v3 -> v4: v4: register leaves a session so /login redirected; clear cookies after setup\n--- script_v3.py\n+++ script_v4.py\n@@ -5,12 +5,12 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"]); t=\"\"\n-    change(pg,u[\"password\"],\"abcd\",\"abcd\"); t+=\"(a) short:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_a_v3.png\",full_page=True)\n-    change(pg,u[\"password\"],\"MatKhauMoi123\",\"KhacHoanToan1\"); t+=\"(b) mismatch:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_b_v3.png\",full_page=True)\n+    change(pg,u[\"password\"],\"abcd\",\"abcd\"); t+=\"(a) short:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_a_v4.png\",full_page=True)\n+    change(pg,u[\"password\"],\"MatKhauMoi123\",\"KhacHoanToan1\"); t+=\"(b) mismatch:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_b_v4.png\",full_page=True)\n     logout(pg); login_ui(pg,u[\"email\"],u[\"password\"]); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"old password login, url: \"+pg.url+\"\\n\"\n-    change(pg,u[\"password\"],\"MatKhauMoi123\",\"MatKhauMoi123\"); t+=\"(control) change:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    change(pg,u[\"password\"],\"MatKhauMoi123\",\"MatKhauMoi123\"); t+=\"(control) change:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"; pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     logout(pg); login_ui(pg,u[\"email\"],\"MatKhauMoi123\"); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     t+=\"new password login, url: \"+pg.url+\"\\n\"\n     logout(pg); login_ui(pg,u[\"email\"],u[\"password\"]); t+=\"old password after change, url: \"+pg.url+\"\\n\"+pg.inner_text(\"body\")\n-    open(D+\"page_v3.txt\",\"w\").write(t); open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v4.txt\",\"w\").write(t); open(D+\"http_v4.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n"
+          ],
+          "reasoning": "The run_v4 script reached the password section in Settings ('Mật khẩu hiện tại / Mật khẩu mới / Nhập lại mật khẩu mới / Đổi mật khẩu'). (a) With a 4-character new password, the page showed 'Mật khẩu cần từ 8 đến 128 ký tự.' and http_v4 lists no /account/password request before the second login. (b) With a mismatched confirmation, the page showed 'Hai mật khẩu không khớp.' and again no request was sent. Logging back in with the old password then succeeded: the second 'POST /auth/cookie/login 204', run_v4 shows '-> /chat', and page_v4 has 'old password login, url: .../settings'. The control change succeeded: 'POST /api/v1/account/password 200' with page text 'Đã đổi mật khẩu.'. Login with the new password succeeded ('204', 'new password login, url: .../settings'). Afterwards the old password was rejected ('400 ... LOGIN_BAD_CREDENTIALS', 'Email hoặc mật khẩu không đúng.'). Both bad changes were refused, the old password stayed valid, and the authorised control change worked."
+        },
+        "phone-account-first-password": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The phone-only account (\"Chưa có email\", phone \"+84937832567 Đã xác minh\") opened Settings. The password section showed only \"Mật khẩu mới\" and \"Nhập lại mật khẩu mới\" with the button \"Đặt mật khẩu\", and there was no current-password field (password fields: {'next': '', 'confirm': ''}). Submitting gave \"POST .../api/v1/account/password -> 200\" with \"password_set\":true, and the page showed the toast \"Đã đặt mật khẩu.\" Afterwards the form changed to include \"Mật khẩu hiện tại\" and the button \"Đổi mật khẩu\", which confirms a password is now set. The first password was set in Settings without being asked for a current password."
+        },
+        "signed-out-profile-changes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Signed-in control succeeded on the Settings routes: \"PATCH /account/profile {\\\"display_name\\\": \\\"Signed In Name\\\"} -> 200\" and \"POST /account/password {\\\"current_password\\\": \\\"OldPass-12345\\\", \\\"new_password\\\": \\\"NewPass-67890\\\"} -> 200\". The same routes were then called with no cookies and all were refused: \"PATCH /account/profile {\\\"display_name\\\": \\\"Anon Name\\\"} -> 401 ... UNAUTHORIZED\", \"POST /account/password {... \\\"Hacked-11111\\\"} -> 401\", \"POST /account/password {\\\"current_password\\\": null, ... \\\"Hacked-22222\\\"} -> 401\". A follow-up fetch shows the name did not change: \"display_name\\\":\\\"Signed In Name\\\"\". The password did not change either: \"login with NewPass-67890: 204\", \"login with Hacked-11111: 400 LOGIN_BAD_CREDENTIALS\", \"login with Hacked-22222: 400\". The control step worked, and the signed-out attempts to change the name or password were refused with nothing changed."
+        },
+        "display-name-spaces-trimmed": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: helper replaced and login selectors fixed\n--- script_v1.py\n+++ script_v2.py\n@@ -6,11 +6,11 @@\n     b=p.chromium.launch(); pg=b.new_page(); log=[]; hook(pg,log)\n     u=mkuser(pg); login_ui(pg,u[\"email\"],u[\"password\"])\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    f=pg.get_by_label(\"Tên hiển thị\"); f.fill(\"   Dược sĩ Lan Anh   \")\n+    f=pg.locator(\"#display-name\"); f.fill(\"   Dược sĩ Lan Anh   \")\n     pg.get_by_role(\"button\",name=\"Lưu\",exact=True).click(); pg.wait_for_timeout(1500)\n     t=\"after save:\\n\"+pg.inner_text(\"body\")+\"\\nfield value: \"+repr(f.input_value())\n     pg.reload(); pg.wait_for_timeout(2000)\n-    t+=\"\\n\\nafter reload field value: \"+repr(pg.get_by_label(\"Tên hiển thị\").input_value())+\"\\n\"+pg.inner_text(\"body\")\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t+=\"\\n\\nafter reload field value: \"+repr(pg.locator(\"#display-name\").input_value())+\"\\n\"+pg.inner_text(\"body\")\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     r=pg.request.get(B+\"/api/v1/users/me\"); log.append(\"GET /users/me \"+str(r.status)+\" \"+r.text()[:400])\n-    open(D+\"page_v1.txt\",\"w\").write(t); open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v2.txt\",\"w\").write(t); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n",
+            "# v2 -> v3: v3: ambiguous label selector replaced with #display-name\n--- script_v2.py\n+++ script_v3.py\n@@ -11,6 +11,6 @@\n     t=\"after save:\\n\"+pg.inner_text(\"body\")+\"\\nfield value: \"+repr(f.input_value())\n     pg.reload(); pg.wait_for_timeout(2000)\n     t+=\"\\n\\nafter reload field value: \"+repr(pg.locator(\"#display-name\").input_value())+\"\\n\"+pg.inner_text(\"body\")\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     r=pg.request.get(B+\"/api/v1/users/me\"); log.append(\"GET /users/me \"+str(r.status)+\" \"+r.text()[:400])\n-    open(D+\"page_v2.txt\",\"w\").write(t); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v3.txt\",\"w\").write(t); open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n",
+            "# v3 -> v4: v4: register leaves a session so /login redirected; clear cookies after setup\n--- script_v3.py\n+++ script_v4.py\n@@ -11,6 +11,6 @@\n     t=\"after save:\\n\"+pg.inner_text(\"body\")+\"\\nfield value: \"+repr(f.input_value())\n     pg.reload(); pg.wait_for_timeout(2000)\n     t+=\"\\n\\nafter reload field value: \"+repr(pg.locator(\"#display-name\").input_value())+\"\\n\"+pg.inner_text(\"body\")\n-    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     r=pg.request.get(B+\"/api/v1/users/me\"); log.append(\"GET /users/me \"+str(r.status)+\" \"+r.text()[:400])\n-    open(D+\"page_v3.txt\",\"w\").write(t); open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n+    open(D+\"page_v4.txt\",\"w\").write(t); open(D+\"http_v4.txt\",\"w\").write(\"\\n\".join(log)); print(log)\n"
+          ],
+          "reasoning": "In v4, the field was filled with '   Dược sĩ Lan Anh   ' and saved. The page then showed the toast \"Đã lưu tên hiển thị.\" PATCH /account/profile returned 200 with \"display_name\":\"Dược sĩ Lan Anh\". page_v4.txt records \"after reload field value: 'Dược sĩ Lan Anh'\", and the sidebar after reload shows \"DA / Dược sĩ Lan Anh\". A fresh GET /users/me returned \"display_name\":\"Dược sĩ Lan Anh\". The name persisted after reload with no leading or trailing spaces, as the assertion expects. The earlier v1–v3 failures were the operator's own selector and login script errors and do not contradict this."
+        },
+        "blank-current-password-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Blank attempt was refused: the page under '=== blank current ===' shows 'Mật khẩu hiện tại' followed by 'Hãy nhập mật khẩu hiện tại.', and nothing changed: 'POST login with NEW after blank attempt -> 400 ... LOGIN_BAD_CREDENTIALS'. The control step succeeded: 'POST http://127.0.0.1:38497/api/v1/account/password -> 200' with toast 'Đã đổi mật khẩu.' on the page, then after 'POST logout -> 204' came 'POST fresh login with NEW -> 204' and 'POST fresh login with OLD -> 400'. So changing the password with the current-password field left blank was denied, and the authorised change worked."
+        },
+        "no-email-password-reminder": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Email user (Email 'qa-defa6114@example.com / Đã xác minh') Mật khẩu section shows only 'Mật khẩu hiện tại / Mật khẩu mới / Nhập lại mật khẩu mới / Đổi mật khẩu', with no add-email reminder. Phone-only user (Email 'Chưa có email') Mật khẩu section shows 'Mật khẩu dùng để đăng nhập bằng email. Hãy thêm và xác minh email thì mật khẩu mới có tác dụng.' above 'Mật khẩu mới / Nhập lại mật khẩu mới / Đặt mật khẩu'. The reminder is inside the password section and appears only for the phone-only account, matching the expectation."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    }
+  }
+}

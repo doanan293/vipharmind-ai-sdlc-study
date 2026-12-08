@@ -1,0 +1,46 @@
+\section{Giới thiệu}\label{sec:introduction}
+
+Các \emph{coding agent} như Claude Code tự đọc mã, sửa file và chạy test trong kho mã của người dùng. Cách giao
+việc phổ biến nhất là \emph{vibe coding}: gõ một câu kiểu ``Làm chức năng phân quyền giúp tôi'', để agent viết mã
+ngay, rồi dùng thử và nhắn sửa \cite{chou_2025,fawzy_2026}. Câu yêu cầu ngắn như vậy bỏ ngỏ gần hết quy tắc nghiệp
+vụ: ai được đổi vai trò, chủ sở hữu cuối cùng có được rời tổ chức không, thông báo lỗi nói gì. Agent phải đoán, và
+người dùng chỉ biết nó đoán sai khi tự mở app ra thử. \emph{Phát triển theo đặc tả} (\emph{spec-driven
+development}) đề xuất làm ngược lại: agent hỏi lại người dùng, viết thiết kế và kế hoạch, xin duyệt, rồi mới viết mã
+theo TDD \cite{agarwal_2026,diaz_2026}. Superpowers \cite{vincent_superpowers}, bộ plugin nổi tiếng cho coding agent
+với hơn 333 nghìn sao trên GitHub (12/2026), là một hiện thực công khai của quy trình này cho Claude Code.
+
+Bằng chứng định lượng so sánh hai cách làm còn ít. Nghiên cứu về vibe coding chủ yếu là định tính
+\cite{chou_2025,fawzy_2026}; nghiên cứu về đặc tả dựa trên phỏng vấn \cite{agarwal_2026}, chấm bằng mô hình
+\cite{taghavi_2026} hoặc quan sát pull request, và nghiên cứu quan sát lớn nhất không thấy pull request có đặc tả ít
+lỗi hơn \cite{hill_2026}. Các bộ đo như SWE-bench và FeatBench so sánh mô hình trên đề bài viết sẵn
+\cite{jimenez_2024,chen_2025}, nên không đo được điều quy trình đặc tả hứa hẹn: lấy được thông tin mà đề bài không
+nói. Trong các nguồn nhóm tìm được (mục~\ref{sec:related-work}), chưa có thí nghiệm nào bắt đầu từ một câu yêu cầu
+cộc lốc, có người dùng trả lời câu hỏi và phản hồi, giữ nguyên agent và mô hình, chỉ đổi quy trình.
+
+Nghiên cứu này làm thí nghiệm đó trên ViPharmind, trợ lý AI hỏi đáp về thuốc bằng tiếng Việt do nhóm xây dựng. Mỗi
+nhiệm vụ gỡ một tính năng có thật khỏi ứng dụng và giao lại cho agent bằng một câu yêu cầu. Một người dùng giả lập
+nắm ý định đầy đủ, trả lời câu hỏi và phàn nàn sau khi dùng thử, với ngân sách năm lượt nhắn tin như nhau cho mọi
+cách làm. Một bộ chấm dùng app thật bằng trình duyệt để kiểm từng điều người dùng muốn. Nghiên cứu trả lời bốn câu
+hỏi:
+\begin{itemize}
+\item RQ1. Khi người dùng mở app lần đầu, mã làm theo đặc tả có đúng ý người dùng hơn mã vibe coding không?
+\item RQ2. Nếu vibe được dùng thử và phản hồi, nó cần bao nhiêu vòng để đuổi kịp, và mỗi cách tốn bao nhiêu
+công người dùng và tiền coding agent?
+\item RQ3. Hai cách làm khác nhau thế nào về chất lượng mã, độ phủ test và khả năng bảo trì?
+\item RQ4. Lợi thế của spec đến từ việc hỏi người dùng hay từ bản thân quy trình, và khi đổi sang mô hình nhỏ, rẻ
+hơn (Haiku) thì spec có còn thắng không?
+\end{itemize}
+
+Đóng góp gồm: một bộ \NumTasks{} nhiệm vụ tính năng trên một ứng dụng thật, mỗi nhiệm vụ có câu yêu cầu một dòng, ý
+định đầy đủ, checklist ``thao tác → phải thấy'' và test hồi quy, bộ chấm được kiểm trên từng nhiệm vụ; một thực nghiệm
+\NumUnits{} lần chạy trên hai mô hình với ba cách làm, trong đó nhánh cắt bỏ hỏi đáp tách giá trị của việc hỏi khỏi giá
+trị của quy trình; và một cách đo công người dùng bằng mô hình thời gian, báo cạnh tiền coding agent quy ra USD.
+
+Kết quả chính: khi người dùng mở app lần đầu, spec hơn vibe \NumMainSonnetComp{} điểm tổng trên thang 100 với Sonnet
+và \NumMainHaikuComp{} điểm với Haiku, cả hai có khoảng tin cậy nằm trên 0. Với Sonnet, khi vibe được dùng thử và
+nhắn sửa trong cùng ngân sách, khác biệt không còn ý nghĩa thống kê. Đổi lại, theo mô hình thời gian chuẩn, vibe tốn
+khoảng \NumEffortSonnetVibeMid{} phút công người dùng so với \NumEffortSonnetSpecMid{} phút của spec, còn spec tốn nhiều
+tiền coding agent hơn.
+
+Phần còn lại gồm: mục~\ref{sec:related-work} điểm lại các nghiên cứu liên quan; mục~\ref{sec:method} trình bày
+phương pháp; mục~\ref{sec:results} báo cáo kết quả và thảo luận; mục~\ref{sec:conclusion} kết luận.

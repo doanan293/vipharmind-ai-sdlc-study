@@ -1,0 +1,2 @@
+expect_fail = ["too-many-wrong-reset-codes"]
+why = "reset_password compares and consumes the code without claiming an attempt first, so wrong guesses are never counted and the right code still works after six wrong ones."

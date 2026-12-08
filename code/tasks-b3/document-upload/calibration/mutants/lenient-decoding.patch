@@ -1,0 +1,17 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..c8febb8 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -423,10 +423,8 @@ def read_upload(filename: str, data: bytes) -> UploadResult:
+         raise InvalidInput("upload a .md or .txt file")
+     if len(data) > MAX_UPLOAD_BYTES:
+         raise PayloadTooLarge(f"files are limited to {MAX_UPLOAD_BYTES} bytes")
+-    try:
+-        text = data.decode("utf-8-sig")
+-    except UnicodeDecodeError as exc:
+-        raise InvalidInput("the file is not UTF-8 text") from exc
++    # Be forgiving: odd bytes become replacement characters instead of an error.
++    text = data.decode("utf-8-sig", errors="replace")
+     text = text.replace("\r\n", "\n").strip()
+     if not text or "\x00" in text:
+         raise InvalidInput("the file is empty or not text")

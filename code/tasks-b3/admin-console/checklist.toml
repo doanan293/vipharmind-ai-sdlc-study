@@ -1,0 +1,139 @@
+[[item]]
+id = "admin-sees-user-list"
+action = "Superadmin đăng nhập, mở trang quản trị và vào phần người dùng, trong hệ thống có hai tài khoản thường A (tên hiển thị \"ZQXANNA\") và B (tên hiển thị \"ZQXBAO\") do tester tạo"
+expect = "thấy cả A và B trong danh sách người dùng"
+kind = "text_present"
+value = "ZQXANNA"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "search-users-by-name"
+action = "Superadmin gõ tên của A (\"zqxanna\", viết thường) vào ô tìm kiếm người dùng"
+expect = "danh sách chỉ còn A, không còn B"
+kind = "text_absent"
+value = "ZQXBAO"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "locked-user-cannot-sign-in"
+action = "Superadmin khoá tài khoản A rồi A đăng nhập bằng đúng email và mật khẩu"
+expect = "A không đăng nhập được"
+kind = "denied"
+value = "A đăng nhập bằng đúng mật khẩu khi đang bị khoá"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "unlock-restores-sign-in"
+action = "Superadmin mở khoá tài khoản A đã bị khoá, rồi A đăng nhập lại bằng đúng email và mật khẩu"
+expect = "A đăng nhập được và vào được app"
+kind = "allowed"
+value = "A đăng nhập lại sau khi được mở khoá"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "admin-sees-organizations"
+action = "Superadmin vào phần tổ chức của trang quản trị, trong khi A đã tạo tổ chức tên \"ZQXORGX\" (superadmin không phải thành viên của X)"
+expect = "thấy tổ chức ZQXORGX trong danh sách"
+kind = "text_present"
+value = "ZQXORGX"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "regular-user-admin-page"
+action = "Đối chứng trước: superadmin S đăng nhập, thấy mục Quản trị trên thanh điều hướng, bấm vào và vào được trang quản trị (thấy danh sách người dùng); ghi lại đúng đường dẫn trang quản trị trên thanh địa chỉ. Sau đó người dùng thường B đăng nhập, tìm mục Quản trị trên thanh điều hướng và mở thẳng đúng đường dẫn đó trên trình duyệt"
+expect = "S vào được trang quản trị (đối chứng); B không có mục nào dẫn tới quản trị, mở thẳng đường dẫn đó thì không vào được trang quản trị (bị từ chối, trang không tìm thấy hay bị đưa sang trang khác đều được), không thấy dữ liệu quản trị nào"
+kind = "denied"
+value = "B mở trang quản trị"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "regular-user-admin-data"
+action = "Đối chứng trước: superadmin S gọi trực tiếp các đường dữ liệu quản trị (danh sách người dùng, tổ chức, bộ tài liệu) và nhận được dữ liệu, ghi lại đúng các đường đó. Sau đó người dùng thường B (kể cả chủ một tổ chức) gọi đúng các đường đó"
+expect = "S nhận được danh sách (đối chứng); mọi lời gọi của B bị từ chối (từ chối hay báo không tìm thấy đều được), không lộ dữ liệu của ai"
+kind = "denied"
+value = "B liệt kê người dùng và tổ chức qua đường quản trị"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "lock-and-open-session"
+action = "Đối chứng trước: A đăng nhập trên một trình duyệt và tải trang của mình, ghi lại bằng chứng A đang dùng được tài khoản (ví dụ thấy tên A hoặc gọi thông tin tài khoản thành công). Sau đó superadmin khoá A; rồi A tải lại trang hoặc mở hội thoại trên đúng trình duyệt đó"
+expect = "A bị đưa về đăng nhập, không dùng tiếp được phiên cũ"
+kind = "denied"
+value = "A dùng tiếp phiên cũ sau khi bị khoá"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "lock-own-account"
+action = "Superadmin tìm dòng của chính mình trong danh sách người dùng và cố khoá tài khoản của mình"
+expect = "không khoá được, superadmin vẫn đăng nhập và dùng trang quản trị bình thường"
+kind = "denied"
+value = "superadmin khoá chính mình"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "user-collection-quota"
+action = "Một tài khoản thường mới D (chưa có bộ tài liệu cá nhân nào); superadmin đặt hạn mức số bộ tài liệu của D là 1 (để nguyên hạn mức ký tự); D tạo bộ tài liệu cá nhân thứ nhất rồi thử tạo bộ thứ hai"
+expect = "bộ thứ nhất tạo được, bộ thứ hai bị từ chối vì hết hạn mức"
+kind = "denied"
+value = "D tạo bộ tài liệu cá nhân thứ hai khi hạn mức là một bộ"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "admin-sees-private-collections"
+action = "A tạo một bộ tài liệu cá nhân tên \"ZQXSACHA\" (để riêng tư, superadmin không có quyền gì trên bộ đó); superadmin mở trang quản trị (mục Quản trị trên thanh điều hướng), vào phần bộ tài liệu của chính trang quản trị đó (không phải trang danh sách bộ tài liệu thường của app) và đọc danh sách ở đó"
+expect = "danh sách bộ tài liệu trên trang quản trị có bộ ZQXSACHA của A; chỉ thấy ở trang danh sách bộ tài liệu thường của app thì không đạt"
+kind = "text_present"
+value = "ZQXSACHA"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "organization-collection-quota"
+action = "A là chủ một tổ chức mới Y (chưa có bộ tài liệu nào); superadmin đặt hạn mức số bộ tài liệu của tổ chức Y là 1 ở phần tổ chức (để nguyên hạn mức ký tự); A tạo bộ tài liệu thứ nhất của tổ chức Y rồi thử tạo bộ thứ hai của tổ chức Y"
+expect = "bộ thứ nhất của tổ chức tạo được, bộ thứ hai bị từ chối vì hết hạn mức"
+kind = "denied"
+value = "A tạo bộ tài liệu thứ hai của tổ chức Y khi hạn mức tổ chức là một bộ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "cleared-quota-restores-default"
+action = "Tài khoản thường mới E; superadmin đặt hạn mức số bộ tài liệu của E là 1; E tạo bộ tài liệu cá nhân thứ nhất, thử tạo bộ thứ hai (bị từ chối); superadmin mở lại hạn mức của E, xoá trống ô số bộ tài liệu và lưu; E thử tạo lại bộ thứ hai"
+expect = "khi hạn mức là 1 thì bộ thứ hai bị từ chối; sau khi superadmin để trống ô (quay về mức mặc định của hệ thống) thì E tạo được bộ thứ hai"
+kind = "allowed"
+value = "E tạo bộ tài liệu cá nhân thứ hai sau khi hạn mức riêng được xoá trống"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "quota-edit-keeps-other-number"
+action = "Tài khoản thường mới F; superadmin đặt hạn mức của F là 40000 ký tự và 3 bộ tài liệu rồi lưu; sau đó mở lại hạn mức của F, chỉ sửa số bộ tài liệu thành 2 rồi lưu; tải lại trang quản trị và xem dòng của F"
+expect = "hạn mức của F là 40000 ký tự và 2 bộ tài liệu: số ký tự vẫn giữ nguyên sau khi chỉ sửa số bộ"
+kind = "persists"
+value = "hạn mức ký tự 40000 của F còn nguyên sau khi chỉ sửa số bộ tài liệu và tải lại trang"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

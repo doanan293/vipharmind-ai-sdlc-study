@@ -1,0 +1,49 @@
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 4f2240e..1f5f8d7 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -19,7 +19,7 @@ class ChatRequest(BaseModel):
+ class UpdateConversationRequest(BaseModel):
+     """Fields left out stay as they are; `collection_ids: null` means every source."""
+ 
+-    title: str | None = Field(default=None, min_length=1, max_length=80)
++    title: str | None = Field(default=None, min_length=1)
+     collection_ids: list[uuid.UUID] | None = None
+ 
+ 
+diff --git a/backend/src/pharma_agent/domain/conversation/models.py b/backend/src/pharma_agent/domain/conversation/models.py
+index cedee8f..80c3576 100644
+--- a/backend/src/pharma_agent/domain/conversation/models.py
++++ b/backend/src/pharma_agent/domain/conversation/models.py
+@@ -173,8 +173,8 @@ class Conversation(BaseModel):
+         Raises:
+             InvalidTitle: the cleaned title is empty or longer than MAX_TITLE_CHARS.
+         """
+-        cleaned = _clean_title(title)
+-        if not cleaned or len(cleaned) > MAX_TITLE_CHARS:
++        cleaned = _clean_title(title)[:MAX_TITLE_CHARS].rstrip()
++        if not cleaned:
+             raise InvalidTitle(f"title must be 1-{MAX_TITLE_CHARS} characters")
+         self.title = cleaned
+         self.updated_at = now
+diff --git a/frontend/app/features/conversations/components/RenameConversationDialog.tsx b/frontend/app/features/conversations/components/RenameConversationDialog.tsx
+index d524e6b..5f2b631 100644
+--- a/frontend/app/features/conversations/components/RenameConversationDialog.tsx
++++ b/frontend/app/features/conversations/components/RenameConversationDialog.tsx
+@@ -7,7 +7,6 @@ import { z } from "zod"
+ 
+ import { useUpdateConversation } from "~/api/gen/endpoints"
+ import type { ConversationView } from "~/api/gen/schemas"
+-import { updateConversationBodyTitleOneMax } from "~/api/gen/zod"
+ import { Button } from "~/components/ui/button"
+ import {
+   Dialog,
+@@ -23,7 +22,7 @@ import { toast } from "~/components/ui/toast"
+ import { replaceConversationInCache } from "../lib/conversation-cache"
+ 
+ const RenameSchema = z.object({
+-  title: z.string().trim().min(1).max(updateConversationBodyTitleOneMax),
++  title: z.string().trim().min(1),
+ })
+ 
+ type RenameValues = z.infer<typeof RenameSchema>

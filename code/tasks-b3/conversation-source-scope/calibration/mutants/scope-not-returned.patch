@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index a236892..bef07dc 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -47,9 +47,6 @@ class ConversationView(BaseModel):
+             turn_count=conversation.turn_count,
+             created_at=conversation.created_at,
+             updated_at=conversation.updated_at,
+-            collection_ids=None
+-            if conversation.collection_ids is None
+-            else list(conversation.collection_ids),
+         )
+ 
+ 

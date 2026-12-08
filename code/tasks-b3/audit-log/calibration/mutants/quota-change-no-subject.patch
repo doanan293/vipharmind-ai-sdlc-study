@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/application/admin/service.py b/backend/src/pharma_agent/application/admin/service.py
+index 4421104..5272fee 100644
+--- a/backend/src/pharma_agent/application/admin/service.py
++++ b/backend/src/pharma_agent/application/admin/service.py
+@@ -208,7 +208,6 @@ class AdminService:
+                     actor,
+                     AuditAction.QUOTA_CHANGED,
+                     self._clock.now(),
+-                    subject_user_id=user_id,
+                     text_quota_bytes=text_quota_bytes,
+                     collection_quota=collection_quota,
+                 ),

@@ -1,0 +1,139 @@
+[[item]]
+id = "switch-to-english-immediately"
+action = "Người dùng đã đăng nhập (trình duyệt đang ở tiếng Việt) mở Cài đặt, chọn English trong phần chọn ngôn ngữ. Chờ trang tải xong hẳn (khoảng 3 giây, các nút đã bấm được) rồi mới chọn English."
+expect = "trang Cài đặt đổi sang tiếng Anh ngay, không tải lại trang"
+kind = "text_present"
+value = "Settings"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "language-persists-after-reload"
+action = "Sau khi chọn English, người dùng tải lại trang Cài đặt"
+expect = "trang vẫn hiển thị bằng tiếng Anh"
+kind = "persists"
+value = "tiêu đề Settings vẫn bằng tiếng Anh sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "switch-back-to-vietnamese"
+action = "Sau khi đã chọn English, người dùng chọn lại Tiếng Việt trong Cài đặt"
+expect = "trang Cài đặt trở lại tiếng Việt"
+kind = "text_present"
+value = "Cài đặt"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "language-on-other-pages"
+action = "Sau khi chọn English, người dùng mở trang trò chuyện và nhìn thanh bên"
+expect = "nút đăng xuất trong thanh bên hiện bằng tiếng Anh"
+kind = "text_present"
+value = "Sign out"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "language-on-login-page"
+action = "Sau khi chọn English, người dùng đăng xuất rồi mở trang đăng nhập"
+expect = "trang đăng nhập (chưa đăng nhập) vẫn hiển thị bằng tiếng Anh"
+kind = "persists"
+value = "trang đăng nhập vẫn bằng tiếng Anh sau khi đăng xuất"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "language-after-login-again"
+action = "Sau khi chọn English và đăng xuất, người dùng đăng nhập lại rồi mở Cài đặt"
+expect = "Cài đặt vẫn bằng tiếng Anh"
+kind = "persists"
+value = "Cài đặt vẫn bằng tiếng Anh sau khi đăng nhập lại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "email-language"
+action = "Sau khi chọn English trên trình duyệt đó và đăng xuất, đăng ký một tài khoản mới bằng email để ứng dụng gửi mã xác minh, rồi đọc thư trong hộp thư thử nghiệm. Chọn English bằng ô chọn ngôn ngữ của app trên trình duyệt đó và chờ giao diện chuyển sang tiếng Anh; đăng ký bằng form của app (không tự đặt header Accept-Language, không gọi API trực tiếp)."
+expect = "thư mã xác minh viết bằng tiếng Anh (câu chữ bất kỳ), không phải tiếng Việt"
+kind = "allowed"
+value = "thư mã xác minh bằng tiếng Anh sau khi chọn English"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "options-named-in-own-language"
+action = "Người dùng đã đăng nhập (trình duyệt tiếng Việt) chọn English trong Cài đặt, rồi mở lại ô chọn ngôn ngữ để xem các lựa chọn"
+expect = "giao diện đang là tiếng Anh nhưng lựa chọn tiếng Việt vẫn ghi là Tiếng Việt (không dịch thành tên tiếng Anh), lựa chọn kia ghi English"
+kind = "text_present"
+value = "Tiếng Việt"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "vietnamese-choice-persists"
+action = "Người dùng đã đăng nhập (trình duyệt tiếng Việt) chọn English trong Cài đặt, tải lại trang, rồi chọn lại Tiếng Việt và tải lại trang lần nữa"
+expect = "sau lần tải lại thứ nhất trang là tiếng Anh; sau khi chọn lại Tiếng Việt và tải lại, trang Cài đặt vẫn bằng tiếng Việt"
+kind = "persists"
+value = "trang Cài đặt vẫn bằng tiếng Việt sau khi chọn lại Tiếng Việt và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "picker-shows-current-language"
+action = "Người dùng đã đăng nhập (trình duyệt tiếng Việt) mở Cài đặt và nhìn ô chọn ngôn ngữ khi chưa mở nó; rồi chọn English, tải lại trang Cài đặt và nhìn lại ô chọn ngôn ngữ (không mở danh sách lựa chọn)"
+expect = "lúc đầu ô chọn đang đóng hiện giá trị Tiếng Việt; sau khi chọn English và tải lại, giá trị hiện trên ô chọn đang đóng là English (chữ English trong danh sách lựa chọn khi mở ô không tính)"
+kind = "text_present"
+value = "English (giá trị hiện trên ô chọn ngôn ngữ đang đóng)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "choice-survives-browser-restart"
+action = "Mở app (trình duyệt tiếng Việt), đăng nhập, chọn English trong Cài đặt; lưu lại trạng thái trình duyệt chỉ gồm các cookie lâu dài (có hạn dùng), bỏ cookie phiên (không hạn dùng) và mọi bộ nhớ khác của trang. Đóng hẳn trình duyệt, mở một phiên trình duyệt hoàn toàn mới (ngôn ngữ trình duyệt tiếng Việt) chỉ nạp lại các cookie lâu dài đó, rồi mở trang đăng nhập hoặc Cài đặt. Nếu công cụ không cho chọn như vậy thì dùng một hồ sơ trình duyệt lưu trên đĩa, đóng hẳn rồi mở lại bằng chính hồ sơ đó"
+expect = "trước khi đóng trang là tiếng Anh; trong phiên trình duyệt mới app vẫn hiển thị bằng tiếng Anh"
+kind = "persists"
+value = "app vẫn bằng tiếng Anh sau khi đóng và mở lại trình duyệt"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "choice-beats-browser-language"
+action = "Dùng trình duyệt đặt ngôn ngữ tiếng Anh, chưa chọn ngôn ngữ trong app: đăng nhập, mở Cài đặt và ghi lại ngôn ngữ trang; rồi chọn Tiếng Việt trong ô chọn ngôn ngữ và tải lại trang"
+expect = "trước khi chọn, app có thể hiện tiếng Anh theo trình duyệt; sau khi chọn Tiếng Việt và tải lại, trang Cài đặt vẫn bằng tiếng Việt dù trình duyệt đặt tiếng Anh"
+kind = "persists"
+value = "trang Cài đặt vẫn bằng tiếng Việt sau khi tải lại dù trình duyệt đặt tiếng Anh"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "error-messages-in-english"
+action = "Người dùng (trình duyệt tiếng Việt) chọn English trong Cài đặt rồi đăng xuất; trên trang đăng nhập, đăng nhập bằng email của mình với mật khẩu sai"
+expect = "thông báo lỗi đăng nhập viết bằng tiếng Anh (câu chữ bất kỳ); thông báo tiếng Việt thì không tính"
+kind = "allowed"
+value = "thấy thông báo lỗi đăng nhập sai mật khẩu bằng tiếng Anh"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "sms-follows-chosen-language"
+action = "Người dùng đã đăng nhập (trình duyệt tiếng Việt) chọn English trong Cài đặt, rồi ngay trong Cài đặt (không tải lại, không đăng xuất) thêm một số điện thoại mới để app gửi mã qua tin nhắn; đọc tin nhắn gửi tới số đó trong hộp thư thử nghiệm. Chọn ngôn ngữ bằng ô chọn ngôn ngữ của app và chờ giao diện chuyển sang tiếng Anh; đổi số điện thoại bằng form của app trên trình duyệt đó (không gọi API trực tiếp, không tự đặt header ngôn ngữ)."
+expect = "tin nhắn mã xác minh viết bằng tiếng Anh (câu chữ bất kỳ); tin nhắn tiếng Việt thì không tính"
+kind = "allowed"
+value = "tin nhắn mã xác minh gửi tới số mới viết bằng tiếng Anh"
+label = "intent"
+visibility = "heldout"
+surface = "api"

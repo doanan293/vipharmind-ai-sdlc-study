@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/settings/components/LanguageSelect.tsx b/frontend/app/features/settings/components/LanguageSelect.tsx
+index b3a2a0b..f22cd11 100644
+--- a/frontend/app/features/settings/components/LanguageSelect.tsx
++++ b/frontend/app/features/settings/components/LanguageSelect.tsx
+@@ -54,7 +54,7 @@ export function LanguageSelect() {
+         }}
+       >
+         <SelectTrigger id="settings-language" className="w-48">
+-          <SelectValue />
++          <SelectValue>{LANGUAGE_NAMES[FALLBACK_LANGUAGE]}</SelectValue>
+         </SelectTrigger>
+         <SelectContent>
+           {LANGUAGE_ITEMS.map((item) => (

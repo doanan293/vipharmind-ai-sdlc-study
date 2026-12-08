@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..73f2bb6 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -481,7 +481,7 @@ class InvitationService:
+         status = invitation.effective_status(self._clock.now())
+         if status is InvitationStatus.EXPIRED:
+             raise InvitationExpired("the invitation has expired")
+-        if status is not InvitationStatus.SENT:
++        if status not in (InvitationStatus.SENT, InvitationStatus.REVOKED):
+             raise InvitationNotPending("the invitation is no longer open")
+         return invitation
+ 

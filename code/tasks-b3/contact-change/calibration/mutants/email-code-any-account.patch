@@ -1,0 +1,15 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..77265ba 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -563,9 +563,7 @@ class AccountService:
+         owner = await self._accounts.get_by_email(address)
+         if owner is not None and owner.id != user_id:
+             raise EmailAlreadyUsed("this email belongs to another account")
+-        record = await self._consume(OtpPurpose.CHANGE_EMAIL, address, code)
+-        if record.user_id != user_id:
+-            raise InvalidCode("the code is invalid or has expired")
++        await self._consume(OtpPurpose.CHANGE_EMAIL, address, code)
+         user = await self._require(user_id)
+         try:
+             await self._accounts.set_email(user_id, address, self._clock.now())

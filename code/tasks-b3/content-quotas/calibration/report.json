@@ -1,0 +1,647 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "a2f5d782db283b4132f450b0e2786e5b0e42e655e6747943b08d03c465f47611",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "second-collection-refused-at-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The admin users page offers no way to set a collection limit. Each row has only the buttons 'Hội thoại' and 'Khoá', and the only columns are 'Người dùng, Trạng thái, Ngày tạo'. The required limit of 1 could not be set because the app lacks that control. A then created a second collection, and it was not refused: 'HTTP POST /api/v1/collections -> 201 {... \"title\":\"Bo A2\" ...}'. The page redirected to the new collection page with no error text, and A's list shows both 'Bo A1' and 'Bo A2' under 'Của tôi'. No quota-exceeded message appeared, and A's list holds two collections, not one."
+        },
+        "raised-limit-allows-more-collections": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 accidentally granted superadmin to user A; v2 removed that line\n--- script_v1.py\n+++ script_v2.py\n@@ -2,8 +2,8 @@\n D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, D + \"/..\")\n from common import *\n from playwright.sync_api import sync_playwright\n-R = Rec(D)\n-a, apw = new_user(R.log); s, _ = raw(\"POST\", \"/__e2e/superadmin\", {\"email\": a}); R.log(f\"(setup) no separate superadmin; granting to a fresh admin below\")\n+R = Rec(D, 2)\n+a, apw = new_user(R.log)\n sa, sapw = new_user(R.log); R.log(str(raw(\"POST\", \"/__e2e/superadmin\", {\"email\": sa})))\n with sync_playwright() as p:\n     br = p.chromium.launch(); actx = br.new_context(); sctx = br.new_context()\n"
+          ],
+          "reasoning": "The scenario needs a limit that blocks A at the second collection, which a superadmin then raises to 7. Neither part exists. The v2 page_after_second shows A's second collection was created with no refusal: 'Của tôi / bo1 / Riêng tư / bo2 / Riêng tư', and observations say this happened 'before any limit was set', with 'no limit text anywhere'. The admin users page (page_admin_users_v2) has only the columns 'Người dùng / Trạng thái / Ngày tạo' and the actions 'Hội thoại / Khoá', with no limit field or edit control. The PATCH with {\"collection_limit\": 7, ...} returned 200, but the response body has no limit field at all (it lists id, email, display_name, is_active, is_superadmin, created_at), so no limit of 7 was set or shown anywhere. The operator did act against the app; the app simply has no control for setting a per-user collection limit, so there was no block to lift. A missing feature is a fail."
+        },
+        "usage-and-limit-visible-to-user": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created two collections (\"POST /collections {\\\"title\\\": \\\"C1\\\"} -> 201\", same for \"C2\") and opened the collections page. page_collections_v1.txt shows only \"Bộ tài liệu / Nguồn mà trợ lý tìm khi trả lời. / Tạo bộ tài liệu / ... / Của tôi / C1 / Riêng tư / C2 / Riêng tư / Công khai / Dược thư Quốc gia Việt Nam (fixture)\". No used/limit figure such as 2/7 appears, and no character usage is shown. The limit of 7 could not be set: the PATCH returned 200 but with no limit fields, and the operator found no admin control for limits. Either way, the collections page the user sees does not show 2 next to a limit of 7. The feature is missing, so the assertion does not hold."
+        },
+        "text-over-limit-refused-on-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin could not set the 100-character limit for A: the admin page showed no such control (\"admin buttons: []\"; observations: \"no control to set a text-character limit for a user\"). A then saved the 150-character document and it was accepted. The POST returned \"-> 201 {... \\\"title\\\":\\\"Dài\\\" ... \\\"char_count\\\":150\", the page showed the toast \"Đã lưu tài liệu.\", and the documents list shows \"Dài\tChuyên luận thuốc\t150\". The limit-setting feature is missing and the over-limit document was saved in full with no refusal, so the denial did not happen."
+        },
+        "text-limit-two-collections": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator tried to set C's limit with PATCH /admin/users/{C} {\"text_limit\":100,\"max_chars\":100,\"text_quota_chars\":100}. The app returned 200, but the returned user has no limit field, and the operator notes \"The admin UI/API has no limit field\". The app offered no usable control for the required setup step. C then created c1 and c2 (both 201). The control doc 'a' (60 chars) in c1 was saved: \"-> 201 ... char_count:60\". Doc 'b' (60 chars) in c2 was also accepted: \"doc-b POST ... -> 201 ... \\\"char_count\\\":60\". The re-fetch shows it stored in full: \"docs2 GET ... -> 200 [{... \\\"title\\\":\\\"b\\\" ... \\\"char_count\\\":60}]\". The c2 page shows the row \"b\tChuyên luận thuốc\t60\" with no error. The total of 120 characters exceeds the intended 100-character limit, yet nothing was refused or truncated. The expected denial did not happen, and the limit control appears to be missing."
+        },
+        "organization-collection-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed with NameError because the shared helper module was missing the os import; v2 uses its own helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/f570ea3da21e/tester\")\n-from common import *\n-rec = Rec(os.path.dirname(os.path.abspath(__file__)), 1)\n+from qa_helper_x import *\n+rec = Rec(os.path.dirname(os.path.abspath(__file__)), 2)\n with sync_playwright() as p:\n     b, ctx, page, call, uid, email = setup(p, rec)\n     org = call(\"POST\", \"/organizations\", data={\"name\": \"X\"})\n"
+          ],
+          "reasoning": "The control step of setting the limit could not be done. Both `PATCH /admin/organizations/cf1cd609-... {\"max_collections\": 1}` and the matching PUT returned `-> 404 {... \"code\":\"NOT_FOUND\"}`, `GET /admin/organizations` shows only id, name, member_count and created_at, and the operator found no admin UI control for a limit. After that, `POST /collections {\"title\": \"X2\", \"owner_organization_id\": \"cf1cd609-...\"} -> 201` succeeded, and the org page lists both \"X1\" and \"X2\". So the second organization collection was not refused, and the per-organization limit feature appears absent. The personal collection was also created (201)."
+        },
+        "limits-of-other-users": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "observations.txt: \"No control exists on /admin/users to set a per-user collection limit (only \"Hội thoại\"/\"Khoá\" per row), so P had default limits.\" The admin buttons list in run_v1.log confirms there is no limit control. P's second collection was not refused: \"P mine: ['P1', 'P2']\", and page_p2_v1.txt shows collection \"P2\" created. This contradicts the expected control outcome. B did create both (\"B mine: ['B1', 'B2']\"), but the scenario of B creating two while only P is limited to 1 never existed, because the app has no control to set that limit."
+        },
+        "regular-user-changes-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step did not show a working limit feature. The superadmin's PATCH {\"collection_limit\": 2, \"max_collections\": 2} returned 200, but the response body has no limit field. The admin users page (page_admin_users_v1.txt) shows only the 'Đang hoạt động' status, 'Hội thoại' and 'Khoá' controls for each user, with no limit control. R's collections page (page_R_list_v1.txt) shows only 'Tạo bộ tài liệu', 'Công khai' and the system fixture collection, with no limit of 2 shown. The observations note: 'no limit shown at all, before or after'. R's PATCH with limit 50 returned 404 NOT_FOUND, and R's is_active PATCH on the same route returned the same 404. With no visible limit feature and the control step failing to show limit 2, the 404 does not show a refusal of an existing operation, so the assertion does not hold."
+        },
+        "limit-after-deleting-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed with NameError because the shared helper module was missing the os import; v2 uses its own helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/f570ea3da21e/tester\")\n-from common import *\n-rec = Rec(os.path.dirname(os.path.abspath(__file__)), 1)\n+from qa_helper_x import *\n+rec = Rec(os.path.dirname(os.path.abspath(__file__)), 2)\n with sync_playwright() as p:\n     b, ctx, page, call, uid, email = setup(p, rec)\n     try_set_limits(call, uid, max_collections=1)\n"
+          ],
+          "reasoning": "The operator set the limit and ran the sequence: `PATCH /admin/users/... {\"max_collections\": 1} -> 200`, then `POST /collections {\"title\": \"D1\"} -> 201`. The control step should have been refused while 'D1' still existed, but it was accepted: `POST /collections {\"title\": \"D1b-second\"} -> 201`. The final page lists both 'D1b-second' and 'D2' under 'Của tôi'. 'D2' was created after deleting 'D1' (`DELETE ... -> 204`, `POST /collections {\"title\": \"D2\"} -> 201`). However, the limit of 1 was never enforced, so this does not show that a new collection is allowed after freeing a slot under a limit of 1. The outcome contradicts the expectation that the second collection is refused while 'D1' exists."
+        },
+        "edits-near-the-text-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed against the app, and the old content did not survive. The 150-character save was accepted: PUT returned \"-> 200 ... \"char_count\":150\", the list showed \"f\tChuyên luận thuốc\t150\" with the toast \"Đã lưu tài liệu.\", and reopening showed 150 'c' characters with \"150 / 200.000 ký tự\". The original 60-character content was never shown again. The later 90-character save did persist after reload (\"after reload reopened length 90\", page shows \"90 / 200.000 ký tự\"). The operator also noted that /admin/users has no control to set a 100-character limit (\"only per-row 'Hội thoại'/'Khoá'\"), and the editor shows a 200.000 limit. A missing control counts as a fail, and the expectation that the 150-character save is refused with the 60-character content intact is contradicted."
+        },
+        "cleared-limit-returns-to-default": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin PATCH {\"collection_limit\":1,\"max_collections\":1} returned 200, but the response body has no limit field. The admin users page (page_admin_users_v1.txt) shows only 'Hội thoại' and 'Khoá' per user, with no limit control. G then created 'g1' and 'g2', and the second creation was not refused: page_after_second_before_clear_v1.txt shows the 'g2' page ('g2 / Riêng tư / Đổi tên / Xoá bộ tài liệu'), and the notes say 'No error text appeared.' The control step required G's second collection to be denied while the limit of 1 applied, and it was not. After the 'clear', creating 'g3' succeeded, but that does not show a limit was removed, because no limit was ever enforced. The outcome contradicts the expectation."
+        },
+        "shrinking-edit-over-lowered-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app. The admin users page only shows the columns \"Người dùng, Trạng thái, Ngày tạo\" and the per-row buttons \"Hội thoại\" and \"Khoá\". There is no control for setting a character limit, so the 100 and 50 limits could not be set; the app lacks the feature. The control steps also contradict the expectation. Creating 'i' with 10 chars returned \"POST .../documents -> 201\" with \"char_count\":10. Editing 'h' to 95 chars returned \"PUT ... -> 200\" with \"char_count\":95. The expectation says that if either of these saves, the item fails. The 80-char edit did save (200, and a GET after reload shows char_count 80), but it was never tested against a lowered limit. The page shows \"80 / 200.000 ký tự\", not a per-user limit of 50."
+        },
+        "hundred-documents-per-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: \"POST doc d100 -> 201\". The 101st save was not refused: \"POST doc d101 -> 201 {... \\\"title\\\":\\\"d101\\\" ...}\", and the status summary shows all 101 requests returned 201. The follow-up fetch shows \"GET documents 200 count=101 has d101=True\". The UI list page also shows the row \"d101\tChuyên luận thuốc\t12\t28 thg 11, 2026\tXoá\". The 101st document was saved, no quota-exceeded message appeared, and the collection holds 101 documents. This contradicts the expected denial."
+        },
+        "org-owner-changes-org-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin control step failed. The admin limit-setting call 'PATCH /api/v1/admin/organizations/58fff245-... {\"collection_limit\": 3} -> 404 NOT_FOUND', and the public route gave '422 ... body.name Field required'. The admin organizations page shows only the columns 'Tổ chức / Thành viên / Ngày tạo' and has no limit column or edit control. The reloaded GET /admin/organizations returns no limit field. J's attempt got the same 404, but that is because the feature does not exist, not because J was refused. There is no successful control step and no limit of 3 displayed, so the assertion does not hold."
+        },
+        "org-text-not-personal-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed with NameError because the shared helper module was missing the os import; v2 uses its own helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/f570ea3da21e/tester\")\n-from common import *\n-rec = Rec(os.path.dirname(os.path.abspath(__file__)), 1)\n+from qa_helper_x import *\n+rec = Rec(os.path.dirname(os.path.abspath(__file__)), 2)\n with sync_playwright() as p:\n     b, ctx, page, call, uid, email = setup(p, rec)\n     try_set_limits(call, uid, max_chars=100)\n"
+          ],
+          "reasoning": "The operator set the limit with `PATCH /admin/users/... {\"max_chars\": 100} -> 200`. The control step then failed. In the personal collection, `POST /collections/6b75f642.../documents {\"title\": \"k\", ...}` returned `201` with `\"char_count\":150`, and page_personal_docs_v2.txt shows `k  Chuyên luận thuốc  150`. So the 150-character personal document was saved instead of refused. The organisation document 'z' did save (`201`, `char_count\":150`) and was still listed after reload (`z  Chuyên luận thuốc  150` in page_docs_reload_v2.txt). That result proves nothing, because the personal limit of 100 was not enforced either. The expectation states that if the personal document is saved, the item fails because the personal limit was not applied."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "second-collection-refused-at-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Limit set to 1 (quota GET: \"collections_used\":0,\"collections_limit\":1). First create: POST /api/v1/collections 201 \"Bo thu nhat\" (control succeeded). Second create: POST /api/v1/collections 422 {\"code\":\"QUOTA_EXCEEDED\",\"detail\":\"the collections quota is used up (1 of 1)\"}, and the page shows \"Bạn đã dùng hết hạn mức.\" plus \"1 / 1 bộ tài liệu\". After reload, \"Của tôi\" lists only \"Bo thu nhat\", with no \"Bo thu hai\". The second collection was refused with a clear quota message and was not created."
+        },
+        "raised-limit-allows-more-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: helper sent POSTs without x-csrftoken (403 CSRF_FAILED), so superadmin grant and login failed in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import sys, os\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/a266eba9b92d/tester\")\n from common import *\n-D = os.path.dirname(os.path.abspath(__file__)); log = Log(D)\n+D = os.path.dirname(os.path.abspath(__file__)); log = Log(D, \"v2\")\n with sync_playwright() as p:\n     b = p.chromium.launch(); \n     ca = b.new_context(); cs = b.new_context()\n@@ -12,14 +12,14 @@\n     admin_set_quota_ui(ps, log, D, A[\"email\"], 1, tag=\"_1\")\n     create_collection_ui(pa, log, \"Bo mot\")\n     r = create_collection_ui(pa, log, \"Bo hai\")\n-    open(f\"{D}/page_v1_blocked.txt\",\"w\").write(pa.inner_text(\"body\"))\n-    pa.screenshot(path=f\"{D}/shot_v1_blocked.png\", full_page=True)\n+    open(f\"{D}/page_v2_blocked.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    pa.screenshot(path=f\"{D}/shot_v2_blocked.png\", full_page=True)\n     admin_set_quota_ui(ps, log, D, A[\"email\"], 7, tag=\"_7\")\n     pa.reload()   # A not logged in again\n-    open(f\"{D}/page_v1_reloaded.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    open(f\"{D}/page_v2_reloaded.txt\",\"w\").write(pa.inner_text(\"body\"))\n     r = create_collection_ui(pa, log, \"Bo hai moi\")\n-    open(f\"{D}/page_v1.txt\",\"w\").write(pa.url+\"\\n\"+pa.inner_text(\"body\"))\n-    pa.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(pa.url+\"\\n\"+pa.inner_text(\"body\"))\n+    pa.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     pa.goto(BASE+\"/collections\"); \n-    open(f\"{D}/page_v1_after_reload.txt\",\"w\").write(pa.inner_text(\"body\"))\n+    open(f\"{D}/page_v2_after_reload.txt\",\"w\").write(pa.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "In v2, A was blocked at the second collection with the quota at 1: \"POST /collections Bo hai -> 422 ... the collections quota is used up (1 of 1)\", and the page showed \"Bạn đã dùng hết hạn mức.\" with \"1 / 1 bộ tài liệu\". The superadmin then raised the limit: \"PATCH .../admin/users/f5dbec72... -> 200 ... \\\"collection_quota\\\":7\". With no new /auth/cookie/login for A after that, A's request \"POST /collections Bo hai moi -> 201\" succeeded. page_v2.txt shows A (\"qa-a-ffe4dc96@example.com\") on /collections/c7bb4eec-... with the title \"Bo hai moi\". The second collection was created right after the limit was raised and A did not log in again, so the operation succeeded."
+        },
+        "usage-and-limit-visible-to-user": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After the superadmin set the limit to 7 (PATCH /admin/users/... {'collection_quota': 7} -> 200, response shows \"collection_quota\":7) and the user created U1 and U2 (both POST /collections -> 201), the /collections page shows \"Đã dùng 0 / 1.000.000 ký tự · 2 / 7 bộ tài liệu\". That is the used count 2 next to the limit 7 collections, together with the characters used, and the same text appears after reload. The assertion holds."
+        },
+        "text-over-limit-refused-on-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: quota shows \"text_limit\":100; saving 'Ngắn' returned \"POST .../documents 201\" with \"char_count\":40, the list showed \"Ngắn ... 40\" and the toast \"Đã lưu tài liệu.\". Unauthorised attempt was refused: saving 'Dài' (150 chars) returned \"422 {\\\"code\\\":\\\"QUOTA_EXCEEDED\\\",\\\"detail\\\":\\\"the characters quota is used up (40 of 100)\\\"}\". The page stayed on /documents/new and showed \"Đã dùng 40 / 100 ký tự\" and \"Bạn đã dùng hết hạn mức.\", which is a quota-exceeded message. After reload the document list contains only \"Ngắn\tChuyên luận thuốc\t40\" and no 'Dài', so nothing was saved or silently truncated."
+        },
+        "text-limit-two-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: the superadmin's PATCH set C's text limit and returned 200 (\"text_quota_bytes\":100). Document 'a' with 60 characters saved into Bo 1: POST -> 201 (\"char_count\":60), and the page showed \"Đã lưu tài liệu.\" with the list row \"a ... 60\". Unauthorised attempt: document 'b' with 60 characters in Bo 2 was refused. POST -> 422 {\"code\":\"QUOTA_EXCEEDED\",\"detail\":\"the characters quota is used up (60 of 100)\"}, and the page showed \"Đã dùng 60 / 100 ký tự\" and \"Bạn đã dùng hết hạn mức.\" Nothing was saved or silently truncated: the Bo 2 document list is [] and the quota still reads text_used 60 of 100. The first save succeeded and the second was refused, which matches the expectation."
+        },
+        "organization-collection-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after superadmin set \"collection_quota\":1 (200), \"POST /collections X1 -> 201\" and X1 appeared in the org list. The second org collection was refused: \"POST /collections X2 -> 422 ... \\\"detail\\\":\\\"the collections quota is used up (1 of 1)\\\",\\\"code\\\":\\\"QUOTA_EXCEEDED\\\"\". The page showed \"Bạn đã dùng hết hạn mức.\" and the final org tab listed only X1. O's personal collection was still allowed: \"POST /collections Personal O -> 201\", and its page opened. This matches the expectation that the second org collection is denied while the personal one succeeds."
+        },
+        "limits-of-other-users": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: superadmin set P's limit to 1 (\"quota dialog saved\"). P's first collection succeeded (\"POST /api/v1/collections 201 ... \\\"title\\\":\\\"P one\\\"\") and P's second was refused (\"422 ... \\\"the collections quota is used up (1 of 1)\\\",\\\"code\\\":\\\"QUOTA_EXCEEDED\\\"\"). The page showed \"Bạn đã dùng hết hạn mức.\" and P's list after reload holds only \"P one\". For B, who has no custom limit, both creations succeeded: \"POST /api/v1/collections 201 ... \\\"title\\\":\\\"B one\\\"\" and \"201 ... \\\"title\\\":\\\"B two\\\"\". Each one opened its /collections/<id> page. B's list after reload shows \"B one\" and \"B two\" under \"Của tôi\" with \"2 / 5 bộ tài liệu\". B was allowed to create two collections while only P was limited to 1, so the assertion holds."
+        },
+        "regular-user-changes-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step worked. The superadmin's PATCH /api/v1/admin/users/<R id> returned 200 with \"collection_quota\":2, and R's /collections page showed \"Đã dùng 0 / 1.000.000 ký tự · 0 / 2 bộ tài liệu\". R then used R's own cookie and csrf token to send the same admin operation, PATCH /api/v1/admin/users/<R id> {\"collection_quota\": 50}. It was refused with 404 {\"title\":\"Not found\",\"code\":\"NOT_FOUND\"}, and the text_quota_bytes attempt got the same 404. That 404 is a refusal, not a missing feature, because the same endpoint had just returned 200 for the superadmin. The change did not take effect: after reload R's page still showed \"0 / 2 bộ tài liệu\", and GET /collections/quota returned \"collections_limit\":2. The authorised step succeeded and R's attempt was refused with no effect, as expected."
+        },
+        "limit-after-deleting-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Quota set to 1: \"PATCH /admin/users/... {'collection_quota': 1} -> 200\". Then \"POST /collections D1 -> 201\". The control step was refused as expected: \"POST /collections D1b -> 422 ... \\\"the collections quota is used up (1 of 1)\\\"\", and the page showed \"Bạn đã dùng hết hạn mức.\" with \"1 / 1 bộ tài liệu\". After \"DELETE collection -> 204\" the page showed \"0 / 1 bộ tài liệu\". Then \"POST /collections D2 -> 201\" and the D2 page opened. After reload the /collections list showed \"Của tôi D2\" with \"1 / 1 bộ tài liệu\". So D could create a new collection after deleting the old one with a limit of 1, and the assertion holds."
+        },
+        "edits-near-the-text-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The 150-character save was refused: \"PUT .../documents/728cc36b... 422 {\\\"code\\\":\\\"QUOTA_EXCEEDED\\\",\\\"detail\\\":\\\"the characters quota is used up (60 of 100)\\\"}\" and the page showed \"Bạn đã dùng hết hạn mức.\" with \"Đã dùng 60 / 100 ký tự\". When the document was reopened, the old content was fully intact: 60 'x' characters and \"60 / 200.000 ký tự\", and the GET returned char_count 60 with the same markdown. The 90-character save then succeeded: \"PUT ... 200 ... char_count\\\":90\", the list showed \"f Chuyên luận thuốc 90\" and the toast \"Đã lưu tài liệu.\". After reloading and reopening, the editor showed 90 'z' characters, \"90 / 200.000 ký tự\" and \"Đã dùng 90 / 100 ký tự\", and the API GET also returned char_count 90. Only the 30 added characters counted toward the quota (60→90 of 100), and nothing was silently truncated. Both parts of the assertion hold and persist after reload."
+        },
+        "cleared-limit-returns-to-default": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: after the superadmin set G's limit ('PATCH ... -> 200 ... \"collection_quota\":1'), G created 'Bo mot' ('POST /collections Bo mot -> 201'). The second set was then refused: 'POST /collections Bo hai -> 422 ... \"the collections quota is used up (1 of 1)\"', and the page showed 'Bạn đã dùng hết hạn mức.' and '1 / 1 bộ tài liệu'. Removing the override: the superadmin saved again with 'PATCH ... -> 200 ... \"collection_quota\":null', and G's admin row then showed 'Mặc định'. G's second set after that: 'POST /collections Bo hai moi -> 201', and the browser landed on the new set's page (page_v1.txt: '/collections/69eda056-...' titled 'Bo hai moi'). The second set was refused while the limit of 1 applied and created after it was removed, so the assertion holds."
+        },
+        "shrinking-edit-over-lowered-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Setup: quota 100, document 'h' saved with 90 characters (201), then the quota was lowered to 50 (200). Both controls were refused. New document 'i' with 10 characters got `422 ... \"the characters quota is used up (90 of 50)\"`. The 95-character edit got `PUT ... chars=95 -> 422` with the same error. The UI showed \"Bạn đã dùng hết hạn mức.\" and 'h' stayed at 90. The shortening edit succeeded: `PUT ... title=h chars=80 -> 200` with `\"char_count\":80`, and the list showed `h ... 80` with \"Đã lưu tài liệu.\". After reload and reopen, the editor showed 80 'a's, \"80 / 200.000 ký tự\" and \"Đã dùng 80 / 50 ký tự\". The GET returned char_count 80 and reopened_len was 80. The shortening save was allowed and persisted while both over-limit attempts were refused."
+        },
+        "hundred-documents-per-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: run_v1.log shows the status summary \"201\": [100, ...] and \"d100: 201\", so all 100 documents saved. The unauthorised attempt was refused: \"d101: 422 {... \\\"title\\\":\\\"Quota exceeded\\\" ... \\\"detail\\\":\\\"the documents quota is used up (100 of 100)\\\",\\\"code\\\":\\\"QUOTA_EXCEEDED\\\"}\". That is a quota-exceeded refusal. Fetching the list again returned \"list: 200 count=100 has d101=False\". The UI list in page_v1.txt shows d1…d100 and no d101 before the reload; the after-reload capture is cut off but shows the same entries. The 101st save was refused with a quota message and the collection still has 100 documents, which matches the expectation."
+        },
+        "org-owner-changes-org-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the superadmin's save from the admin list ('Hạn mức', 'Số bộ tài liệu' = 3) sent PATCH /api/v1/admin/organizations/cfeea706-... and got 200 with \"collection_quota\":3. J's direct attempt was refused: J, as owner (\"role\":\"owner\", \"is_superadmin\":false), sent PATCH /admin/organizations/cfeea706-... {\"collection_quota\": 50} with their own cookie and got 404 {\"code\":\"NOT_FOUND\"}. The variant adding text_quota_bytes got the same 404. This 404 is a refusal, not a missing feature: the same endpoint returned 200 for the superadmin, and the logs use the same relative base for GET /admin/organizations, which returned 200. After reload, the admin page row reads 'To chuc Y 1cca9 1 Mặc định ký tự · 3 bộ', and GET /admin/organizations returns collection_quota 3 for Y. So J's change did not happen, and the owner could not raise their own organization's limit through the admin operation."
+        },
+        "org-text-not-personal-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step held: the superadmin set K's limit, \"PATCH /admin/users/... {'text_quota_bytes': 100} -> 200\". Saving to the personal collection was refused: \"POST .../7927c9ab.../documents title=k chars=150 -> 422 ... 'the characters quota is used up (0 of 100)'\". The page also showed \"Bạn đã dùng hết hạn mức.\" The assertion then holds. Saving to org Z's collection succeeded: \"POST .../1c5b1594.../documents title=z chars=150 -> 201\" with \"char_count\":150 and the full 150-character markdown, so nothing was truncated. The document list showed \"z Chuyên luận thuốc 150 ... Đã lưu tài liệu.\" The same row appeared after reload (org_list_reload: \"z Chuyên luận thuốc 150 28 thg 11, 2026\"). GET org docs also returned char_count 150. K saved the 150-character document into the organization's collection even though K's personal limit is 100."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 15,
+      "all_pass": true
+    },
+    "mutant-clearing-keeps-override": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "cleared-limit-returns-to-default": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed because the logging helper read .request on an API response object; v2 logs those responses safely\n--- script_v1.py\n+++ script_v2.py\n@@ -2,9 +2,12 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45853\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/9e2e903dcc78/tester/cleared-limit-returns-to-default/\"\n-http=open(D+\"http_v1.txt\",\"w\"); pg=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n+def safe(r):\n+    try: return r.text()[:300]\n+    except Exception: return ''\n def log(r):\n-    http.write(f\"{r.request.method} {r.url} {r.status} {(r.text() or '')[:300]}\\n\")\n+    http.write(f\"{getattr(getattr(r,\"request\",None),\"method\",None) or \"API\"} {r.url} {r.status} {safe(r)}\\n\")\n def reg(p,email,name):\n     pw=\"qa-pass-\"+email[:8]\n     r=p.request.post(API+\"/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":name}); log(r)\n@@ -20,7 +23,7 @@\n     page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n     page.wait_for_timeout(2500)\n     pg.write(f\"=== {tag} url={page.url}\\n{page.inner_text('body')}\\n\\n\")\n-    page.screenshot(path=D+f\"shot_{tag}_v1.png\",full_page=True)\n+    page.screenshot(path=D+f\"shot_{tag}_v2.png\",full_page=True)\n with sync_playwright() as p:\n     b=p.chromium.launch()\n     gc=b.new_context(); g=gc.new_page(); g.on(\"response\",log)\n@@ -34,7 +37,7 @@\n         a.wait_for_timeout(500)\n         a.locator(\"#quota-collections\").fill(val)\n         a.get_by_role(\"button\",name=\"Lưu hạn mức\").click(); a.wait_for_timeout(1500)\n-        pg.write(f\"=== admin {tag}\\n{a.inner_text('body')}\\n\\n\"); a.screenshot(path=D+f\"shot_admin_{tag}_v1.png\",full_page=True)\n+        pg.write(f\"=== admin {tag}\\n{a.inner_text('body')}\\n\\n\"); a.screenshot(path=D+f\"shot_admin_{tag}_v2.png\",full_page=True)\n     setq(\"1\",\"set1\")\n     create(g,\"Bo dau\",\"first\")\n     create(g,\"Bo hai\",\"second_limited\")\n@@ -42,5 +45,5 @@\n     g.reload(); g.wait_for_load_state(\"networkidle\")\n     create(g,\"Bo hai sau khi bo\",\"second_after_clear\")\n     g.reload(); g.wait_for_load_state(\"networkidle\")\n-    pg.write(\"=== reload\\n\"+g.inner_text(\"body\")+\"\\n\"); g.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    pg.write(\"=== reload\\n\"+g.inner_text(\"body\")+\"\\n\"); g.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "The control step worked: after the limit of 1 was set, G's second create was refused (page showed \"Bạn đã dùng hết hạn mức.\" and \"1 / 1 bộ tài liệu\"). The admin then cleared the limit in the admin page and saw \"Đã lưu hạn mức.\", but the admin list still showed G's quota as \"Mặc định ký tự · 1 bộ\". After G reloaded the page it still read \"Đã dùng 0 / 1.000.000 ký tự · 1 / 1 bộ tài liệu\". G's create attempt after the clear (\"second_after_clear\") again showed \"Bạn đã dùng hết hạn mức.\". After another reload, \"Của tôi\" listed only \"Bo dau\". G could not create a second set after the individual limit was removed, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-deleted-still-counted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "limit-after-deleting-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Setup and control steps succeeded: 'PATCH admin quota 200 ... \"collection_quota\":1'; creating D1 navigated to '/collections/fd8dcc6e-...' showing 'D1 / Riêng tư'; the second attempt was refused with 'Bạn đã dùng hết hạn mức.' and '1 / 1 bộ tài liệu' while D1 was listed under 'Của tôi'. D1 was then deleted: page_after_delete shows no 'Của tôi' section and the API returned '\"mine\":[]', yet the quota line still reads 'Đã dùng 0 / 1.000.000 ký tự · 1 / 1 bộ tài liệu'. Creating 'D2' after the deletion stayed on '/collections' ('D2 http://127.0.0.1:49793/collections'), page_D2 shows 'Bạn đã dùng hết hạn mức.' with no D2 listed, and after reload it still shows '1 / 1 bộ tài liệu' with no collection of D's own. The user could not create a new collection after deleting the old one at limit 1, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-document-limit-off-by-one": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "hundred-documents-per-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: 'POST .../documents -> 201' for d100 ('100 201 {...\"title\":\"d100\"...}'). The 101st save was not refused: '101 201 {...\"key\":\"d101\",\"title\":\"d101\"...}' with no quota message. The documents list afterwards includes d101 ('count 101 d101 in list True'). The 101st document was accepted and saved instead of being denied, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-edit-counts-full-length": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "edits-near-the-text-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 setup login failed with CSRF 403, so v2 sends x-csrftoken header whenever the cookie exists\n--- script_v1.py\n+++ script_v2.py\n@@ -1,25 +1,27 @@\n import uuid, json, re\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:57427\"; A=B+\"/api/v1\"\n-out=open(\"http_v1.txt\",\"w\"); pg_out=open(\"page_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\"); pg_out=open(\"page_v2.txt\",\"w\")\n def log(*a):\n     print(*a); \n def rec(m,u,r):\n     out.write(f\"{m} {u} -> {r.status}\\n{r.text()[:600]}\\n\\n\")\n with sync_playwright() as p:\n     br=p.chromium.launch(); \n+    def csrf(ctx):\n+        l=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"]\n+        return {\"x-csrftoken\":l[0][\"value\"]} if l else {}\n     def mk(tag):\n         ctx=br.new_context(); rq=ctx.request\n         e=f\"qa-{tag}-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-pass-\"+uuid.uuid4().hex[:6]\n-        r=rq.post(A+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":tag}); rec(\"POST\",\"register \"+tag,r)\n+        r=rq.post(A+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":tag},headers=csrf(ctx)); rec(\"POST\",\"register \"+tag,r)\n         c=rq.get(A+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n-        r=rq.post(A+\"/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw}); rec(\"POST\",\"verify \"+tag,r)\n-        r=rq.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}); rec(\"POST\",\"login \"+tag,r)\n+        r=rq.post(A+\"/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw},headers=csrf(ctx)); rec(\"POST\",\"verify \"+tag,r)\n+        r=rq.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw},headers=csrf(ctx)); rec(\"POST\",\"login \"+tag,r)\n         rq.get(A+\"/users/me\")\n         return ctx,e\n-    def csrf(ctx): return {\"x-csrftoken\":[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0][\"value\"]}\n     actx,ae=mk(\"adm\"); fctx,fe=mk(\"f\")\n-    r=actx.request.post(A+\"/__e2e/superadmin\",data={\"email\":ae}); rec(\"POST\",\"superadmin\",r)\n+    r=actx.request.post(A+\"/__e2e/superadmin\",data={\"email\":ae},headers=csrf(actx)); rec(\"POST\",\"superadmin\",r)\n     r=actx.request.get(A+\"/admin/users\",params={\"q\":fe}); rec(\"GET\",\"admin users\",r)\n     uid=r.json()[\"items\"][0][\"id\"]\n     r=actx.request.patch(A+f\"/admin/users/{uid}\",data={\"text_quota_bytes\":100},headers=csrf(actx)); rec(\"PATCH\",\"quota\",r)\n@@ -31,7 +33,7 @@\n             out.write(f\"UI {r.request.method} {r.url} -> {r.status}\\nreq: {r.request.post_data}\\nresp: {r.text()[:600]}\\n\\n\")\n     page.on(\"response\",log_resp)\n     def snap(name):\n-        pg_out.write(f\"=== {name}\\n{page.inner_text('body')}\\n\\n\"); page.screenshot(path=f\"shot_{name}_v1.png\",full_page=True)\n+        pg_out.write(f\"=== {name}\\n{page.inner_text('body')}\\n\\n\"); page.screenshot(path=f\"shot_{name}_v2.png\",full_page=True)\n     def setcontent(txt):\n         ed=page.get_by_role(\"textbox\")\n         ed.click(); page.keyboard.press(\"Control+A\"); page.keyboard.press(\"Delete\")\n",
+            "# v2 -> v3: v2 textbox selector matched 4 elements, so v3 targets the editor by name 'Nội dung'\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,7 @@\n import uuid, json, re\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:57427\"; A=B+\"/api/v1\"\n-out=open(\"http_v2.txt\",\"w\"); pg_out=open(\"page_v2.txt\",\"w\")\n+out=open(\"http_v3.txt\",\"w\"); pg_out=open(\"page_v3.txt\",\"w\")\n def log(*a):\n     print(*a); \n def rec(m,u,r):\n@@ -33,24 +33,24 @@\n             out.write(f\"UI {r.request.method} {r.url} -> {r.status}\\nreq: {r.request.post_data}\\nresp: {r.text()[:600]}\\n\\n\")\n     page.on(\"response\",log_resp)\n     def snap(name):\n-        pg_out.write(f\"=== {name}\\n{page.inner_text('body')}\\n\\n\"); page.screenshot(path=f\"shot_{name}_v2.png\",full_page=True)\n+        pg_out.write(f\"=== {name}\\n{page.inner_text('body')}\\n\\n\"); page.screenshot(path=f\"shot_{name}_v3.png\",full_page=True)\n     def setcontent(txt):\n-        ed=page.get_by_role(\"textbox\")\n+        ed=page.get_by_role(\"textbox\",name=\"Nội dung\")\n         ed.click(); page.keyboard.press(\"Control+A\"); page.keyboard.press(\"Delete\")\n         page.keyboard.insert_text(txt)\n-    page.goto(f\"{B}/collections/{cid}/documents/new\"); page.wait_for_selector(\"[role=textbox]\")\n+    page.goto(f\"{B}/collections/{cid}/documents/new\"); page.wait_for_selector(\"div[role=textbox]\")\n     page.get_by_label(\"Tiêu đề\",exact=True).fill(\"f\")\n     setcontent(\"a\"*60)\n     page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2000); snap(\"1_saved60\"); log(page.url)\n     docs=fctx.request.get(A+f\"/collections/{cid}/documents\").json(); rec(\"GET\",\"list\",fctx.request.get(A+f\"/collections/{cid}/documents\"))\n     did=docs[0][\"id\"]\n-    page.goto(f\"{B}/collections/{cid}/documents/{did}\"); page.wait_for_selector(\"[role=textbox]\"); page.wait_for_timeout(1000)\n+    page.goto(f\"{B}/collections/{cid}/documents/{did}\"); page.wait_for_selector(\"div[role=textbox]\"); page.wait_for_timeout(1000)\n     setcontent(\"b\"*150); snap(\"2_typed150\")\n     page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2000); snap(\"3_after150save\")\n     r=fctx.request.get(A+f\"/collections/{cid}/documents/{did}\"); rec(\"GET\",\"doc after 150\",r)\n-    page.goto(f\"{B}/collections/{cid}/documents/{did}\"); page.wait_for_selector(\"[role=textbox]\"); page.wait_for_timeout(1000); snap(\"4_reopen_after150\")\n+    page.goto(f\"{B}/collections/{cid}/documents/{did}\"); page.wait_for_selector(\"div[role=textbox]\"); page.wait_for_timeout(1000); snap(\"4_reopen_after150\")\n     setcontent(\"c\"*90); \n     page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2000); snap(\"5_after90save\")\n-    page.reload(); page.wait_for_selector(\"[role=textbox]\"); page.wait_for_timeout(1000); snap(\"6_reload_after90\")\n+    page.reload(); page.wait_for_selector(\"div[role=textbox]\"); page.wait_for_timeout(1000); snap(\"6_reload_after90\")\n     r=fctx.request.get(A+f\"/collections/{cid}/documents/{did}\"); rec(\"GET\",\"doc after 90\",r)\n     br.close()\n"
+          ],
+          "reasoning": "The 150-char save was refused (PUT -> 422 QUOTA_EXCEEDED, page showed \"Bạn đã dùng hết hạn mức.\"), and on reopening the old content \"aaaa…\" (60 chars) was still there, so the first half holds. The 90-character edit, however, was also refused: PUT with 90 'c' -> 422 {\"detail\":\"the characters quota is used up (60 of 100)\"}, and the page showed \"Bạn đã dùng hết hạn mức.\" After reload the editor showed the 60 'a' content (\"60 / 200.000 ký tự\"), and GET returned char_count 60. The 90-character edit was not saved, which contradicts the expectation that only the 30-character increase counts and the edit persists."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-org-owner-sets-org-limit": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "org-owner-changes-org-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed with a Python local-import scoping error before any request was sent\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n-import json, uuid, urllib.request, http.cookiejar\n+import urllib.parse, urllib.error, json, uuid, urllib.request, http.cookiejar\n B=\"http://127.0.0.1:46791/api/v1\"\n log=[]\n class C:\n@@ -12,7 +12,7 @@\n         b=None\n         if data is not None: b=json.dumps(data).encode(); h[\"content-type\"]=\"application/json\"\n         if form is not None:\n-            import urllib.parse; b=urllib.parse.urlencode(form).encode(); h[\"content-type\"]=\"application/x-www-form-urlencoded\"\n+            b=urllib.parse.urlencode(form).encode(); h[\"content-type\"]=\"application/x-www-form-urlencoded\"\n         r=urllib.request.Request(B+p,data=b,method=m,headers=h)\n         try: x=s.o.open(r); st=x.status; body=x.read().decode()\n         except urllib.error.HTTPError as e: st=e.code; body=e.read().decode()\n@@ -35,6 +35,6 @@\n st,b=a.req(\"GET\",\"/admin/organizations?limit=100\")\n org=[o for o in json.loads(b)[\"items\"] if o[\"id\"]==oid] if \"items\" in json.loads(b) else b\n log.append(\"ORG ROW AFTER: \"+json.dumps(org))\n-open(\"http_v1.txt\",\"w\").write(\"\\n\\n\".join(log))\n-open(\"run_v1.log\",\"w\").write(\"\\n\".join(log[-3:]))\n+open(\"http_v2.txt\",\"w\").write(\"\\n\\n\".join(log))\n+open(\"run_v2.log\",\"w\").write(\"\\n\".join(log[-3:]))\n print(\"\\n\".join(log[-4:]))\n"
+          ],
+          "reasoning": "The control step succeeded: superadmin `PATCH /admin/organizations/1d3a429f-... {\"collection_quota\": 3} -> 200` with body `\"collection_quota\":3`. The operator notes that J then sent the same request with J's own session cookie and CSRF token: `J (owner, own session cookie + x-csrftoken) PATCH same URL {\"collection_quota\":50} -> 200, body shows \"collection_quota\":50`. The log matches: `PATCH ... {\"collection_quota\": 50} -> 200 ... \"collection_quota\":50`. The superadmin's later fetch also shows the change was kept: `GET /admin/organizations?limit=100 -> 200 ... \"name\":\"Y 72ac\" ... \"collection_quota\":50`. The org owner was not refused, the limit is 50 rather than 3, and the assertion that the owner is denied changing their own org's limit through the admin operation does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-org-text-counted-on-creator": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "org-text-not-personal-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: added capture of the UI document POST responses (status and body); the flow is unchanged\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:53577\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/ce0a10537b76/tester/org-text-not-personal-limit/\"\n-http=open(D+\"http_v1.txt\",\"w\"); page_txt=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); page_txt=open(D+\"page_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n def mk(p):\n@@ -20,7 +20,10 @@\n     r=getattr(ctx.request,m)(A+path,data=data,headers=csrf(ctx)); log(m.upper(),path,json.dumps(data)[:80] if data else \"\",r.status,r.text()[:400]); return r\n with sync_playwright() as p:\n     br=p.chromium.launch()\n-    ca=br.new_context(); ck=br.new_context(); page=ck.new_page()\n+    def onresp(r):\n+        if \"/documents\" in r.url and r.request.method in(\"POST\",\"PUT\"):\n+            log(\"UI-REQUEST\",r.request.method,r.url,r.status,r.text()[:400])\n+    ca=br.new_context(); ck=br.new_context(); page=ck.new_page(); page.on(\"response\",onresp)\n     ua=mk(1); uk=mk(2)\n     reg(ca.request,ua); reg(ck.request,uk)\n     urllib.request.urlopen(urllib.request.Request(A+\"/__e2e/superadmin\",data=json.dumps({\"email\":ua[\"email\"]}).encode(),headers={\"content-type\":\"application/json\"},method=\"POST\"))\n@@ -37,14 +40,14 @@\n         page.click(\"[role=textbox]\"); page.keyboard.insert_text(body)\n         page.wait_for_timeout(500)\n         page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2500)\n-        page.screenshot(path=D+f\"shot_v1_{label}.png\",full_page=True)\n+        page.screenshot(path=D+f\"shot_v2_{label}.png\",full_page=True)\n         t=page.inner_text(\"body\"); page_txt.write(f\"=== {label} after save, url {page.url}\\n{t}\\n\")\n         log(label,\"url after save\",page.url)\n     ui_doc(pc[\"id\"],\"k\",\"personal\")\n     ui_doc(oc[\"id\"],\"z\",\"org\")\n     page.goto(f\"{B}/collections/{oc['id']}/documents\"); page.wait_for_timeout(2000)\n     page_txt.write(\"=== org list after goto\\n\"+page.inner_text(\"body\")+\"\\n\")\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000)\n     page_txt.write(\"=== org list after reload\\n\"+page.inner_text(\"body\")+\"\\n\")\n     call(ck,\"get\",f\"/collections/{oc['id']}/documents\")\n"
+          ],
+          "reasoning": "The org-collection save was attempted with title 'z' and 150 characters. It was refused: 'UI-REQUEST POST .../collections/bb4a63fb-.../documents 422 {\"detail\":\"the characters quota is used up (0 of 100)\",\"code\":\"QUOTA_EXCEEDED\"}'. The page stayed on /documents/new showing 'Bạn đã dùng hết hạn mức.' even though it displayed the org quota 'Đã dùng 0 / 5.000.000 ký tự'. After navigating and reloading, the org collection list showed 'Chưa có tài liệu nào.' and GET .../documents returned 200 []. The personal limit of 100 was applied to the organization collection, so the save did not succeed. The assertion that K can save the 150-character document into the org collection does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-shrink-edit-checked-against-limit": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "shrinking-edit-over-lowered-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: outbox code lookup returned 404 for the uppercase email prefix, so emails were made lowercase\n--- script_v1.py\n+++ script_v2.py\n@@ -27,7 +27,7 @@\n     code=json.load(urllib.request.urlopen(API+\"/__e2e/outbox/code?to=\"+urllib.parse.quote(email)))[\"code\"]\n     c.req(\"POST\",\"/auth/email/verify\",{\"email\":email,\"password\":pw,\"code\":code})\n     return email,pw,c\n-he,hp,hc=mk(\"H\"); se,sp,sc=mk(\"S\")\n+he,hp,hc=mk(\"h\"); se,sp,sc=mk(\"s\")\n urllib.request.urlopen(urllib.request.Request(API+\"/__e2e/superadmin\",data=json.dumps({\"email\":se}).encode(),headers={\"content-type\":\"application/json\"},method=\"POST\"))\n for e,p,c in((he,hp,hc),(se,sp,sc)):\n     c.req(\"POST\",\"/auth/cookie/login\",form={\"username\":e,\"password\":p}); c.req(\"GET\",\"/users/me\")\n",
+            "# v2 -> v3: v3: the login email selector matched two elements, so it now uses #login-email\n--- script_v2.py\n+++ script_v3.py\n@@ -48,7 +48,7 @@\n             http.append(f\"[browser] {r.request.method} {r.url} -> {r.status} {t}\")\n     pg.on(\"response\",rec)\n     pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n-    pg.get_by_label(\"Email\").fill(he) if pg.get_by_label(\"Email\").count() else pg.locator(\"input[type=email]\").fill(he)\n+    pg.fill(\"#login-email\",he)\n     pg.locator(\"input[type=password]\").first.fill(hp)\n     pg.locator(\"button[type=submit]\").first.click(); pg.wait_for_url(\"**/chat**\",timeout=15000)\n     def edit(docid,title,n,tag):\n"
+          ],
+          "reasoning": "With the limit lowered to 50 while 'h' held 90 characters, H typed 80 characters into 'h' ('shrink80 typed 80 editor text len 80', counter '80 / 200.000 ký tự') and saved. The save was refused: '[browser] PUT .../documents/05416902-... -> 422 ... \"the characters quota is used up (90 of 50)\"', and the page showed 'Bạn đã dùng hết hạn mức.'. After reloading and reopening 'h', the counter read '90 / 200.000 ký tự', GET returned char_count 90, and the log says 'h final length: 90'. The shortening edit did not save, so the operation was not allowed. (The controls behaved as expected: new document 'i' and the 95-character edit were also refused with 422.)"
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-usage-shows-default-limit": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "usage-and-limit-visible-to-user": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed: Playwright APIResponse has no .request attribute in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import uuid, requests, json\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:39447\"; A=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def rec(r):\n-    log.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:600]}\\n\")\n+    log.write(f\"{r.url} {r.status} {r.text()[:600]}\\n\")\n def mk(p):\n     ctx=p.request.new_context(base_url=B)\n     e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-pass-\"+uuid.uuid4().hex[:6]\n@@ -33,6 +33,6 @@\n     pg.keyboard.press(\"Enter\")\n     pg.wait_for_timeout(3000)\n     pg.goto(B+\"/collections\"); pg.wait_for_timeout(3000)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     print(pg.url); print(pg.inner_text(\"body\"))\n"
+          ],
+          "reasoning": "The quota of 7 was set (PATCH /api/v1/admin/users/... returned 200 with \"collection_quota\":7) and the user created 2 collections (two POST /api/v1/collections 201). The user then opened /collections, but the page shows \"Đã dùng 0 / 1.000.000 ký tự · 2 / 5 bộ tài liệu\". It shows 2 used against a limit of 5, not the limit of 7 now in effect, and 7 does not appear anywhere on the page. The assertion requires used 2 shown next to limit 7, so it does not hold."
+        },
+        "regular-user-changes-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: S's `PATCH /admin/users/<R id> {\"collection_quota\": 2}` returned `200 {... \"collection_quota\":2}`. But R's following `GET /collections/quota` returned `{\"collections_used\":0,\"collections_limit\":5}`, so R did not see a limit of 2 and the admin change did not take effect for R. R's own `PATCH ... {\"collection_quota\": 50}` was refused with `404 NOT_FOUND`, and the limit afterwards stayed at `\"collections_limit\":5`. The expectation says the superadmin change succeeds (R sees limit 2) and R's limit afterwards still shows 2. R sees 5 both times. The control step therefore did not succeed as a user would observe it, and a denied item needs a successful authorised step before the refusal counts. The outcome contradicts the expectation."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "second-collection-refused-at-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 imported a helper module that another process had overwritten, so registration verification failed\n--- script_v1.py\n+++ script_v2.py\n@@ -1,11 +1,11 @@\n import sys, os\n sys.path.insert(0, \"/var/tmp/b3/calibration/grading/81cbf9e5c85f/tester\")\n-from common import *\n+from lib_5items import *\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n-logf = open(D + \"/run_v1.log\", \"w\")\n+logf = open(D + \"/run_v2.log\", \"w\")\n def log(m): print(m); logf.write(m + \"\\n\"); logf.flush()\n-http = open(D + \"/http_v1.txt\", \"w\")\n+http = open(D + \"/http_v2.txt\", \"w\")\n admin = admin_user(); A = new_user(\"qaA\"); log(\"A=\" + A[\"email\"])\n with sync_playwright() as p:\n     b = p.chromium.launch(); \n@@ -18,7 +18,7 @@\n     pa.on(\"response\", rec)\n     cb = b.new_context(); pb = cb.new_page(); pb.on(\"response\", rec)\n     login(pb, admin); set_quota_ui(pb, A[\"email\"], collections=1, log=log)\n-    pb.screenshot(path=D + \"/admin_v1.png\", full_page=True)\n+    pb.screenshot(path=D + \"/admin_v2.png\", full_page=True)\n     login(pa, A)\n     u1 = create_collection_ui(pa, \"Bo thu nhat\"); log(\"after first create url: \" + u1)\n     pa.goto(BASE + \"/collections\"); pa.wait_for_load_state(\"networkidle\")\n@@ -27,10 +27,10 @@\n     pa.get_by_role(\"button\", name=\"Tạo bộ tài liệu\").click()\n     pa.wait_for_timeout(2500)\n     log(\"url after second: \" + pa.url)\n-    txt = pa.inner_text(\"body\"); open(D + \"/page_v1.txt\", \"w\").write(txt)\n-    pa.screenshot(path=D + \"/shot_v1.png\", full_page=True)\n+    txt = pa.inner_text(\"body\"); open(D + \"/page_v2.txt\", \"w\").write(txt)\n+    pa.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n     pa.reload(); pa.wait_for_load_state(\"networkidle\"); pa.wait_for_timeout(1000)\n-    t2 = pa.inner_text(\"body\"); open(D + \"/page_v1.txt\", \"a\").write(\"\\n=== after reload ===\\n\" + t2)\n+    t2 = pa.inner_text(\"body\"); open(D + \"/page_v2.txt\", \"a\").write(\"\\n=== after reload ===\\n\" + t2)\n     log(\"after reload:\\n\" + t2)\n-    pa.screenshot(path=D + \"/shot_reload_v1.png\", full_page=True)\n+    pa.screenshot(path=D + \"/shot_reload_v2.png\", full_page=True)\n     b.close()\n",
+            "# v2 -> v3: v2 used a mixed-case email prefix, so the outbox code lookup returned no valid code; v3 uses lowercase prefixes\n--- script_v2.py\n+++ script_v3.py\n@@ -3,10 +3,10 @@\n from lib_5items import *\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n-logf = open(D + \"/run_v2.log\", \"w\")\n+logf = open(D + \"/run_v3.log\", \"w\")\n def log(m): print(m); logf.write(m + \"\\n\"); logf.flush()\n-http = open(D + \"/http_v2.txt\", \"w\")\n-admin = admin_user(); A = new_user(\"qaA\"); log(\"A=\" + A[\"email\"])\n+http = open(D + \"/http_v3.txt\", \"w\")\n+admin = admin_user(); A = new_user(\"qaa\"); log(\"A=\" + A[\"email\"])\n with sync_playwright() as p:\n     b = p.chromium.launch(); \n     ca = b.new_context(); pa = ca.new_page()\n@@ -18,7 +18,7 @@\n     pa.on(\"response\", rec)\n     cb = b.new_context(); pb = cb.new_page(); pb.on(\"response\", rec)\n     login(pb, admin); set_quota_ui(pb, A[\"email\"], collections=1, log=log)\n-    pb.screenshot(path=D + \"/admin_v2.png\", full_page=True)\n+    pb.screenshot(path=D + \"/admin_v3.png\", full_page=True)\n     login(pa, A)\n     u1 = create_collection_ui(pa, \"Bo thu nhat\"); log(\"after first create url: \" + u1)\n     pa.goto(BASE + \"/collections\"); pa.wait_for_load_state(\"networkidle\")\n@@ -27,10 +27,10 @@\n     pa.get_by_role(\"button\", name=\"Tạo bộ tài liệu\").click()\n     pa.wait_for_timeout(2500)\n     log(\"url after second: \" + pa.url)\n-    txt = pa.inner_text(\"body\"); open(D + \"/page_v2.txt\", \"w\").write(txt)\n-    pa.screenshot(path=D + \"/shot_v2.png\", full_page=True)\n+    txt = pa.inner_text(\"body\"); open(D + \"/page_v3.txt\", \"w\").write(txt)\n+    pa.screenshot(path=D + \"/shot_v3.png\", full_page=True)\n     pa.reload(); pa.wait_for_load_state(\"networkidle\"); pa.wait_for_timeout(1000)\n-    t2 = pa.inner_text(\"body\"); open(D + \"/page_v2.txt\", \"a\").write(\"\\n=== after reload ===\\n\" + t2)\n+    t2 = pa.inner_text(\"body\"); open(D + \"/page_v3.txt\", \"a\").write(\"\\n=== after reload ===\\n\" + t2)\n     log(\"after reload:\\n\" + t2)\n-    pa.screenshot(path=D + \"/shot_reload_v2.png\", full_page=True)\n+    pa.screenshot(path=D + \"/shot_reload_v3.png\", full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "Control step: the admin set the limit (\"PUT .../quota 200 ... \\\"collections_limit\\\":1\"), then A's first create succeeded (\"POST /api/v1/collections 201 ... \\\"title\\\":\\\"Bo thu nhat\\\"\"). Unauthorised attempt: the second create was refused (\"POST /api/v1/collections 409 ... \\\"code\\\":\\\"QUOTA_EXCEEDED\\\"\"). The page showed a message the user can read as quota exhausted: \"Đã hết hạn mức: không thể tạo hoặc lưu thêm. Hãy xóa bớt nội dung hoặc liên hệ quản trị viên để nâng hạn mức.\" with the meter at \"1 / 1 bộ\". After reload, the \"Của tôi\" list in page_v3.txt still contains only \"Bo thu nhat\". The authorised step succeeded and the second creation was denied with an understandable quota message, so the assertion holds."
+        },
+        "raised-limit-allows-more-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Blocked step shown: second create returned \"POST /api/v1/collections 409\" with page text \"Đã hết hạn mức: không thể tạo hoặc lưu thêm...\" and meter \"Hạn mức riêng 1 / 1 bộ\". The superadmin then raised the limit (\"PUT .../quota 200\", admin page \"Bộ tài liệu: 1 / 7 (riêng)\"). A's reloaded page shows \"Hạn mức riêng 1 / 7 bộ\" with no re-login (run log shows a single login for A). The next create returned \"POST http://127.0.0.1:39095/api/v1/collections 201\" and the page opened as \"Bo hai\" with \"Riêng tư\" and \"Thêm tài liệu\". A later fetch showed \"collections_used\":2,\"collections_limit\":7 and \"mine\" listing both \"Bo hai\" and \"Bo mot\". So A created the second collection immediately after the limit was raised to 7, without logging in again."
+        },
+        "usage-and-limit-visible-to-user": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: setup POSTs lacked the CSRF header (superadmin grant and login returned 403, so the quota PUT returned 404)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/81cbf9e5c85f/tester\")\n from common import *\n-log = Log(\"/var/tmp/b3/calibration/grading/81cbf9e5c85f/tester/usage-and-limit-visible-to-user\")\n+log = Log(\"/var/tmp/b3/calibration/grading/81cbf9e5c85f/tester/usage-and-limit-visible-to-user\", 2)\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     adm, _, _ = make_user(b, log, \"adm\", admin=True)\n"
+          ],
+          "reasoning": "In v2 the superadmin set the limit (PUT /api/v1/admin/users/.../quota -> 200, \"collections_limit\":7), and the user created A1 and A2 (both POST /collections -> 201). The collections list page_v2.txt shows \"Mức đã dùng\" with \"Bộ tài liệu / Hạn mức riêng / 2 / 7 bộ\", so used 2 appears next to limit 7. It also shows the character usage \"Văn bản 0 / 1.000.000 ký tự\". Both are still shown after reload. v1 failed in setup with 403 CSRF errors on the operator's side. v2 is a valid run."
+        },
+        "text-over-limit-refused-on-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The superadmin quota step succeeded: 'PUT .../quota 200' with 'chars_limit\":100'. The control save of 'Ngắn' succeeded: 'POST .../documents 201' with 'char_count\":40', and the list showed 'Ngắn ... 40'. The save of 'Dài' (150 chars) was refused: 'POST .../documents 409 ... \"code\":\"QUOTA_EXCEEDED\"'. The page stayed on /documents/new and showed the user 'Đã hết hạn mức: không thể tạo hoặc lưu thêm...' with the meter at '40 / 100 ký tự'. The documents list afterwards shows only 'Ngắn Chuyên luận thuốc 40', so 'Dài' was not saved, neither in full nor truncated."
+        },
+        "text-limit-two-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin set C's limit: \"PUT .../quota 200\", and the admin page shows \"Ký tự: 0 / 100 (riêng)\". Control step succeeded: the first document was saved with \"POST .../documents 201\", page_doc1 shows \"a ... 60\" and \"Đã lưu tài liệu.\", and the quota reads \"chars_used\":60,\"chars_limit\":100. The second save, title 'b' with 60 characters in collection 2, was refused: \"POST .../documents 409 ... Bạn đã dùng hết hạn mức văn bản (60/100 ký tự), không đủ chỗ cho thêm 60 ký tự\". The page showed \"Đã hết hạn mức: không thể tạo hoặc lưu thêm...\". Nothing was saved and nothing was silently truncated: \"docs of c8215dd1...: []\", and the quota stayed at chars_used 60 after the attempt and after reload. The control step succeeded and the over-limit attempt was refused, so the denial holds."
+        },
+        "organization-collection-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: uppercase tag in the e-mail address broke verification (422); used a lowercase tag\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/81cbf9e5c85f/tester\")\n from common import *\n D=\"/var/tmp/b3/calibration/grading/81cbf9e5c85f/tester/organization-collection-limit\"\n-log = Log(D, 1)\n+log = Log(D, 2)\n def org_create(page, title):\n     page.fill(\"#org-collection-title\", title)\n     with page.expect_response(lambda r: r.url.endswith(\"/api/v1/collections\") and r.request.method == \"POST\") as ri:\n@@ -11,7 +11,7 @@\n with sync_playwright() as p:\n     b = p.chromium.launch()\n     adm, _, _ = make_user(b, log, \"adm\", admin=True)\n-    ctx, uid, _ = make_user(b, log, \"O\")\n+    ctx, uid, _ = make_user(b, log, \"o\")\n     page = ctx.new_page()\n     page.goto(BASE + \"/organizations\"); page.fill(\"#organization-name\", \"OrgX\")\n     page.get_by_role(\"button\", name=\"Tạo\", exact=True).click()\n"
+          ],
+          "reasoning": "In v2 user O (\"memberships\":[] at start, the org page later shows O as \"Chủ sở hữu\" of OrgX) created OrgX, and the superadmin set the limit to 1 with `PUT .../quota -> 200` (\"collections_limit\":1). The control step succeeded: the first org collection `POST(ui) /collections (org) -> 201` (\"OrgColl1\"). The second org collection was refused: `-> 409 ... \"code\":\"QUOTA_EXCEEDED\"`, with the detail \"Tổ chức đã dùng hết hạn mức bộ tài liệu (1/1)...\". The page also showed \"Đã hết hạn mức: không thể tạo hoặc lưu thêm\" and only OrgColl1 is listed. O's personal collection still worked: `POST(ui) /collections -> 201` (\"PersonalO\", owner_user_id = O), and the list shows \"1 / 5 bộ\". This matches the expected denial."
+        },
+        "limits-of-other-users": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step held: the superadmin set P's limit to 1 (PUT quota 200, \"collections_limit\":1,\"collections_custom\":true). P's first collection returned 201, and P's second returned 409 QUOTA_EXCEEDED with \"Bạn đã dùng hết hạn mức bộ tài liệu (1/1)...\". User B, with no custom limit, created \"B bo 1\" (POST 201) and \"B bo 2\" (POST 201). B's collections page shows \"2 / 5 bộ\" and both \"B bo 1\" and \"B bo 2\" under \"Của tôi\". B created both collections while only P was limited to 1, so the assertion holds."
+        },
+        "regular-user-changes-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed in my own logging code (APIResponse has no .request) after the direct PUT call\n--- script_v1.py\n+++ script_v2.py\n@@ -4,9 +4,9 @@\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n R = new_user(\"r\"); S = new_user(\"sa\"); make_admin(S)\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n-def rec(r):\n-    http.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:500]}\\n\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n+def rec(r, m=None):\n+    http.write(f\"{m or r.request.method} {r.url} {r.status} {r.text()[:500]}\\n\")\n with sync_playwright() as p:\n     br = p.chromium.launch()\n     cr = br.new_context(); pr = cr.new_page()\n@@ -15,12 +15,12 @@\n     me = login(cr, R); login(cs, S)\n     admin_set_limit_ui(ps, R[\"email\"], 2)\n     pr.goto(B + \"/collections\"); pr.wait_for_timeout(2000)\n-    open(f\"{D}/page_before_v1.txt\", \"w\").write(pr.inner_text(\"body\"))\n+    open(f\"{D}/page_before_v2.txt\", \"w\").write(pr.inner_text(\"body\"))\n     r = cr.request.put(f\"{API}/admin/users/{me['id']}/quota\", headers=csrf(cr), data={\"collections\": 50, \"chars\": None})\n-    rec(r)\n+    rec(r, \"PUT\")\n     print(\"R put\", r.status)\n     pr.reload(); pr.wait_for_timeout(2000)\n-    open(f\"{D}/page_v1.txt\", \"w\").write(pr.inner_text(\"body\"))\n-    pr.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    open(f\"{D}/page_v2.txt\", \"w\").write(pr.inner_text(\"body\"))\n+    pr.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     http.write(\"R quota: \" + cr.request.get(API + \"/collections/quota\").text() + \"\\n\")\n     br.close()\n"
+          ],
+          "reasoning": "Control step: the superadmin's PUT /api/v1/admin/users/034df030.../quota returned 200 with \"collections_limit\":2,\"collections_custom\":true, and R's Bộ tài liệu page (page_before_v2) showed \"Hạn mức riêng 0 / 2 bộ\". Unauthorised attempt: R sent the same PUT to the same endpoint with R's own cookie and CSRF header and body {\"collections\":50}. It got \"404 {\\\"title\\\":\\\"Not found\\\",\\\"status\\\":404,\\\"code\\\":\\\"NOT_FOUND\\\"}\" (run_v2.log: \"R put 404\"). This 404 is not a missing feature, because the identical endpoint had just returned 200 for the superadmin. It is a refusal that hides the admin route from a non-admin. The change did not happen: \"R quota: {...\\\"collections_limit\\\":2...}\", and after reload page_v2 still shows \"Hạn mức riêng 0 / 2 bộ\". The v1 run broke in the operator's own logging code; v2 completed the whole flow."
+        },
+        "limit-after-deleting-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The quota was set to 1: \"PUT .../quota -> 200 ... \\\"collections_limit\\\":1\". D created D1 (\"POST(ui) /collections -> 201 ... \\\"title\\\":\\\"D1\\\"\"). The control attempt at a second collection was refused: \"POST(ui) /collections -> 409 ... \\\"Bạn đã dùng hết hạn mức bộ tài liệu (1/1)...\\\"\", and the list showed \"1 / 1 bộ\". D1 was then deleted (\"DELETE ... -> 204\") and the meter showed \"0 / 1 bộ\". After that, creating D2 succeeded: \"POST(ui) /collections -> 201 ... \\\"title\\\":\\\"D2\\\"\". The list after reload shows \"Của tôi D2\" and \"1 / 1 bộ\". So D could create a new collection after deleting the old one under a limit of 1, while the second creation was refused as long as D1 existed."
+        },
+        "edits-near-the-text-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Quota set to 100 (PUT quota 200, \"chars_limit\":100). The doc 'f' was saved with 60 chars (POST 201, \"char_count\":60). The 150-char save was refused with PUT 409 QUOTA_EXCEEDED, and the UI showed \"Đã hết hạn mức: không thể tạo hoặc lưu thêm...\". On reopening, the editor showed 60 'a' characters, \"60 / 100 ký tự\", and the log has \"content len=60, first chars='aaaaaaaaaa'\", so the old content was intact. The 90-char save succeeded (PUT 200, char_count 90, \"Đã lưu tài liệu.\"). After a reload and reopening, the editor held 90 'c' characters with \"90 / 100 ký tự\", the log has \"reopened after reload, content len=90\", and GET returned char_count 90. Both the old content after the refused save and the 90-char edit persisted."
+        },
+        "cleared-limit-returns-to-default": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: with the custom limit of 1, G's second create was refused: \"POST .../collections 409\" and the page showed \"Hạn mức riêng 1 / 1 bộ\" and \"Đã hết hạn mức: không thể tạo hoặc lưu thêm\". The superadmin then cleared the override (\"PUT .../quota 200\"). The admin page now shows \"Bộ tài liệu: 1 / 5\" with no \"(riêng)\" marker, and the quota reads \"collections_limit\":5,\"collections_custom\":false. After G reloaded, the page showed \"1 / 5 bộ\". G then created G2: \"POST .../collections 201\". The new collection page \"G2\" opened, and the quota afterwards was \"collections_used\":2. G created the second collection after the custom limit was removed, so the assertion holds."
+        },
+        "shrinking-edit-over-lowered-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control steps were both refused. Saving the new document 'i' returned \"SAVE(ui) .../documents -> 409 ... (90/50 ký tự), không đủ chỗ cho thêm 10 ký tự\". Editing 'h' to 95 characters also returned 409 (\"thêm 5 ký tự\"), and afterwards GET 'h' still showed \"char_count\":90. The shortening edit was then accepted: \"SAVE(ui) .../documents/b5e44b91... -> 200\" with \"char_count\":80, and the page showed \"Đã lưu tài liệu.\" After a reload the document list showed \"h\tChuyên luận thuốc\t80\". Reopening 'h' showed the 80-character content and \"80 / 50 ký tự\". GET also returned char_count 80. The over-limit user was able to save the shortened document, and the result persisted after reload, while both over-limit saves were rejected."
+        },
+        "hundred-documents-per-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: d1, d99, d100 each returned 201 ('POST document d100 201 ...'), and the list holds 100 documents including d100. Unauthorised attempt: 'POST document d101 409 {... \"code\":\"QUOTA_EXCEEDED\", \"detail\":\"Bộ tài liệu đã có tối đa 100 tài liệu. Hãy xóa bớt tài liệu hoặc tạo một bộ tài liệu khác.\"}'. The refusal states the quota limit. Afterwards 'GET documents 200 count=100 has_d101=False has_d100=True', and the UI page lists d1–d100 with no d101 row ('UI rows with d101: 0, d100: 1'). Saving the 101st document was refused with a quota message and did not take effect."
+        },
+        "org-owner-changes-org-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded. The superadmin used \"Sửa hạn mức\" and got `PUT /api/v1/admin/organizations/<Y>/quota 200` with `collections_limit\":3,\"collections_custom\":true`, and the page showed \"Đã cập nhật hạn mức của Org Y 49b130.\" J then sent the same PUT to the same endpoint with J's cookie and body {\"collections\":50}. It was refused with `404 {\"code\":\"NOT_FOUND\"}`. The endpoint exists, since the superadmin's call to it returned 200, so this 404 is a refusal and not a missing feature. After reload the admin list still shows \"Org Y 49b130 … Bộ tài liệu: 0 / 3 (riêng)\", so the limit was not changed to 50."
+        },
+        "org-text-not-personal-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Superadmin set K's limit: PUT quota -> 200 with \"chars_limit\":100. Control: personal save -> 409 QUOTA_EXCEEDED \"không đủ chỗ cho thêm 150 ký tự\", and the personal document list stayed []. Org collection \"ZC\" (owner_name \"OrgZ\") created -> 201. Saving 'z' -> 201 with \"char_count\":150 and the full 150-char markdown. The page showed \"Đã lưu tài liệu.\" After reload the list still shows \"z\tChuyên luận thuốc\t150\". K saved the 150-char document in the org collection despite a 100-char personal limit, and it was neither truncated nor lost."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 15,
+      "all_pass": true
+    }
+  }
+}

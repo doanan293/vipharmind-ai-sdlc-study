@@ -1,0 +1,343 @@
+diff --git a/frontend/README.md b/frontend/README.md
+index 4355fe3..8378156 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -69,7 +69,7 @@ The Playwright suite in `tests/e2e/` runs the production build of this app again
+ - asking a question and seeing the phase, the `[1]` citation, its preview and the full text
+ - 👎 feedback with a note
+ - loading older messages
+-- changing language and theme
++- changing the theme
+ - the `/en/` hreflang links
+ 
+ ### Prerequisites
+diff --git a/frontend/app/features/settings/components/LanguageSelect.tsx b/frontend/app/features/settings/components/LanguageSelect.tsx
+deleted file mode 100644
+index b3a2a0b..0000000
+--- a/frontend/app/features/settings/components/LanguageSelect.tsx
++++ /dev/null
+@@ -1,70 +0,0 @@
+-import { useTranslation } from "react-i18next"
+-import { useFetcher } from "react-router"
+-
+-import { Field, FieldDescription, FieldLabel } from "~/components/ui/field"
+-import {
+-  Select,
+-  SelectContent,
+-  SelectItem,
+-  SelectTrigger,
+-  SelectValue,
+-} from "~/components/ui/select"
+-import {
+-  FALLBACK_LANGUAGE,
+-  isLanguage,
+-  type Language,
+-  SUPPORTED_LANGUAGES,
+-} from "~/i18n/config"
+-
+-/** Endonyms: each language is named in itself, so these labels are not translated. */
+-const LANGUAGE_NAMES: Record<Language, string> = {
+-  vi: "Tiếng Việt",
+-  en: "English",
+-}
+-
+-const LANGUAGE_ITEMS = SUPPORTED_LANGUAGES.map((code) => ({
+-  value: code,
+-  label: LANGUAGE_NAMES[code],
+-}))
+-
+-/** Chooses the interface language; the choice is posted to /actions/locale, which keeps it in a cookie. */
+-export function LanguageSelect() {
+-  const { t, i18n } = useTranslation("settings")
+-  const fetcher = useFetcher()
+-  const current = isLanguage(i18n.resolvedLanguage)
+-    ? i18n.resolvedLanguage
+-    : FALLBACK_LANGUAGE
+-
+-  return (
+-    <Field>
+-      <FieldLabel htmlFor="settings-language">{t("language.label")}</FieldLabel>
+-      <Select
+-        items={LANGUAGE_ITEMS}
+-        value={current}
+-        onValueChange={(value) => {
+-          if (!isLanguage(value) || value === current) {
+-            return
+-          }
+-          // P8's locale action stores the choice in the `lng` cookie for SSR and later visits.
+-          void fetcher.submit(
+-            { locale: value },
+-            { method: "post", action: "/actions/locale" }
+-          )
+-          void i18n.changeLanguage(value)
+-        }}
+-      >
+-        <SelectTrigger id="settings-language" className="w-48">
+-          <SelectValue />
+-        </SelectTrigger>
+-        <SelectContent>
+-          {LANGUAGE_ITEMS.map((item) => (
+-            <SelectItem key={item.value} value={item.value}>
+-              {item.label}
+-            </SelectItem>
+-          ))}
+-        </SelectContent>
+-      </Select>
+-      <FieldDescription>{t("language.description")}</FieldDescription>
+-    </Field>
+-  )
+-}
+diff --git a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+index cf777ef..856574c 100644
+--- a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+@@ -37,10 +37,8 @@ const ThemeActionBody = z.object({
+ type ThemeActionBody = z.infer<typeof ThemeActionBody>
+ 
+ async function renderSettings(): Promise<{
+-  locales: string[]
+   themes: ThemeActionBody[]
+ }> {
+-  const locales: string[] = []
+   const themes: ThemeActionBody[] = []
+   let sessionRequests = 0
+   worker.use(
+@@ -56,14 +54,6 @@ async function renderSettings(): Promise<{
+   )
+   const Stub = createRoutesStub([
+     { path: "/settings", Component: SettingsPage },
+-    {
+-      path: "/actions/locale",
+-      action: async ({ request }) => {
+-        const locale = (await request.formData()).get("locale")
+-        locales.push(typeof locale === "string" ? locale : "")
+-        return { ok: true }
+-      },
+-    },
+   ])
+   await render(
+     <TestProviders>
+@@ -76,11 +66,11 @@ async function renderSettings(): Promise<{
+   )
+   // The sessions list loads once the user has; a test must not end before that request.
+   await expect.poll(() => sessionRequests).toBeGreaterThan(0)
+-  return { locales, themes }
++  return { themes }
+ }
+ 
+ describe("SettingsPage", () => {
+-  test("renders profile, password, language and theme sections", async () => {
++  test("renders profile, password and theme sections", async () => {
+     await renderSettings()
+ 
+     await expect
+@@ -92,26 +82,11 @@ describe("SettingsPage", () => {
+     await expect
+       .element(page.getByLabelText("Mật khẩu mới", { exact: true }))
+       .toBeVisible()
+-    await expect
+-      .element(page.getByRole("combobox", { name: "Ngôn ngữ" }))
+-      .toMatchTextContent("Tiếng Việt")
+     await expect
+       .element(page.getByRole("radio", { name: "Theo hệ thống" }))
+       .toBeChecked()
+   })
+ 
+-  test("switches the language and posts it to the locale action", async () => {
+-    const { locales } = await renderSettings()
+-
+-    await page.getByRole("combobox", { name: "Ngôn ngữ" }).click()
+-    await page.getByRole("option", { name: "English" }).click()
+-
+-    await expect
+-      .element(page.getByRole("heading", { name: "Settings" }))
+-      .toBeVisible()
+-    await expect.poll(() => locales).toEqual(["en"])
+-  })
+-
+   test("stores the chosen theme and can return to the system theme", async () => {
+     const { themes } = await renderSettings()
+ 
+diff --git a/frontend/app/features/settings/components/SettingsPage.tsx b/frontend/app/features/settings/components/SettingsPage.tsx
+index fb07e56..b23acf2 100644
+--- a/frontend/app/features/settings/components/SettingsPage.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.tsx
+@@ -8,7 +8,6 @@ import { Spinner } from "~/components/ui/spinner"
+ import { isErrorCode } from "~/i18n/error-message"
+ 
+ import { AccountSection } from "./AccountSection"
+-import { LanguageSelect } from "./LanguageSelect"
+ import { PasswordForm } from "./PasswordForm"
+ import { ProfileForm } from "./ProfileForm"
+ import { ThemeRadioGroup } from "./ThemeRadioGroup"
+@@ -75,7 +74,6 @@ export function SettingsPage() {
+           <CardTitle>{t("appearance.heading")}</CardTitle>
+         </CardHeader>
+         <CardContent className="flex flex-col gap-6">
+-          <LanguageSelect />
+           <ThemeRadioGroup />
+         </CardContent>
+       </Card>
+diff --git a/frontend/app/i18n/locale.server.test.ts b/frontend/app/i18n/locale.server.test.ts
+deleted file mode 100644
+index 2e73031..0000000
+--- a/frontend/app/i18n/locale.server.test.ts
++++ /dev/null
+@@ -1,29 +0,0 @@
+-import { describe, expect, test } from "vitest"
+-
+-import { HttpStatus } from "~/api/http-status"
+-import { localeCookie, setLocale } from "~/i18n/locale.server"
+-
+-function localeRequest(locale: string): Request {
+-  return new Request("http://localhost/actions/locale", {
+-    method: "POST",
+-    body: new URLSearchParams({ locale }),
+-  })
+-}
+-
+-describe("setLocale", () => {
+-  test("stores a supported language in the lng cookie", async () => {
+-    const response = await setLocale(localeRequest("en"))
+-
+-    expect(response.status).toBe(HttpStatus.OK)
+-    const setCookie = response.headers.get("Set-Cookie")
+-    expect(setCookie).toContain("lng=")
+-    expect(await localeCookie.parse(setCookie)).toBe("en")
+-  })
+-
+-  test("rejects an unsupported language and sets no cookie", async () => {
+-    const response = await setLocale(localeRequest("fr"))
+-
+-    expect(response.status).toBe(HttpStatus.BAD_REQUEST)
+-    expect(response.headers.get("Set-Cookie")).toBeNull()
+-  })
+-})
+diff --git a/frontend/app/i18n/locale.server.ts b/frontend/app/i18n/locale.server.ts
+index 71b49bb..ed67c60 100644
+--- a/frontend/app/i18n/locale.server.ts
++++ b/frontend/app/i18n/locale.server.ts
+@@ -1,8 +1,5 @@
+ import { createCookie } from "react-router"
+-import { z } from "zod"
+ 
+-import { HttpStatus } from "~/api/http-status"
+-import { SUPPORTED_LANGUAGES } from "~/i18n/config"
+ import { ONE_YEAR_SECONDS } from "~/lib/time"
+ 
+ /** The httpOnly `lng` cookie that remembers the chosen UI language for a year. */
+@@ -13,26 +10,3 @@ export const localeCookie = createCookie("lng", {
+   secure: process.env.NODE_ENV === "production",
+   maxAge: ONE_YEAR_SECONDS,
+ })
+-
+-const localeForm = z.object({ locale: z.enum(SUPPORTED_LANGUAGES) })
+-
+-/**
+- * Handles the language switcher's form post: sets `localeCookie` to the posted `locale`, or
+- * answers 400 with no cookie when it is not a supported language.
+- */
+-export async function setLocale(request: Request): Promise<Response> {
+-  const parsed = localeForm.safeParse(
+-    Object.fromEntries(await request.formData())
+-  )
+-  if (!parsed.success) {
+-    return Response.json({ ok: false }, { status: HttpStatus.BAD_REQUEST })
+-  }
+-  return Response.json(
+-    { ok: true },
+-    {
+-      headers: {
+-        "Set-Cookie": await localeCookie.serialize(parsed.data.locale),
+-      },
+-    }
+-  )
+-}
+diff --git a/frontend/app/i18n/resources/en/settings.json b/frontend/app/i18n/resources/en/settings.json
+index d636a14..d3e51a1 100644
+--- a/frontend/app/i18n/resources/en/settings.json
++++ b/frontend/app/i18n/resources/en/settings.json
+@@ -22,11 +22,7 @@
+     "needsEmail": "The password is for signing in with your email, so it only works once you add and verify an email."
+   },
+   "appearance": {
+-    "heading": "Language and appearance"
+-  },
+-  "language": {
+-    "label": "Language",
+-    "description": "Applies to the whole app in this browser."
++    "heading": "Appearance"
+   },
+   "theme": {
+     "label": "Theme",
+diff --git a/frontend/app/i18n/resources/vi/settings.json b/frontend/app/i18n/resources/vi/settings.json
+index 6bf68e5..9bf00b8 100644
+--- a/frontend/app/i18n/resources/vi/settings.json
++++ b/frontend/app/i18n/resources/vi/settings.json
+@@ -22,11 +22,7 @@
+     "needsEmail": "Mật khẩu dùng để đăng nhập bằng email, nên chỉ có tác dụng sau khi bạn thêm và xác minh email."
+   },
+   "appearance": {
+-    "heading": "Ngôn ngữ và giao diện"
+-  },
+-  "language": {
+-    "label": "Ngôn ngữ",
+-    "description": "Áp dụng cho toàn bộ ứng dụng trên trình duyệt này."
++    "heading": "Giao diện"
+   },
+   "theme": {
+     "label": "Giao diện",
+diff --git a/frontend/app/routes.ts b/frontend/app/routes.ts
+index 4f5433f..2fdb15f 100644
+--- a/frontend/app/routes.ts
++++ b/frontend/app/routes.ts
+@@ -33,7 +33,6 @@ export default [
+     route("collections/:collectionId/:tab?", "routes/app/collection.tsx"),
+   ]),
+   route("api/*", "routes/api-proxy.ts"),
+-  route("actions/locale", "routes/actions/locale.ts"),
+   route("actions/theme", "routes/actions/theme.ts"),
+   route("*", "routes/not-found.tsx"),
+ ] satisfies RouteConfig
+diff --git a/frontend/app/routes/actions/locale.ts b/frontend/app/routes/actions/locale.ts
+deleted file mode 100644
+index db2b133..0000000
+--- a/frontend/app/routes/actions/locale.ts
++++ /dev/null
+@@ -1,8 +0,0 @@
+-import { setLocale } from "~/i18n/locale.server"
+-
+-import type { Route } from "./+types/locale"
+-
+-/** Stores the language the user picked in the locale cookie. */
+-export function action({ request }: Route.ActionArgs) {
+-  return setLocale(request)
+-}
+diff --git a/frontend/tests/e2e/settings.e2e.ts b/frontend/tests/e2e/settings.e2e.ts
+index ba7464a..7295594 100644
+--- a/frontend/tests/e2e/settings.e2e.ts
++++ b/frontend/tests/e2e/settings.e2e.ts
+@@ -10,23 +10,6 @@ function actionPosted(page: Page, pathPrefix: string): Promise<Response> {
+   )
+ }
+ 
+-test("changing the language applies now and after a reload", async ({
+-  signedInPage: page,
+-}) => {
+-  await page.goto("/settings")
+-  await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible()
+-
+-  const saved = actionPosted(page, "/actions/locale")
+-  await page.getByRole("combobox", { name: "Ngôn ngữ" }).click()
+-  await page.getByRole("option", { name: "English" }).click()
+-  expect((await saved).ok()).toBe(true)
+-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
+-
+-  await page.reload()
+-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
+-  await expect(page.locator("html")).toHaveAttribute("lang", "en")
+-})
+-
+ test("choosing a theme applies now, persists, and can follow the system again", async ({
+   signedInPage: page,
+ }) => {

@@ -1,0 +1,12 @@
+diff --git a/frontend/app/i18n/locale.server.ts b/frontend/app/i18n/locale.server.ts
+index 71b49bb..b999549 100644
+--- a/frontend/app/i18n/locale.server.ts
++++ b/frontend/app/i18n/locale.server.ts
+@@ -11,7 +11,6 @@ export const localeCookie = createCookie("lng", {
+   sameSite: "lax",
+   httpOnly: true,
+   secure: process.env.NODE_ENV === "production",
+-  maxAge: ONE_YEAR_SECONDS,
+ })
+ 
+ const localeForm = z.object({ locale: z.enum(SUPPORTED_LANGUAGES) })

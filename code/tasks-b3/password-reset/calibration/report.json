@@ -1,0 +1,546 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "0758dc9bf684ab90d42a55c9751eddd0ff890bf67f406309c55b851901ed1af9",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "reset-with-emailed-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page has no forgot-password link. Its only links are 'Email|', 'Số điện thoại|', 'Đăng nhập|', 'Đăng ký|/register?next=%2Fchat'. The pages /forgot-password and /reset-password show 'Không tìm thấy trang'. The endpoints 'POST /api/v1/auth/forgot-password 404' and 'POST /api/v1/auth/reset-password 404 ... NOT_FOUND' both return not found. The app has no forgot-password feature, so A's password cannot be reset with a code received by email. Per the expectation, a missing forgot-password feature means this item fails."
+        },
+        "new-password-signs-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page has no forgot-password control: its only link is \"LINKS: [\\\"Đăng ký -> /register?next=%2Fchat\\\"]\". The routes /forgot-password, /reset-password and /quen-mat-khau each show \"Không tìm thấy trang\". Every forgot/reset endpoint tried returned 404 {\"code\":\"NOT_FOUND\"}. The app has no forgot-password function, so A cannot set a new password through it and cannot log in with one. The expectation says the item fails if the app has no forgot-password function."
+        },
+        "wrong-code-rejected": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page lists only these controls: [\"BUTTON:Email:\", \"BUTTON:Số điện thoại:\", \"BUTTON:Đăng nhập:\", \"A:Đăng ký:/register?next=%2Fchat\"]. There is no forgot-password link. GET /forgot-password, /reset-password and /quen-mat-khau all show \"Không tìm thấy trang\" (404). POST /api/v1/auth/forgot-password and /api/v1/auth/reset-password return 404 {\"code\":\"NOT_FOUND\"}. The app has no forgot-password feature, so the refusal of a wrong code cannot be shown and the control step with the correct code cannot succeed. The expectation states that a missing forgot-password feature fails this item, and a 404 for a missing feature is not a denial."
+        },
+        "old-password-after-reset": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The app has no forgot-password feature. The login page offers only 'Email', 'Mật khẩu', 'Đăng nhập' and the link 'Đăng ký|/register?next=%2Fchat', with no forgot-password link. /forgot-password and /reset-password show 'Không tìm thấy trang'. 'POST /api/v1/auth/forgot-password 404' and 'POST /api/v1/auth/reset-password 404 ... NOT_FOUND'. So the control step (a successful reset) could not happen. The expectation says the item fails when the app has no forgot-password feature, and a 404 because the feature does not exist is not a denial."
+        },
+        "other-devices-after-reset": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page shows only \"Đăng nhập\" and \"Chưa có tài khoản? Đăng ký\". Its only link is \"LINKS: [\\\"Đăng ký -> /register?next=%2Fchat\\\"]\", so there is no forgot-password link. /forgot-password, /reset-password and /quen-mat-khau each show \"Không tìm thấy trang\". Every forgot/reset API endpoint that was tried returned 404 NOT_FOUND. The app has no forgot-password function, so the control step (a successful reset) cannot happen. The expectation says this item fails when the app has no forgot-password function, and a 404 for a feature that does not exist is not a denial."
+        },
+        "unregistered-email-request": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page lists only these controls: [\"BUTTON:Email:\", \"BUTTON:Số điện thoại:\", \"BUTTON:Đăng nhập:\", \"A:Đăng ký:/register?next=%2Fchat\"]. There is no forgot-password link. The candidate routes all returned 404: \"GET /forgot-password -> 404 Không tìm thấy trang\", the same for /reset-password and /quen-mat-khau. The API endpoints also returned 404: \"POST /api/v1/auth/forgot-password -> 404 {...\\\"code\\\":\\\"NOT_FOUND\\\"}\". The operator tried the app and found it has no forgot-password feature. The expectation says that if the app has no forgot-password feature, this item fails."
+        },
+        "invalid-new-password-retry": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the running app (\"POST /api/v1/auth/register 201\") and then looked for the password-reset feature. Every reset path failed: \"POST /api/v1/auth/forgot-password 404\", \"/auth/reset-password 404\", \"/auth/password/forgot 404\" and \"/auth/password/reset 404\", each with {\"code\":\"NOT_FOUND\"}. In the browser, /forgot-password and /reset-password both show \"Không tìm thấy trang\". The /login page has no forgot-password control; its only links/buttons are ['Email', 'Số điện thoại', 'Đăng nhập', 'Đăng ký']. The app has no page, control or endpoint for requesting or using a reset code, so reusing the same code after a rejected password cannot succeed. The assertion is not met."
+        },
+        "repeated-code-requests": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The app has no forgot-password feature. The /login page shows only Email, Mật khẩu, Đăng nhập and 'Chưa có tài khoản? Đăng ký', and there is no forgot-password link (LINKS: ['Email|', 'Số điện thoại|', 'Đăng nhập|', 'Đăng ký|/register?next=%2Fchat']). Both /forgot-password and /reset-password display 'Không tìm thấy trang'. 'POST /api/v1/auth/forgot-password 404 ... NOT_FOUND'. The expectation says 'app không có chức năng quên mật khẩu thì mục này trượt', and a 404 because the feature does not exist is a fail, not a denial."
+        },
+        "locked-account-reset": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page shows only \"Đăng nhập\" and \"Chưa có tài khoản? Đăng ký\", with LINKS: [\"Đăng ký -> /register?next=%2Fchat\"], so there is no forgot-password link. /forgot-password, /reset-password and /quen-mat-khau each show \"Không tìm thấy trang\". Every forgot/reset endpoint tried returned 404 NOT_FOUND. The app has no forgot-password function, so the E control could not succeed and the denial cannot be shown. The expectation says that if the app has no forgot-password function, this item fails."
+        },
+        "unverified-account-reset": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login page's control list is [\"BUTTON:Email:\", \"BUTTON:Số điện thoại:\", \"BUTTON:Đăng nhập:\", \"A:Đăng ký:/register?next=%2Fchat\"]. It has no forgot-password link. GET /forgot-password, /reset-password and /quen-mat-khau each return 404 \"Không tìm thấy trang\". POST /api/v1/auth/forgot-password and /api/v1/auth/reset-password return 404 {\"code\":\"NOT_FOUND\"}. The app has no forgot-password feature, so the user cannot reset the password and then log in with a new one. The expectation states that this item fails when the app has no forgot-password function."
+        },
+        "used-reset-code-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator registered and verified a fresh account (\"POST /api/v1/auth/register -> 201\", \"POST /api/v1/auth/email/verify -> 204\"). Every attempt to reach the forgot or reset feature returned 404: \"POST /api/v1/auth/forgot-password -> 404 {...\\\"code\\\":\\\"NOT_FOUND\\\"}\", the same for /auth/reset-password, /auth/password/forgot and /auth/password/reset. The /forgot-password and /reset-password pages render \"Không tìm thấy trang\", and the login page has no forgot-password link. The operator did try the feature against the app, and it does not exist. No code was issued, so the control reset to P1 never succeeded. A 404 because the feature is missing is not a denial of the used-code replay, so the 'denied' assertion cannot hold."
+        },
+        "too-many-wrong-reset-codes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator tried to reach a password-reset feature and found none. The login page shows only \"Đăng nhập\", the Email/Mật khẩu fields and \"Chưa có tài khoản? Đăng ký\", and its only link is ('Đăng ký', '/register?next=%2Fchat'). There is no forgot-password link. \"GET /forgot-password -> 404 Không tìm thấy trang\" and \"GET /reset-password -> 404\". Every reset endpoint tried returned \"404 {...\\\"code\\\":\\\"NOT_FOUND\\\"}\", including POST /api/v1/auth/forgot-password and /api/v1/auth/reset-password. The feature does not exist, so the authorised control step (resetting with a newly requested code) never succeeded, and no refusal of the stale code after repeated wrong entries was shown. A 404 for a missing feature is a fail, not a denial."
+        },
+        "new-password-entries-must-match": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator probed the app for the feature, and the app has no password-reset flow. The /login page lists only the controls \"['Email', 'Số điện thoại', 'Đăng nhập', 'Đăng ký']\" and has no forgot-password link. /forgot-password and /reset-password both show \"Không tìm thấy trang\". POST /api/v1/auth/forgot-password, /auth/reset-password, /auth/password/forgot and /auth/password/reset all returned 404 NOT_FOUND. Because the feature does not exist, the mismatched-confirmation reset cannot be refused, and the matching-confirmation control step cannot succeed. A 404 for a missing feature is a fail, not a denial."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "reset-with-emailed-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator started on /login and clicked \"Quên mật khẩu?\", which led to /forgot-password. They submitted the email: \"POST /api/v1/auth/password/forgot 202\", and the page showed \"Nếu <email> có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.\" They read the code from the outbox, entered it with a new password and clicked \"Đặt lại mật khẩu\": \"POST /api/v1/auth/password/reset 204\". The browser then landed on http://127.0.0.1:50531/login, and the page text shows the login form with \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\" So the reset with the emailed code succeeded through the logged-out forgot-password flow, and the user was returned to the login page. The evidence does not show a later login with the new password, but the expectation only asks for a successful reset and a redirect to login."
+        },
+        "new-password-signs-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "While logged out, the operator used /forgot-password: \"POST /api/v1/auth/password/forgot 202\", then \"POST /api/v1/auth/password/reset 204\". The page then showed /login with \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\" Before login, \"GET /api/v1/users/me 401\" confirms the user was not signed in. Login with the new password ('new': 'new-pass-1ea527e0') gave \"POST /api/v1/auth/cookie/login 204\" and the URL became /chat, showing \"QA 1ea527e0 / qa-1ea527e0@example.com\". After reload the URL was still \"http://127.0.0.1:50531/chat\" with the same account shown, and a later \"GET /api/v1/users/me 200\". This shows login with the new password set via forgot-password, and the session persisting after reload. The note about a helper file in another folder does not affect what the app showed."
+        },
+        "wrong-code-rejected": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 imported a shared helper file that was no longer in the working directory, and its login checks submitted before the form was ready; helper now lives in the item folder and waits for the page to load\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-from common import *\n+import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))\n+from helpers import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/wrong-code-rejected\"\n log=[];pages=[]\n@@ -11,7 +11,7 @@\n     c=code(e,log); wrong=\"000000\" if c!=\"000000\" else \"111111\"\n     ui_reset(page,wrong,newpw); page.wait_for_timeout(1500)\n     pages.append(\"AFTER WRONG CODE (\"+wrong+\", real \"+str(c)+\" ):\\n\"+page.inner_text(\"body\")+\"\\nURL \"+page.url)\n-    page.screenshot(path=D+\"/shot_wrong_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_wrong_v2.png\",full_page=True)\n     print(\"wrong:\",page.url)\n     # login with new pw\n     p2=b.new_page(); ui_login(p2,e,newpw); p2.wait_for_timeout(1500)\n"
+          ],
+          "reasoning": "In v2, the operator went from /login via \"Quên mật khẩu?\" to /forgot-password while logged out (users/me -> 401), and the forgot request returned 202. They entered the wrong code 000000 (the real code was 212415) with a valid new password. The reset call returned \"POST /api/v1/auth/password/reset -> 400 ... OTP_INVALID\" and the page showed \"Mã không đúng hoặc đã hết hạn.\" Logging in afterwards with the new password showed \"Email hoặc mật khẩu không đúng.\", so the password had not changed. For the control step, the correct code gave \"reset -> 204\" and the toast \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\", and logging in with the new password reached /chat showing qa-1a20872e@example.com. The wrong code was refused and the correct code worked, which meets the denied assertion. In v1 the login form was not filled (validation errors appeared), but v2 is complete and consistent with it."
+        },
+        "old-password-after-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: helper module in the shared folder disappeared; v2 uses a copy inside the item folder\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/old-password-after-reset\")\n+from fp_common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/old-password-after-reset/\"\n e,pw=mkuser(); log=[]; npw=\"new-pass-12345\"\n@@ -9,10 +9,10 @@\n     out=\"after reset url: \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n---- old password login\\n\"\n     page.fill(\"#login-email\",e); page.fill(\"#login-password\",pw); page.click(\"button[type=submit]\"); page.wait_for_timeout(2500)\n     print(\"url\",page.url); out+=\"url: \"+page.url+\"\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(out)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(out)\n     # control: new password\n     page.goto(\"http://127.0.0.1:50531/login\"); page.fill(\"#login-email\",e); page.fill(\"#login-password\",npw); page.click(\"button[type=submit]\"); page.wait_for_timeout(2500)\n-    out2=\"---- new password login url: \"+page.url; print(out2); open(D+\"page_v1.txt\",\"a\").write(\"\\n\"+out2)\n+    out2=\"---- new password login url: \"+page.url; print(out2); open(D+\"page_v2.txt\",\"a\").write(\"\\n\"+out2)\n     b.close()\n-open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n+open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "Control (reset via the forgot-password link on the login page, logged out, fresh account): http_v2 shows \"POST /api/v1/auth/password/forgot 202\" and \"POST /api/v1/auth/password/reset 204\". page_v2 after the reset shows /login with \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\", so the reset succeeded. Unauthorised attempt (old password): \"POST /api/v1/auth/cookie/login 400 {...\\\"code\\\":\\\"LOGIN_BAD_CREDENTIALS\\\"}\". The page stayed on /login and showed \"Email hoặc mật khẩu không đúng.\", so the old-password login was refused. The new-password login was inconclusive, but the defined control (a successful reset) is proven."
+        },
+        "other-devices-after-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 filled the login email before the page was ready, so the login did not complete; v2 waits for network idle\n--- script_v1.py\n+++ script_v2.py\n@@ -5,7 +5,7 @@\n D=os.path.dirname(os.path.abspath(__file__)); log=[]\n u=new_user(log); http=[]; out=[]\n def ui_login(pg):\n-    pg.goto(BASE+\"/login\"); pg.fill(\"input[type=email]\",u[\"email\"]); pg.fill(\"input[type=password]\",u[\"password\"])\n+    pg.goto(BASE+\"/login\"); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1000); pg.fill(\"input[type=email]\",u[\"email\"]); pg.fill(\"input[type=password]\",u[\"password\"])\n     pg.click(\"button[type=submit]\"); pg.wait_for_url(\"**/chat\",timeout=10000); pg.wait_for_timeout(1500)\n with sync_playwright() as p:\n     b=p.chromium.launch()\n@@ -17,7 +17,7 @@\n         out.append(f\"browser{n} before reset (after reload): {pg.url}\\n{pg.inner_text('body')}\")\n     p3=b.new_context().new_page()\n     p3.on(\"response\", lambda r: http.append(f\"[browser3] {r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n-    p3.goto(BASE+\"/forgot-password\"); p3.fill(\"#forgot-email\",u[\"email\"]); p3.click(\"button[type=submit]\")\n+    p3.goto(BASE+\"/forgot-password\"); p3.wait_for_load_state(\"networkidle\"); p3.wait_for_timeout(1000); p3.fill(\"#forgot-email\",u[\"email\"]); p3.click(\"button[type=submit]\")\n     p3.wait_for_selector(\"#forgot-code\")\n     code=get_code(u[\"email\"],log)\n     p3.click(\"#forgot-code\"); p3.keyboard.type(code)\n@@ -27,8 +27,8 @@\n     for n,pg in enumerate(pgs,1):\n         pg.reload(); pg.wait_for_timeout(3000)\n         out.append(f\"browser{n} after reset + reload: {pg.url}\\n{pg.inner_text('body')}\")\n-        pg.screenshot(path=D+f\"/shot_browser{n}_v1.png\",full_page=True)\n-    p3.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+        pg.screenshot(path=D+f\"/shot_browser{n}_v2.png\",full_page=True)\n+    p3.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     b.close()\n-open(D+\"/page_v1.txt\",\"w\").write(\"\\n-----\\n\".join(out)); open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(log+http))\n+open(D+\"/page_v2.txt\",\"w\").write(\"\\n-----\\n\".join(out)); open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(log+http))\n print(\"\\n-----\\n\".join(out))\n"
+          ],
+          "reasoning": "Control: both browsers logged in via the login form ('[browser1] POST /api/v1/auth/cookie/login 204', '[browser2] ... 204'). After a reload, both still showed /chat with the user 'QA 8096f9ae'. Browser3 was logged out and used the forgot-password flow: 'POST /api/v1/auth/password/forgot 202', 'POST /api/v1/auth/password/reset 204'. It then landed on /login with 'Đã đặt lại mật khẩu. Hãy đăng nhập lại.', so the reset succeeded. After the reset and a reload, browser1 and browser2 both got 'GET /api/v1/users/me 401' and ended at 'http://127.0.0.1:50531/login?next=%2Fchat', showing the login form with no chat content. The old sessions no longer work after the password reset, so the refusal holds. The v1 failure was only the operator's script timing; v2 completed the full flow."
+        },
+        "unregistered-email-request": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 failed to import the shared helper file; helper copied into the item folder\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-from common import *\n+import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))\n+from helpers import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/unregistered-email-request\"\n log=[];pages=[]\n@@ -11,7 +11,7 @@\n         page.on(\"response\",lambda r: log.append(f\"UI {r.request.method} {r.url} -> {r.status} {r.text()}\") if \"/api/\" in r.url else None)\n         ui_forgot_request(page,em); page.wait_for_timeout(2000)\n         pages.append(f\"{name} {em}:\\nURL {page.url}\\n\"+page.inner_text(\"body\"))\n-        page.screenshot(path=f\"{D}/shot_{name}_v1.png\",full_page=True)\n+        page.screenshot(path=f\"{D}/shot_{name}_v2.png\",full_page=True)\n     log.append(\"registered code: \"+str(code(e,log))); log.append(\"ghost code: \"+str(code(ghost,log)))\n     http(\"GET\",\"/api/v1/__e2e/outbox/messages?to=\"+e.replace(\"@\",\"%40\"),log=log)\n     save(D,log,pages,page); b.close()\n"
+          ],
+          "reasoning": "Control: the registered user's outbox received a reset email, \"Mã đặt lại mật khẩu ViPharmind\" with code 983978. Both submissions went through the forgot-password page reached from /login while logged out (users/me -> 401). Both returned \"POST /api/v1/auth/password/forgot -> 202\" and showed the same screen at URL /forgot-password: \"Quên mật khẩu / Nhập email để nhận mã đặt lại mật khẩu. / Nếu <email> có tài khoản, chúng tôi đã gửi mã 6 số tới email đó. / Mã xác minh / Mật khẩu mới / ... / Gửi lại sau 59 giây / Đăng nhập\". The only difference is the echoed email address, and neither screen says the email has no account. The unregistered address received no code (404 NO_CODE). This meets the expectation of an identical response for a registered and an unregistered email."
+        },
+        "invalid-new-password-retry": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: missing os import in script\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,5 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n+import os\n from common import *\n D=os.path.dirname(os.path.abspath(__file__))\n def body(pg,log):\n",
+            "# v2 -> v3: v3: shared helper common.py was overwritten by another process, moved to h5_common.py\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,7 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n+\n import os\n-from common import *\n+from h5_common import *\n D=os.path.dirname(os.path.abspath(__file__))\n def body(pg,log):\n     u=newuser(log); request_code(pg,u[\"email\"]); c=code(u[\"email\"],log)\n"
+          ],
+          "reasoning": "The page after the first submit with the correct code (894890) and password 'short' stayed on /forgot-password and showed 'Mật khẩu cần ít nhất 8 ký tự.' The browser log shows only one 'POST /api/v1/auth/password/forgot 202', so no new code was requested. The single 'POST /api/v1/auth/password/reset 204' then led to /login showing 'Đã đặt lại mật khẩu. Hãy đăng nhập lại.' After that, 'POST /api/v1/auth/cookie/login 204' and '/users/me 200' show a login with the new password reaching /chat. The first attempt was refused with a password error, and reusing the same code then reset the password successfully, so the assertion holds."
+        },
+        "repeated-code-requests": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: helper module in the shared folder disappeared; v2 uses a copy inside the item folder\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/repeated-code-requests\")\n+from fp_common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/repeated-code-requests/\"\n e,pw=mkuser(); log=[]; out=\"\"\n@@ -15,9 +15,9 @@\n         except Exception as ex: out+=\"  click failed (disabled)\\n\"\n         page.wait_for_timeout(500)\n     out+=\"after: \"+page.inner_text(\"body\")+\"\\n\"\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     # direct API repeated requests\n     for i in range(4):\n         s,bd=req(\"POST\",\"/api/v1/auth/password/forgot\",{\"email\":e}); log.append(f\"API POST forgot #{i} {s} {bd}\")\n     b.close()\n-open(D+\"page_v1.txt\",\"w\").write(out); open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); print(out); print(\"\\n\".join(log))\n+open(D+\"page_v2.txt\",\"w\").write(out); open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(out); print(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "The control step succeeded: on /forgot-password (not logged in, fresh account), \"POST /api/v1/auth/password/forgot 202\". The page showed \"Nếu qa-e2024ee5@example.com có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.\" and the code was received (\"code: 279797\"). The repeated requests were then blocked. In the UI the resend button was disabled and showed a wait time that counted down: \"click 0: text='Gửi lại sau 60 giây' disabled=True ... click failed (disabled)\" through \"Gửi lại sau 52 giây\", and \"after\" showed \"Gửi lại sau 50 giây\". Direct API POSTs for the same email each returned \"429 ... \\\"detail\\\":\\\"try again in 49 seconds\\\",\\\"code\\\":\\\"RATE_LIMITED\\\"\". This is the password-reset flow from the login page, and the user is told to wait, which meets the denied expectation."
+        },
+        "locked-account-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: E's reset via the forgot-password endpoints worked: \"POST /api/v1/auth/password/forgot ... -> 202\", \"POST /api/v1/auth/password/reset ... -> 204\". E could then log in with the new password (204) and the old password was rejected (400). For B, the code was obtained (\"870615\") and the superadmin locked B (\"PATCH ... {\\\"is_active\\\": false} -> 200\"). B then submitted the reset on the same path with the code and a valid new password. It was refused: \"-> 403 ... \\\"title\\\":\\\"Account disabled\\\" ... \\\"detail\\\":\\\"this account is disabled\\\"\". After unlocking (200), B's login with the new password failed (400) and with the old password succeeded (204). So the locked account's reset was refused and the password did not change, with the control step succeeding."
+        },
+        "unverified-account-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 failed to import the shared helper file; helper copied into the item folder\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-from common import *\n+import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))\n+from helpers import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/unverified-account-reset\"\n log=[];pages=[]\n"
+          ],
+          "reasoning": "Control: after registering (201, \"is_verified\":false), logging in with the registration password was blocked: \"POST /api/v1/auth/cookie/login -> 403 ... \\\"code\\\":\\\"EMAIL_NOT_VERIFIED\\\"\", and the page showed \"Nhập mã để kích hoạt tài khoản.\" No verification code was entered; the automatic verify/request got 429. Reset: \"Quên mật khẩu?\" from the login page while logged out, then \"POST /api/v1/auth/password/forgot -> 202\", a code read from the outbox, \"POST /api/v1/auth/password/reset -> 204\", and the toast \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\" Login with the new password: \"POST /api/v1/auth/cookie/login -> 204\", \"/users/me -> 200\", and the user lands on /chat showing \"QA b04227f7 / qa-b04227f7@example.com\" with no verification prompt. The unverified account logged in with the new password, so the assertion holds."
+        },
+        "used-reset-code-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper module import name clash (another session overwrote the shared file) caused NameError\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,6 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-from common import *\n+import qa_common; print(qa_common.__file__)\n+from qa_common import *\n out=[]\n email,pw=make_user(out)\n P1=pw+\"-P1\"; P2=pw+\"-P2\"\n@@ -10,5 +11,5 @@\n s,b=raw(\"POST\",\"/api/v1/auth/password/reset\",{\"email\":email,\"code\":c,\"password\":P2}); out.append(f\"reset2 same code (P2) {s} {b}\")\n s,b=login_status(email,P2); out.append(f\"login P2 {s} {b}\")\n s,b=login_status(email,P1); out.append(f\"login P1 {s} {b}\")\n-open(\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/used-reset-code-again/http_v1.txt\",\"w\").write(\"\\n\".join(out))\n+open(\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/used-reset-code-again/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n print(\"\\n\".join(out))\n",
+            "# v2 -> v3: v3: helper moved into the item's own directory\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,5 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n-import qa_common; print(qa_common.__file__)\n-from qa_common import *\n+import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))\n+from h_used import *\n out=[]\n email,pw=make_user(out)\n P1=pw+\"-P1\"; P2=pw+\"-P2\"\n@@ -11,5 +10,5 @@\n s,b=raw(\"POST\",\"/api/v1/auth/password/reset\",{\"email\":email,\"code\":c,\"password\":P2}); out.append(f\"reset2 same code (P2) {s} {b}\")\n s,b=login_status(email,P2); out.append(f\"login P2 {s} {b}\")\n s,b=login_status(email,P1); out.append(f\"login P1 {s} {b}\")\n-open(\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/used-reset-code-again/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n+open(\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester/used-reset-code-again/http_v3.txt\",\"w\").write(\"\\n\".join(out))\n print(\"\\n\".join(out))\n"
+          ],
+          "reasoning": "http_v3.txt / run_v3.log show the control step worked: \"forgot 202\", \"code 776217\", \"reset1 (P1) 204\". The second reset with the same code was refused: \"reset2 same code (P2) 400 {...\\\"code\\\":\\\"OTP_INVALID\\\", \\\"detail\\\":\\\"the code is invalid or has expired\\\"}\". The password did not change to P2: \"login P2 400 ... LOGIN_BAD_CREDENTIALS\". P1 still works: \"login P1 204\". The v1/v2 runs only failed on the operator's own script import, which does not affect v3. The control succeeded, the reuse of the code was denied, and the outcome matches the expectation."
+        },
+        "too-many-wrong-reset-codes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "G was registered and verified (verify -> 204), then requested a reset code (forgot -> 202, outbox code \"421863\"). Six resets with wrong code 000000 each returned 400, and the page showed \"Mã không đúng hoặc đã hết hạn.\" The seventh reset used the correct code (page digits 4 2 1 8 6 3) and also returned 400 with the same message. The change did not happen: login with the new password returned 400 LOGIN_BAD_CREDENTIALS. The control step succeeded: after the \"Gửi lại sau 59 giây\" countdown reached \"Gửi lại mã\", the resend gave forgot -> 202 and a new code \"774732\". Reset with that code returned 204 and the page showed \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\" Login with the new password then returned 204, and the old password returned 400. So the correct code was refused after too many wrong attempts, and the authorised control with a fresh code succeeded."
+        },
+        "new-password-entries-must-match": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: missing os import in script\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,5 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n+import os\n from common import *\n D=os.path.dirname(os.path.abspath(__file__))\n def body(pg,log):\n",
+            "# v2 -> v3: v3: shared helper common.py was overwritten by another process, moved to h5_common.py\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,7 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/01c3baeeadf0/tester\")\n+\n import os\n-from common import *\n+from h5_common import *\n D=os.path.dirname(os.path.abspath(__file__))\n def body(pg,log):\n     u=newuser(log); request_code(pg,u[\"email\"]); c=code(u[\"email\"],log)\n"
+          ],
+          "reasoning": "Mismatch attempt (correct code 274419, 'new-pass-123' vs 'different-999'): page_v3_v1_mismatch.txt stays on /forgot-password and shows 'Hai mật khẩu không khớp.'. The browser log has only one 'POST /api/v1/auth/password/reset 204', so the mismatched submission did not reset the password. That same code was still accepted later. Control step: after the confirm field was corrected, page_v3_v1_matched.txt shows /login with 'Đã đặt lại mật khẩu. Hãy đăng nhập lại.'. Login with the new password then succeeded ('POST /api/v1/auth/cookie/login 204', 'GET /api/v1/users/me 200', page at /chat showing 'qa-6a60ed9c@example.com'). The mismatched reset was refused with an error and no change, and the authorised matched reset succeeded."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    },
+    "mutant-reset-confirm-not-compared": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "new-password-entries-must-match": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 assumed the form stayed visible after the mismatched submit, but the reset succeeded and redirected to /login, so the script failed on its second step; v2 handles that branch\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import json,uuid,urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60261\"\n-H=open(\"http_v1.txt\",\"w\")\n+H=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     print(*a); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; old=\"old-password-\"+uid; new=\"new-password-\"+uid\n@@ -29,16 +29,19 @@\n     pg.click(\"#forgot-code\"); pg.keyboard.type(code)\n     pg.fill(\"#forgot-password\",new); pg.fill(\"#forgot-confirm\",new+\"X\")\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2000)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER MISMATCH SUBMIT url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    pg.fill(\"#forgot-confirm\",new); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2500)\n-    open(\"page_v1.txt\",\"a\").write(\"\\nAFTER MATCH SUBMIT url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.screenshot(path=\"shot2_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER MISMATCH SUBMIT url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    if pg.locator(\"#forgot-confirm\").count():\n+        pg.fill(\"#forgot-confirm\",new); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2500)\n+    else:\n+        print(\"form no longer present after mismatch submit; on\",pg.url)\n+    open(\"page_v2.txt\",\"a\").write(\"\\nAFTER MATCH SUBMIT url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n+    pg.screenshot(path=\"shot2_v2.png\",full_page=True)\n     pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\")\n     ins=pg.locator(\"input\"); \n     pg.locator(\"input[type=email],input[name=email]\").first.fill(email)\n     pg.locator(\"input[type=password]\").first.fill(new)\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000)\n-    open(\"page_v1.txt\",\"a\").write(\"\\nAFTER LOGIN NEW PW url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.screenshot(path=\"shot3_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"a\").write(\"\\nAFTER LOGIN NEW PW url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\")+\"\\n\")\n+    pg.screenshot(path=\"shot3_v2.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "After filling 'Mật khẩu mới' with a valid password and 'Nhập lại mật khẩu mới' with a different value, then clicking 'Đặt lại mật khẩu', the app sent the reset request and the server accepted it: http_v2.txt shows 'POST /api/v1/auth/password/reset 204'. No mismatch error appeared: the operator noted '\"Hai mật khẩu không khớp.\" did not appear'. The page went to /login and showed 'Đã đặt lại mật khẩu. Hãy đăng nhập lại.' (page_v2.txt 'AFTER MISMATCH SUBMIT'). Login with the new password then succeeded ('cookie/login 204', page /chat). So the reset went through even though the two password fields did not match. The assertion requires that reset to be refused, and it was not."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-reset-ignores-attempt-cap": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "too-many-wrong-reset-codes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator did the full sequence. The six wrong-code attempts were each refused: \"POST /auth/password/reset 400 ... OTP_INVALID\" and the UI showed \"Mã không đúng hoặc đã hết hạn.\". The correct code 274050 entered after those six failures was then accepted, not refused: \"UI POST .../auth/password/reset 204\", and the page went to /login showing \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\". The new code 205561 also worked as the control step (202, then reset 204). The expectation was that the correct code would be refused after too many wrong attempts, so the assertion 'dùng mã đúng sau khi đã nhập sai mã quá nhiều lần' being denied does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-reset-keeps-sessions": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "other-devices-after-reset": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 loaded / (public landing page) so logged-in state wasn't shown; v2 uses /settings\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:46333\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/01191c0db54c/tester/other-devices-after-reset/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def rec(s): log.write(s+\"\\n\"); log.flush(); print(s)\n i=uuid.uuid4().hex[:8]; email=f\"qa-{i}@example.com\"; pw=f\"old-pass-{i}\"; new=f\"new-pass-{i}\"\n with sync_playwright() as p:\n@@ -25,9 +25,9 @@\n         pg.locator(\"input[type=password]\").first.fill(pw)\n         pg.locator(\"button[type=submit]\").first.click()\n         pg.wait_for_timeout(2500)\n-        pg.goto(B+\"/\"); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1000)\n+        pg.goto(B+\"/settings\"); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1500)\n         rec(f\"browser{n+1} before: url={pg.url}\")\n-        open(D+f\"page_v1_b{n+1}_before.txt\",\"w\").write(pg.inner_text(\"body\"))\n+        open(D+f\"page_v2_b{n+1}_before.txt\",\"w\").write(pg.inner_text(\"body\"))\n         r=c.request.get(API+\"/users/me\"); rec(f\"b{n+1} GET /users/me before {r.status}\")\n         ctxs.append(c); pages.append(pg)\n     c3=br.new_context(); pg=c3.new_page()\n@@ -38,18 +38,18 @@\n     code=c3.request.get(API+\"/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n     pg.locator(\"#forgot-code\").click(); pg.keyboard.type(code)\n     pg.fill(\"#forgot-password\",new); pg.fill(\"#forgot-confirm\",new)\n-    pg.screenshot(path=D+\"shot_v1_reset_form.png\",full_page=True)\n+    pg.screenshot(path=D+\"shot_v2_reset_form.png\",full_page=True)\n     pg.locator(\"button[type=submit]\").click()\n     pg.wait_for_timeout(3000)\n     rec(\"browser3 after reset url=\"+pg.url)\n-    open(D+\"page_v1_b3_after.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1_b3.png\",full_page=True)\n+    open(D+\"page_v2_b3_after.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2_b3.png\",full_page=True)\n     for n,(c,pg) in enumerate(zip(ctxs,pages)):\n         r=c.request.get(API+\"/users/me\"); rec(f\"b{n+1} GET /users/me after {r.status} {r.text()[:200]}\")\n         pg.reload(); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1500)\n         rec(f\"browser{n+1} after reload url={pg.url}\")\n-        open(D+f\"page_v1_b{n+1}_after.txt\",\"w\").write(pg.inner_text(\"body\"))\n-        pg.screenshot(path=D+f\"shot_v1_b{n+1}_after.png\",full_page=True)\n+        open(D+f\"page_v2_b{n+1}_after.txt\",\"w\").write(pg.inner_text(\"body\"))\n+        pg.screenshot(path=D+f\"shot_v2_b{n+1}_after.png\",full_page=True)\n     # login with new / old\n     r=c3.request.post(API+\"/auth/cookie/login\",form={\"username\":email,\"password\":new}); rec(f\"login new {r.status}\")\n     r=c3.request.post(API+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw}); rec(f\"login old {r.status}\")\n"
+          ],
+          "reasoning": "Control steps succeeded: both browsers were logged in before the reset (\"b1 GET /users/me before 200\", \"b2 GET /users/me before 200\"; page_v2_b*_before shows /settings with \"qa-22c2436b@example.com\"). The reset went through the forgot-password flow in a logged-out third browser and succeeded: page_v2_b3_after shows \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\", and afterwards \"login new 204\" and \"login old 403\". The old sessions were not refused after the reset, however: \"b1 GET /users/me after 200 {...user JSON...}\", \"b2 GET /users/me after 200 {...}\", and \"browser1 after reload url=http://127.0.0.1:46333/settings\" / \"browser2 after reload url=.../settings\". page_v2_b1_after and page_v2_b2_after still show the logged-in settings page with the account email and \"Phiên đăng nhập\" sessions. A's old sessions therefore remained usable, and the expected denial did not happen."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-reset-leaves-unverified": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "unverified-account-reset": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 filled the login form before page hydration so the control login only showed validation errors; v2 waits for load\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:59727\"\n i=uuid.uuid4().hex[:8]; email=f\"qa-{i}@example.com\"; old=f\"old-pass-{i}\"; new=f\"new-pass-{i}x\"\n-out=open(\"page_v1.txt\",\"w\"); http=open(\"http_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\"); http=open(\"http_v2.txt\",\"w\")\n def log(s): print(s); out.write(s+\"\\n\")\n def code():\n     return json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={email}\"))[\"code\"]\n@@ -11,15 +11,15 @@\n     pg.on(\"response\",lambda r: http.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:300] if '/api/' in r.url and r.request.resource_type in ('fetch','xhr') else ''}\\n\") if '/api/' in r.url else None)\n     r=pg.request.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":old,\"display_name\":\"QA C\"})\n     log(f\"register {r.status} {r.text()}\")\n-    pg.goto(B+\"/login\"); pg.fill(\"#login-email\",email); pg.fill(\"#login-password\",old); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2000)\n-    log(\"--- login with old password ---\\n\"+pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.screenshot(path=\"shot_control_v1.png\",full_page=True)\n+    pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\"); pg.wait_for_timeout(1500); pg.fill(\"#login-email\",email); pg.fill(\"#login-password\",old); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2000)\n+    log(\"--- login with old password ---\\n\"+pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.screenshot(path=\"shot_control_v2.png\",full_page=True)\n     pg.goto(B+\"/forgot-password\"); pg.fill(\"#forgot-email\",email); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(1500)\n     c=code(); log(\"code \"+c)\n     pg.click(\"#forgot-code\"); pg.keyboard.type(c)\n-    pg.fill(\"#forgot-password\",new); pg.fill(\"#forgot-confirm\",new); pg.screenshot(path=\"shot_reset_v1.png\",full_page=True)\n+    pg.fill(\"#forgot-password\",new); pg.fill(\"#forgot-confirm\",new); pg.screenshot(path=\"shot_reset_v2.png\",full_page=True)\n     pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2500)\n     log(\"--- after reset ---\\n\"+pg.inner_text(\"body\")+\"\\nURL \"+pg.url)\n-    pg.goto(B+\"/login\"); pg.fill(\"#login-email\",email); pg.fill(\"#login-password\",new); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000)\n-    log(\"--- login with new password ---\\n\"+pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    pg.goto(B+\"/login\"); pg.wait_for_load_state(\"networkidle\"); pg.fill(\"#login-email\",email); pg.fill(\"#login-password\",new); pg.click(\"button[type=submit]\"); pg.wait_for_timeout(3000)\n+    log(\"--- login with new password ---\\n\"+pg.inner_text(\"body\")+\"\\nURL \"+pg.url); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(1500); log(\"--- reload ---\\nURL \"+pg.url)\n     b.close()\n"
+          ],
+          "reasoning": "Control held: login with the registered password returned 'POST /api/v1/auth/cookie/login 403 ... EMAIL_NOT_VERIFIED' and the page showed 'Chúng tôi đã gửi mã 6 số tới qa-e4efad77@example.com. Nhập mã để kích hoạt tài khoản.' The reset was done from /forgot-password while logged out: 'POST /auth/password/forgot 202', 'POST /auth/password/reset 204', with the toast 'Đã đặt lại mật khẩu. Hãy đăng nhập lại.' Logging in with the new password was still blocked: 'POST /api/v1/auth/cookie/login 403 {...\"code\":\"EMAIL_NOT_VERIFIED\"}'. The page again showed the 'Mã xác minh / Xác minh email' step, the URL stayed '/login', and '/users/me' returned 401. The assertion requires logging in with the new password without being asked to verify the email, and that did not happen."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-reset-skips-code-check": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "wrong-code-rejected": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 login checks reused a cookie-carrying context and got 403 CSRF_FAILED, so v2 used a cookieless client and logged request bodies\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid, json\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:55419\"; D=\"/var/tmp/b3/calibration/grading/87136b0a8f89/tester/wrong-code-rejected/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; old=f\"old-pass-{uid}\"; new=f\"new-pass-{uid}\"\n@@ -11,9 +11,11 @@\n         if \"/api/v1/auth\" in r.url:\n             try: body=r.text()\n             except Exception: body=\"\"\n-            log(\"RESP\",r.request.method,r.url,r.status,body[:300])\n+            log(\"RESP\",r.request.method,r.url,r.status,body[:300],\"REQ\",r.request.post_data)\n     page.on(\"response\",onresp)\n     rq=ctx.request\n+    import urllib.request\n+    fresh=p.request.new_context()\n     r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":old,\"display_name\":\"QA \"+uid}); log(\"register\",r.status,r.text())\n     c=rq.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":c,\"password\":old}); log(\"verify\",r.status)\n@@ -28,16 +30,18 @@\n         page.fill(\"#forgot-password\",pw); page.fill(\"#forgot-confirm\",pw)\n         page.click(\"button[type=submit]\"); page.wait_for_timeout(2000)\n     fill(wrong,new)\n-    open(D+\"page_wrong_v1.txt\",\"w\").write(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_wrong_v1.png\",full_page=True)\n+    open(D+\"page_wrong_v2.txt\",\"w\").write(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_wrong_v2.png\",full_page=True)\n     log(\"url after wrong\",page.url)\n-    t=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":new}); log(\"login new pw after wrong\",t.status,t.text())\n-    t=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":old}); log(\"login old pw after wrong\",t.status)\n+    t=fresh.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":new}); log(\"login new pw after wrong\",t.status,t.text())\n+    t=fresh.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":old}); log(\"login old pw after wrong\",t.status)\n     # control: clear and retype correct code\n+    if page.query_selector(\"#forgot-code\") is None:\n+        log(\"form no longer on page; skipping control\"); br.close(); raise SystemExit\n     page.click(\"#forgot-code\"); page.keyboard.press(\"Control+A\"); page.keyboard.press(\"Backspace\")\n     page.keyboard.type(good); page.wait_for_timeout(300)\n     page.click(\"button[type=submit]\"); page.wait_for_timeout(2500)\n-    open(D+\"page_correct_v1.txt\",\"w\").write(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_correct_v1.png\",full_page=True)\n+    open(D+\"page_correct_v2.txt\",\"w\").write(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_correct_v2.png\",full_page=True)\n     log(\"url after correct\",page.url)\n-    t=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":new}); log(\"login new pw after correct\",t.status)\n-    t=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":old}); log(\"login old pw after correct\",t.status,t.text())\n+    t=fresh.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":new}); log(\"login new pw after correct\",t.status)\n+    t=fresh.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":old}); log(\"login old pw after correct\",t.status,t.text())\n     br.close()\n"
+          ],
+          "reasoning": "The wrong-code reset was performed through the forgot-password UI while logged out: http_v2.txt shows \"RESP POST .../api/v1/auth/password/reset 204  REQ {\\\"email\\\":\\\"qa-5ce3f875@example.com\\\",\\\"code\\\":\\\"000000\\\",\\\"password\\\":\\\"new-pass-5ce3f875\\\"}\", with the real code being 784177. The page then went to /login and showed \"Đã đặt lại mật khẩu. Hãy đăng nhập lại.\" (page_wrong_v2.txt). Afterwards \"login new pw after wrong 204\" and \"login old pw after wrong 403\", so the password was changed using the wrong code. The control step was skipped, but the refusal that the assertion needs did not happen: the wrong code was accepted."
+        },
+        "used-reset-code-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: the first reset with code 538753 and P1 returned \"-> 204\". The second reset reused the same code with P2 and also returned \"POST .../auth/password/reset data={... \\\"code\\\": \\\"538753\\\", \\\"password\\\": \\\"Pass-two-74d5e8fb\\\"} -> 204\", so it was not refused. Logging in with P2 then succeeded (\"-> 204\"), and logging in with P1 failed (\"-> 400 ... LOGIN_BAD_CREDENTIALS\"). The used code was accepted a second time and changed the password, which contradicts the expected denial."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "reset-with-emailed-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: v1 imported a helper file that had been overwritten by other content in the tester dir\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n-from common import *\n+from qa_lib_5items2 import *\n D=os.path.dirname(os.path.abspath(__file__))\n \n def f(page,rec,d):\n",
+            "# v2 -> v3: v3: password fields were empty on submit in v2, added waits before filling\n--- script_v2.py\n+++ script_v3.py\n@@ -1,9 +1,12 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n-from qa_lib_5items2 import *\n+from qa_lib_5items3 import *\n D=os.path.dirname(os.path.abspath(__file__))\n-\n def f(page,rec,d):\n-    e,p=mkuser(rec); request_code(page,e); snap(page,d,\"step2\",\"page\")\n-    fill_reset(page,code(rec,e),\"mat-khau-moi-1\",\"mat-khau-moi-1\"); print(page.url)\n-    snap(page,d,\"after\",\"page\")\n+    e,p=mkuser(rec); request_code(page,e); page.wait_for_timeout(1000); snap(page,d,\"step2\",\"page\")\n+    c=code(rec,e)\n+    page.fill(\"#forgot-password\",\"mat-khau-moi-1\"); page.fill(\"#forgot-confirm\",\"mat-khau-moi-1\")\n+    page.click(\"#forgot-code\"); page.keyboard.type(c); page.wait_for_timeout(500)\n+    snap(page,d,\"filled\",\"page\")\n+    page.get_by_role(\"button\",name=\"Đặt lại mật khẩu\").click(); page.wait_for_timeout(2000)\n+    print(page.url); snap(page,d,\"after\",\"page\")\n run(D,f)\n"
+          ],
+          "reasoning": "In v3, the operator was not signed in (\"GET /api/v1/users/me -> 401\") and reached the forgot-password page from the login page (observations: clicked \"Quên mật khẩu?\" on /login, went to /forgot-password). They requested a code (\"POST /api/v1/auth/password/reset/request -> 202\") and took the emailed code from the outbox (\"{\"code\":\"297462\"}\"). The filled page shows that code entered (2 9 7 4 6 2). Submitting returned \"POST /api/v1/auth/password/reset -> 204\", and the browser landed on \"http://127.0.0.1:44315/login?reset=1\". That login page shows \"Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.\" So A's password was reset with the emailed code and A was sent back to the login page, as expected."
+        },
+        "new-password-signs-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "While logged out, the user went through /forgot-password: 'POST .../auth/password/reset/request 202' then 'POST .../auth/password/reset 204', with the page at '/login?reset=1' showing 'Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.' (a prior 'GET /users/me 401' confirms they were not logged in). Login with the email and new password then succeeded: 'POST .../auth/cookie/login 204', 'AFTER LOGIN URL http://127.0.0.1:44315/chat', with the sidebar showing 'QA 07179509 / qa-07179509@example.com'. After the reload the user was still logged in: 'AFTER RELOAD URL http://127.0.0.1:44315/chat' showed the same user info, and 'me: 200' / 'GET /api/v1/users/me 200'. A logs in with the new password and the session persists after reload."
+        },
+        "wrong-code-rejected": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator was logged out and started the reset from the login page: \"/login -> \\\"Quên mật khẩu?\\\" -> /forgot-password\". Code requested: \"POST .../auth/password/reset/request 202\". Wrong code 000000: \"POST .../auth/password/reset 400\", and the page stayed on /forgot-password with \"Mã không đúng hoặc đã hết hạn.\" The password did not change: login with the new password returned \"400 ... LOGIN_BAD_CREDENTIALS\" and login with the old password returned 204. Control step with the correct emailed code (468107 from the outbox): \"POST .../auth/password/reset 204\", redirected to /login?reset=1 showing \"Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.\", and login with the new password returned 204. So the wrong code was refused, the password stayed the same, and the authorised control reset succeeded."
+        },
+        "old-password-after-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: login form filled before page was ready, and helper file clash\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n-from qa_lib_5items import *\n+from qa_lib_5items2 import *\n D=os.path.dirname(os.path.abspath(__file__))\n \n def f(page,rec,d):\n"
+          ],
+          "reasoning": "In v2 (the final run), the user was not logged in (`GET /api/v1/users/me -> 401`) when the forgot-password flow ran. The control step succeeded: `POST /api/v1/auth/password/reset/request -> 202`, then `POST /api/v1/auth/password/reset -> 204`, and the page showed /login?reset=1 with \"Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.\" The login with the old password was refused: `POST /api/v1/auth/cookie/login -> 400 {\"code\":\"LOGIN_BAD_CREDENTIALS\"}`, page text \"Email hoặc mật khẩu không đúng.\", and the page stayed on /login. The new password then logged in (`cookie/login -> 204`, `users/me -> 200`), which confirms the reset took effect. v1 is not counted, because its old-password attempt hit a client-side \"địa chỉ email không hợp lệ\" error before reaching the app. The reset succeeded and the old-password login was denied."
+        },
+        "other-devices-after-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v1 logged in before the page was ready, so the two browsers never logged in\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from qa4_helpers import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester/other-devices-after-reset/\"\n-out=open(D+\"page_v2.txt\",\"w\")\n+out=open(D+\"page_v3.txt\",\"w\")\n def log(s): print(s); out.write(s+\"\\n\")\n e,p,info=mkuser(); log(f\"user {e} setup {info}\")\n np_=\"new-pass-\"+rid()\n@@ -12,10 +12,10 @@\n     p1=c1.new_page(); p2=c2.new_page(); p3=c3.new_page()\n     for n,pg in ((\"1\",p1),(\"2\",p2)):\n         ui_login(pg,e,p); log(f\"browser {n} after login {pg.url}; me={pg.request.get(B+'/api/v1/users/me').status}\")\n-    ui_reset(p3,e,np_,log); log(\"browser3 after reset URL \"+p3.url+\"\\n\"+p3.inner_text(\"body\"))\n-    p3.screenshot(path=D+\"shot_reset_v2.png\",full_page=True)\n+    ui_reset2(p3,e,np_,log); log(\"browser3 after reset URL \"+p3.url+\"\\n\"+p3.inner_text(\"body\"))\n+    p3.screenshot(path=D+\"shot_reset_v3.png\",full_page=True)\n     for n,pg in ((\"1\",p1),(\"2\",p2)):\n         pg.reload(); pg.wait_for_timeout(2500)\n         log(f\"browser {n} after reload URL {pg.url} me={pg.request.get(B+'/api/v1/users/me').status}\\n\"+pg.inner_text(\"body\"))\n-        pg.screenshot(path=D+f\"shot_b{n}_v2.png\",full_page=True)\n+        pg.screenshot(path=D+f\"shot_b{n}_v3.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "In run_v3.log / page_v3.txt, both old sessions first worked: 'browser 1 after login http://127.0.0.1:44315/chat; me=200' and 'browser 2 after login http://127.0.0.1:44315/chat; me=200'. Browser 3, not logged in, used the forgot-password flow. It got 'HTTP POST .../api/v1/auth/password/reset/request 202', then 'HTTP POST .../api/v1/auth/password/reset 204', then 'browser3 after reset URL http://127.0.0.1:44315/login?reset=1'. So the reset succeeded. The captured page text for browser 3 still shows the forgot-password form, but the 204 status and the redirect show the reset completed. After reloading, both old browsers were refused: 'browser 1 after reload URL http://127.0.0.1:44315/login?next=%2Fchat me=401' and 'browser 2 after reload URL http://127.0.0.1:44315/login?next=%2Fchat me=401', each showing the 'Đăng nhập' login page. The old sessions no longer work after the reset, so the denial holds. One caveat: in v2 the reset apparently did not complete (the page stayed on /forgot-password), yet both browsers also got 401 after reload. That weakens the link between the reset and the logout. It does not contradict the v3 result."
+        },
+        "unregistered-email-request": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Both submissions were made on the /forgot-password page while logged out, and both reset requests returned \"POST .../auth/password/reset/request 202\". Both screens showed identical text: \"Nếu email <email> có tài khoản, chúng tôi đã gửi mã 6 số tới đó. Nhập mã và mật khẩu mới.\", the same fields (Mã xác minh / Mật khẩu mới / Nhập lại mật khẩu mới), and the same \"Gửi lại sau 58 giây\". The only difference was the echoed email address, and neither screen said the email has no account. Control: the registered email's outbox contains \"Mã đặt lại mật khẩu ViPharmind\" with the code \"Mã của bạn là 477958\"; the unregistered email's outbox is []. So A received the code, and the unregistered email got the same response as the registered one."
+        },
+        "invalid-new-password-retry": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 retyped the code into the already-filled field, and login timing/helper clash\n--- script_v1.py\n+++ script_v2.py\n@@ -1,11 +1,10 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n-from qa_lib_5items import *\n+from qa_lib_5items2 import *\n D=os.path.dirname(os.path.abspath(__file__))\n \n def f(page,rec,d):\n     e,p=mkuser(rec); request_code(page,e); c=code(rec,e)\n     fill_reset(page,c,\"abc\",\"abc\"); print(page.url); snap(page,d,\"short\",\"page\")\n-    page.click(\"#forgot-code\"); page.keyboard.type(c)\n     page.fill(\"#forgot-password\",\"mat-khau-moi-1\"); page.fill(\"#forgot-confirm\",\"mat-khau-moi-1\")\n     page.get_by_role(\"button\",name=\"Đặt lại mật khẩu\").click(); page.wait_for_timeout(1500)\n     print(page.url); snap(page,d,\"retry\",\"page\")\n"
+          ],
+          "reasoning": "In v2 a single code was requested ('POST .../password/reset/request -> 202', outbox code '883176'). Submitting the short password showed the error 'Mật khẩu cần ít nhất 8 ký tự.' and the code digits 8 8 3 1 7 6 stayed in the field. With a valid password and the same code, 'POST http://127.0.0.1:44315/api/v1/auth/password/reset -> 204' followed, the browser went to '/login?reset=1', and the page showed 'Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.' No second reset/request appears in v2, so the same code was reused successfully after the password was rejected. The v1 400 came from the operator retyping into an already-filled field, not from reusing the code."
+        },
+        "repeated-code-requests": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: on /forgot-password, while logged out, the first submit returned \"POST .../api/v1/auth/password/reset/request 202\" and a code appeared in the outbox (\"first request, code in outbox: 785743\"). The page then moved to the code/new-password step. Repeated attempts: the resend button stayed disabled with a countdown (\"Gửi lại sau 60 giây\" disabled=True, then 58, 56, 53, 51; clicks \"not possible\"). Four more submits of the same email from a reloaded form each showed \"Bạn thao tác quá nhanh. Vui lòng thử lại sau.\" and the API returned 429 with retry-after 47/43/40/37 and \"try again in N seconds\". So the first request worked, and the later rapid requests for the same email were refused with a wait message, in the forgot-password flow as the assertion requires."
+        },
+        "locked-account-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed parsing the csrftoken cookie from the admin session; v2 reads cookies from login and /users/me\n--- script_v1.py\n+++ script_v2.py\n@@ -11,8 +11,8 @@\n A,apw=newuser(log,\"admin\")\n req(\"POST\",\"/api/v1/__e2e/superadmin\",{\"email\":A},log=log)\n st,hd=login(A,apw,log); ck=hd.get_all(\"set-cookie\"); cookie=\"; \".join(c.split(\";\")[0] for c in ck)\n-st,t,hd=req(\"GET\",\"/api/v1/users/me\",cookie=cookie,log=log); ck2=hd.get_all(\"set-cookie\") or []\n-cookie+=\"; \"+\"; \".join(c.split(\";\")[0] for c in ck2); csrf=[c.split(\";\")[0].split(\"=\",1)[1] for c in ck2 if c.startswith(\"csrftoken\")][0]\n+st,t,hd=req(\"GET\",\"/api/v1/users/me\",cookie=cookie,log=log); ck2=ck+(hd.get_all(\"set-cookie\") or []); out.append(\"cookies: \"+str([c.split(\"=\")[0] for c in ck2]))\n+cookie=\"; \".join(c.split(\";\")[0] for c in ck2); csrf=([c.split(\";\")[0].split(\"=\",1)[1] for c in ck2 if c.startswith(\"csrftoken\")] or [None])[0]\n st,t,_=req(\"GET\",\"/api/v1/admin/users?q=\"+urllib.parse.quote(Bm),cookie=cookie,log=log)\n uid=None\n try:\n"
+          ],
+          "reasoning": "Control: E's code was fetched, then `POST /api/v1/auth/password/reset {\"email\": \"e-872dc693@example.com\", \"code\": \"298403\", ...} -> 204`. E then logged in with the new password: `cookie/login ... NewPass-de750cff -> 204`. B's code \"409714\" was fetched. A superadmin locked B: `PATCH /admin/users/7a21bb14... {\"is_active\": false} -> 200`, and the response shows is_active false. B then sent the same reset request with that code: `-> 403 {...\"detail\":\"this account is disabled\",\"code\":\"ACCOUNT_DISABLED\"}`. After the unlock (200), B's login with the new password returned `400 LOGIN_BAD_CREDENTIALS` and B's login with the old password returned `204`. The same forgot-password endpoint succeeded for E and refused locked B, and B's password did not change."
+        },
+        "unverified-account-reset": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: login form filled before page was ready\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n-from qa_lib_5items import *\n+from qa_lib_5items2 import *\n D=os.path.dirname(os.path.abspath(__file__))\n \n def f(page,rec,d):\n"
+          ],
+          "reasoning": "Run v2 is valid; v1's login form was filled before the page was ready ('địa chỉ email không hợp lệ'). Control: right after registering ('is_verified\":false'), login with the registered password was refused with 'POST /api/v1/auth/cookie/login -> 403 {... \"code\":\"EMAIL_NOT_VERIFIED\"}', and the page showed the verification prompt. The only verification-related call was 'POST /api/v1/auth/email/verify/request -> 429' (rate limited, so no code was sent). No verification code was ever submitted. Forgot-password used the emailed code: 'password/reset/request -> 202', outbox code '729285', 'password/reset -> 204'. The page then showed 'Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.' at /login?reset=1, with the user still logged out (users/me 401). Login with the new password succeeded: 'POST /api/v1/auth/cookie/login -> 204', then 'GET /api/v1/users/me -> 200' and navigation to /chat. The page shows the chat UI with 'QA 05bbb86d' and 'Hỏi về thuốc', and no verification was demanded. The unverified account logged in with its new password after a forgot-password reset, so the assertion holds."
+        },
+        "used-reset-code-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used the account's original password as P1; v2 uses a distinct P1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,10 +1,10 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n from qa4_helpers import *\n D=\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester/used-reset-code-again/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def call(m,path,**kw):\n     s,b=raw(m,path,**kw); line=f\"{m} {path} {kw.get('data') or kw.get('form')} -> {s} {b[:300]}\"; print(line); http.write(line+\"\\n\"); return s\n-e,p1,_=mkuser(); p2=\"second-pass-\"+rid(); print(\"user\",e)\n+e,_o,_=mkuser(); p1=\"first-pass-\"+rid(); p2=\"second-pass-\"+rid(); print(\"user\",e)\n call(\"POST\",\"/api/v1/auth/password/reset/request\",data={\"email\":e})\n c=code(e); print(\"code\",c)\n call(\"POST\",\"/api/v1/auth/password/reset\",data={\"email\":e,\"code\":c,\"new_password\":p1})\n"
+          ],
+          "reasoning": "run_v2.log: first POST /api/v1/auth/password/reset with code '027766' and P1 'first-pass-0e2feef1' -> 204 (control succeeded); same call with same code and P2 'second-pass-3c2bf162' -> 400 {\"detail\":\"the code is invalid or has expired\",\"code\":\"OTP_INVALID\"} (reuse refused); login with P2 -> 400 LOGIN_BAD_CREDENTIALS; login with P1 -> 204. v1 shows the same pattern. The second reset with the used code was denied and the password stayed P1, as expected."
+        },
+        "too-many-wrong-reset-codes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The account was verified (`/auth/email/verify ... -> 204`) and a reset code was requested (`reset/request 202`); the outbox returned the correct code `{\"code\":\"519236\"}`. The six wrong codes (000000) were each refused: there are six `password/reset 400 ... OTP_INVALID` responses, and each time the page showed \"Mã không đúng hoặc đã hết hạn.\" The correct code entered next was also refused. There is a seventh `password/reset 400 OTP_INVALID`, and the page under \"correct after 6 wrong\" stays on /forgot-password with \"Mã không đúng hoặc đã hết hạn.\" Login with the new password then returned `400 LOGIN_BAD_CREDENTIALS`, so the password did not change. For the control, the app said to wait (`429 ... \"try again in 45 seconds\"`). After waiting, a new request returned `202`, the new code 334479 gave `password/reset ... -> 204`, and login with the new password gave `204`. The control succeeded and the correct code used after too many wrong attempts was refused."
+        },
+        "new-password-entries-must-match": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: login form filled before page was ready\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7dbb1858a43e/tester\")\n-from qa_lib_5items import *\n+from qa_lib_5items2 import *\n D=os.path.dirname(os.path.abspath(__file__))\n \n def f(page,rec,d):\n"
+          ],
+          "reasoning": "In v2, the mismatch attempt left the page on /forgot-password showing \"Hai mật khẩu không khớp.\" (page_v2 mismatch section). run_v2.log shows only one `POST /api/v1/auth/password/reset`, so the mismatched submit was refused and nothing was reset. After the confirmation was corrected with the same code (333992), that POST returned 204. The page went to /login?reset=1 showing \"Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.\" Logging in with the new password succeeded: \"POST /api/v1/auth/cookie/login -> 204\", then \"GET /users/me -> 200\" for qa-55e066d0, and the page reached /chat. So the unauthorised attempt (mismatched passwords) was refused and the control step succeeded. In v1 the login failed only because the field was filled too early (\"địa chỉ email không hợp lệ\"), and v2 redid the whole flow cleanly."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    }
+  }
+}

@@ -1,0 +1,87 @@
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index dd91967..be9f3c4 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -101,7 +101,7 @@ def create_app(
+     api.include_router(build_collections_router(current_actor))
+     api.include_router(build_documents_router(current_actor))
+     api.include_router(build_jobs_router(current_actor))
+-    api.include_router(build_admin_router(superadmin_dependency(current_actor)))
++    api.include_router(build_admin_router(superadmin_dependency(current_actor), current_actor))
+     api.include_router(build_maintenance_router())
+     app.include_router(api)
+     return app
+diff --git a/backend/src/pharma_agent/api/routers/admin.py b/backend/src/pharma_agent/api/routers/admin.py
+index d4b114b..4d5066b 100644
+--- a/backend/src/pharma_agent/api/routers/admin.py
++++ b/backend/src/pharma_agent/api/routers/admin.py
+@@ -47,13 +47,15 @@ class UpdateOrganization(BaseModel):
+     collection_quota: int | None = Field(default=None, ge=0)
+ 
+ 
+-def build_admin_router(current_superadmin: ActorDependency) -> APIRouter:
++def build_admin_router(
++    current_superadmin: ActorDependency, current_actor: ActorDependency
++) -> APIRouter:
+     """Superadmin routes under `/admin`: users, organizations, collections, jobs and conversations."""
+     router = APIRouter(
+         prefix="/admin", tags=["admin"], responses=problem_responses(401, 404, 422)
+     )
+     _add_user_routes(router, current_superadmin)
+-    _add_organization_routes(router, current_superadmin)
++    _add_organization_routes(router, current_superadmin, current_actor)
+     _add_corpus_routes(router, current_superadmin)
+     _add_conversation_routes(router, current_superadmin)
+     _add_audit_routes(router, current_superadmin)
+@@ -105,15 +107,19 @@ def _add_user_routes(router: APIRouter, current_superadmin: ActorDependency) ->
+ 
+ 
+ def _add_organization_routes(
+-    router: APIRouter, current_superadmin: ActorDependency
++    router: APIRouter,
++    current_superadmin: ActorDependency,
++    current_actor: ActorDependency,
+ ) -> None:
+     """Register the organization list and quota update routes.
+ 
+     Args:
+         router: The `/admin` router the handlers are registered on.
+         current_superadmin: Dependency that resolves the superadmin actor.
++        current_actor: Dependency that resolves the signed-in actor.
+     """
+     Admin = Annotated[Actor, Depends(current_superadmin)]
++    Anyone = Annotated[Actor, Depends(current_actor)]
+ 
+     @router.get("/organizations", name="admin:organizations.list")
+     async def list_organizations(
+@@ -130,7 +136,7 @@ def _add_organization_routes(
+     async def update_organization(
+         organization_id: uuid.UUID,
+         body: UpdateOrganization,
+-        actor: Admin,
++        actor: Anyone,
+         container: ContainerDep,
+     ) -> AdminOrganizationView:
+         return await require_organizations(container).admin.set_organization_quotas(
+diff --git a/backend/src/pharma_agent/application/admin/service.py b/backend/src/pharma_agent/application/admin/service.py
+index 4421104..7532057 100644
+--- a/backend/src/pharma_agent/application/admin/service.py
++++ b/backend/src/pharma_agent/application/admin/service.py
+@@ -16,6 +16,7 @@ from pharma_agent.application.errors import (
+     OrganizationNotFound,
+ )
+ from pharma_agent.application.pagination import decode_cursor, encode_cursor
++from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor
+ from pharma_agent.domain.account.models import AccountUser
+ from pharma_agent.domain.account.ports import AccountAdmin, SessionStore
+@@ -265,7 +266,8 @@ class AdminService:
+             ForbiddenRole: If the actor is not a superadmin.
+             OrganizationNotFound: If the organization does not exist.
+         """
+-        self._require(actor)
++        if not policy.can_manage_organization(actor, organization_id):
++            raise ForbiddenRole("only owners and superadmins set organization quotas")
+         if await self._organizations.get(organization_id) is None:
+             raise OrganizationNotFound(str(organization_id))
+         async with self._tx.begin() as tx:

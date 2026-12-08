@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
+index 8f1f564..1a07619 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
+@@ -57,7 +57,7 @@ def visible_condition(actor: Actor) -> ColumnElement[bool]:
+     editors = [
+         organization_id
+         for organization_id, role in actor.memberships.items()
+-        if ROLE_RANK[role] >= ROLE_RANK[Role.EDITOR]
++        if ROLE_RANK[role] >= ROLE_RANK[Role.MEMBER]
+     ]
+     return or_(
+         _c.visibility == Visibility.PUBLIC.value,

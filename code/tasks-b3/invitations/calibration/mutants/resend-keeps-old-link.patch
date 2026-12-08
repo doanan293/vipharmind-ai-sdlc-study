@@ -1,0 +1,17 @@
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..2d51625 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -266,7 +266,11 @@ class InvitationService:
+         sent = replace(
+             invitation,
+             status=InvitationStatus.SENT,
+-            token_hash=invitation_token_hash(token),
++            token_hash=(
++                invitation.token_hash
++                if invitation.status is InvitationStatus.SENT
++                else invitation_token_hash(token)
++            ),
+             expires_at=now + INVITATION_TTL,
+         )
+         if not await self._invitations.update(sent, tx, expected=invitation.status):

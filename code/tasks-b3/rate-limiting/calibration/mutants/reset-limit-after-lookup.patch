@@ -1,0 +1,16 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..bf895d8 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -365,10 +365,10 @@ class AccountService:
+             DeliveryFailed: If the email could not be sent.
+         """
+         address = normalize_email(email)
+-        await self._limit_send(OtpPurpose.RESET_PASSWORD, address, client_ip)
+         user = await self._accounts.get_by_email(address)
+         if user is None or not user.is_active:
+             return
++        await self._limit_send(OtpPurpose.RESET_PASSWORD, address, client_ip)
+         await self._deliver_code(OtpPurpose.RESET_PASSWORD, address, user.id, locale)
+ 
+     async def reset_password(self, email: str, code: str, new_password: str) -> None:

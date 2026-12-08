@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..783e889 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -338,7 +338,7 @@ class ContentService:
+         _check_sizes("glossary", entries)
+         seen: set[str] = set()
+         for entry in entries:
+-            term = entry.term.strip().casefold()
++            term = entry.term.strip()
+             if not term:
+                 raise InvalidInput("every glossary entry needs a term")
+             if term in seen:

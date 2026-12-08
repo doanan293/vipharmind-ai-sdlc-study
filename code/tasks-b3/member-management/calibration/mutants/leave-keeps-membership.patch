@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..8307738 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -292,9 +292,6 @@ class OrganizationService:
+         owners = await self._organizations.owner_count(organization_id)
+         if not policy.can_leave(actor, organization_id, owner_count=owners):
+             raise LastOwner("an organization keeps at least one owner")
+-        await self._remove(
+-            actor, organization_id, actor.user_id, AuditAction.MEMBER_LEFT
+-        )
+ 
+     async def _remove(
+         self,

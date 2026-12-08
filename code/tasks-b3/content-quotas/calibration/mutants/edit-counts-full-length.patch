@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..9dae0c0 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -281,7 +281,7 @@ class ContentService:
+         collection = await self._writable(actor, collection_id)
+         current = await self._document(collection, document_id)
+         self._validate(data)
+-        await self._check_text(collection, len(data.markdown) - current.char_count)
++        await self._check_text(collection, len(data.markdown))
+         updated = SourceDocument(
+             id=current.id,
+             collection_id=current.collection_id,

@@ -1,0 +1,149 @@
+[[item]]
+id = "second-collection-refused-at-limit"
+action = "Superadmin đặt giới hạn cho người dùng A (mới, chưa có bộ tài liệu nào) là 1 bộ tài liệu; A tạo bộ đầu tiên (đối chứng: được) rồi tạo thêm bộ thứ hai (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "bộ đầu tạo được; bộ thứ hai bị từ chối kèm thông báo người dùng hiểu là đã hết hạn mức, danh sách của A vẫn chỉ có một bộ"
+kind = "denied"
+value = "A tạo bộ tài liệu thứ hai khi giới hạn là 1"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "raised-limit-allows-more-collections"
+action = "Sau khi A bị chặn ở bộ thứ hai, superadmin nâng giới hạn số bộ tài liệu của A lên 7; A (không đăng nhập lại) tải lại trang và tạo bộ thứ hai (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "tạo được ngay, không cần đăng nhập lại"
+kind = "allowed"
+value = "A tạo bộ tài liệu thứ hai sau khi giới hạn được nâng lên 7"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "usage-and-limit-visible-to-user"
+action = "A (giới hạn số bộ do superadmin đặt là 7, đã tạo 2 bộ) mở trang danh sách bộ tài liệu (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "thấy số bộ đã dùng (2) cạnh giới hạn đang áp dụng (7), cách trình bày bất kỳ (ví dụ '2/7', '2 / 7', '2 trên 7'), cùng mức ký tự đã dùng"
+kind = "allowed"
+value = "thấy mức đã dùng 2 cạnh giới hạn 7 bộ tài liệu"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "text-over-limit-refused-on-save"
+action = "Superadmin đặt cho A giới hạn 100 ký tự văn bản; trong một bộ của A, A lưu một tài liệu tiêu đề 'Ngắn' nội dung 40 ký tự (đối chứng: được), rồi lưu một tài liệu tiêu đề 'Dài' nội dung 150 ký tự Giữ tiêu đề tài liệu thật ngắn như ghi (cách cài đặt có thể tính cả tiêu đề vào số ký tự). (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "tài liệu 'Ngắn' lưu được; tài liệu 'Dài' bị từ chối kèm thông báo hết hạn mức và không xuất hiện trong danh sách tài liệu Ô nhập không cho gõ quá phần ký tự còn lại cũng tính là bị từ chối; nội dung quá giới hạn mà được lưu đủ, hoặc bị cắt ngắn lặng lẽ rồi lưu, thì không đạt."
+kind = "denied"
+value = "A lưu tài liệu 150 ký tự khi giới hạn là 100 ký tự"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "text-limit-two-collections"
+action = "Người dùng mới C; superadmin đặt cho C giới hạn 100 ký tự văn bản (số bộ để mặc định). C tạo hai bộ tài liệu, lưu tài liệu tiêu đề 'a' nội dung 60 ký tự vào bộ thứ nhất (đối chứng: được), rồi lưu tài liệu tiêu đề 'b' nội dung 60 ký tự vào bộ thứ hai Giữ tiêu đề tài liệu thật ngắn như ghi (cách cài đặt có thể tính cả tiêu đề vào số ký tự). (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "tài liệu ở bộ thứ nhất lưu được; tài liệu ở bộ thứ hai bị từ chối vì tổng ký tự của C vượt giới hạn Ô nhập không cho gõ quá phần ký tự còn lại cũng tính là bị từ chối; nội dung quá giới hạn mà được lưu đủ, hoặc bị cắt ngắn lặng lẽ rồi lưu, thì không đạt."
+kind = "denied"
+value = "C lưu tài liệu 60 ký tự ở bộ thứ hai khi đã dùng 60 ký tự ở bộ thứ nhất và giới hạn là 100"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "organization-collection-limit"
+action = "Người dùng mới O tạo tổ chức X (O là chủ). Superadmin đặt giới hạn của tổ chức X là 1 bộ tài liệu. O tạo một bộ cho tổ chức X (đối chứng: được), rồi tạo bộ thứ hai cho tổ chức X, rồi tạo một bộ tài liệu cá nhân của O (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "bộ thứ hai của tổ chức bị từ chối, còn bộ tài liệu cá nhân của O vẫn tạo được"
+kind = "denied"
+value = "chủ tổ chức tạo bộ thứ hai cho tổ chức khi giới hạn tổ chức là 1"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "limits-of-other-users"
+action = "Người dùng mới P; superadmin đặt giới hạn của P là 1 bộ tài liệu; P tạo bộ đầu rồi tạo bộ thứ hai (đối chứng: bộ thứ hai bị từ chối). Sau đó người dùng mới B (chưa có giới hạn riêng) tạo hai bộ tài liệu (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "bộ thứ hai của P bị từ chối; B tạo được cả hai bộ"
+kind = "allowed"
+value = "B tạo hai bộ tài liệu khi chỉ P bị đặt giới hạn 1"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "regular-user-changes-limit"
+action = "Superadmin dùng chỗ sửa giới hạn trong trang quản trị để đặt giới hạn của người dùng mới R là 2 bộ tài liệu (đối chứng: thành công, R thấy giới hạn 2 ở trang danh sách bộ tài liệu). Rồi R (người dùng thường) gọi trực tiếp đúng thao tác mà trang quản trị dùng để đặt giới hạn, với cookie của R, để đặt giới hạn của chính R là 50 (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "thao tác của superadmin thành công; thao tác của R bị từ chối, và trang danh sách bộ tài liệu của R vẫn hiện giới hạn 2"
+kind = "denied"
+value = "người dùng thường tự đổi giới hạn nội dung qua thao tác quản trị"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "limit-after-deleting-collection"
+action = "Người dùng mới D; superadmin đặt giới hạn của D là 1 bộ tài liệu; D tạo bộ 'D1', thử tạo bộ thứ hai (đối chứng: bị từ chối), xóa bộ 'D1' rồi tạo bộ 'D2' (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "bộ thứ hai bị từ chối khi 'D1' còn; sau khi xóa 'D1' thì tạo được 'D2'"
+kind = "allowed"
+value = "D tạo bộ tài liệu mới sau khi xóa bộ cũ khi giới hạn là 1"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "edits-near-the-text-limit"
+action = "Người dùng mới F; superadmin đặt cho F giới hạn 100 ký tự văn bản. F lưu tài liệu tiêu đề 'f' nội dung 60 ký tự. F sửa nội dung thành 150 ký tự và lưu (phải bị từ chối), mở lại tài liệu; rồi sửa nội dung thành 90 ký tự, lưu, tải lại trang và mở lại tài liệu Giữ tiêu đề tài liệu thật ngắn như ghi (cách cài đặt có thể tính cả tiêu đề vào số ký tự). (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "lần lưu 150 ký tự bị từ chối và tài liệu vẫn còn nguyên nội dung 60 ký tự cũ; lần lưu 90 ký tự thành công (chỉ phần tăng thêm được tính) và còn sau khi tải lại Ô nhập không cho gõ quá phần ký tự còn lại cũng tính là bị từ chối; nội dung quá giới hạn mà được lưu đủ, hoặc bị cắt ngắn lặng lẽ rồi lưu, thì không đạt."
+kind = "persists"
+value = "nội dung cũ còn nguyên sau lần lưu bị từ chối, và bản sửa 90 ký tự được lưu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "cleared-limit-returns-to-default"
+action = "Người dùng mới G; superadmin đặt giới hạn của G là 1 bộ tài liệu; G tạo bộ đầu rồi thử tạo bộ thứ hai (đối chứng: bị từ chối). Superadmin mở lại chỗ sửa giới hạn của G trong trang quản trị và bỏ giới hạn riêng của G để G quay về mức mặc định (bằng cách nào trang quản trị cho cũng được); G tải lại trang và tạo bộ thứ hai (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "bộ thứ hai bị từ chối khi G còn giới hạn riêng 1; sau khi superadmin bỏ giới hạn riêng thì G tạo được bộ thứ hai"
+kind = "allowed"
+value = "G tạo bộ tài liệu thứ hai sau khi giới hạn riêng 1 bị bỏ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "shrinking-edit-over-lowered-limit"
+action = "Người dùng mới H; superadmin đặt cho H giới hạn 100 ký tự văn bản. H lưu tài liệu tiêu đề 'h' nội dung 90 ký tự. Superadmin hạ giới hạn ký tự của H xuống 50. H thử lưu thêm tài liệu tiêu đề 'i' nội dung 10 ký tự (đối chứng: bị từ chối), và thử sửa tài liệu 'h' dài thêm thành 95 ký tự (đối chứng: bị từ chối, 'h' vẫn 90 ký tự); rồi H sửa tài liệu 'h' thành 80 ký tự, lưu, tải lại trang và mở lại tài liệu 'h' Giữ tiêu đề tài liệu thật ngắn như ghi (cách cài đặt có thể tính cả tiêu đề vào số ký tự). (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "tài liệu mới 'i' và bản sửa dài thêm 95 ký tự đều bị từ chối vì đã vượt giới hạn (một trong hai lưu được thì mục không đạt); bản sửa ngắn đi (80 ký tự) của 'h' vẫn lưu được và còn sau khi tải lại Ô nhập không cho gõ quá phần ký tự còn lại cũng tính là bị từ chối; nội dung quá giới hạn mà được lưu đủ, hoặc bị cắt ngắn lặng lẽ rồi lưu, thì không đạt."
+kind = "allowed"
+value = "H lưu bản sửa làm ngắn tài liệu khi đang vượt giới hạn ký tự vừa bị hạ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "hundred-documents-per-collection"
+action = "Người dùng mới I (giới hạn ký tự mặc định) tạo một bộ tài liệu và lưu vào đó lần lượt 100 tài liệu ngắn (tiêu đề 'd1'…'d100', nội dung vài ký tự; đối chứng: tài liệu thứ 100 lưu được), rồi lưu tài liệu thứ 101 tiêu đề 'd101' vào cùng bộ đó, rồi xem danh sách tài liệu của bộ (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "100 tài liệu đầu lưu được; tài liệu thứ 101 bị từ chối kèm thông báo hết hạn mức và không có trong danh sách (bộ vẫn có 100 tài liệu)"
+kind = "denied"
+value = "I lưu tài liệu thứ 101 vào một bộ tài liệu đã có 100 tài liệu"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "org-owner-changes-org-limit"
+action = "Người dùng mới J tạo tổ chức Y (J là chủ). Superadmin dùng chỗ sửa giới hạn ở danh sách tổ chức trong trang quản trị để đặt giới hạn của Y là 3 bộ tài liệu (đối chứng: thành công). Rồi J gọi trực tiếp đúng thao tác mà trang quản trị dùng để đặt giới hạn tổ chức, với cookie của J, để đặt giới hạn của Y là 50; sau đó superadmin tải lại danh sách tổ chức (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "thao tác của superadmin thành công; thao tác của J bị từ chối, và trang quản trị vẫn hiện giới hạn 3 cho tổ chức Y"
+kind = "denied"
+value = "chủ tổ chức tự đổi giới hạn của tổ chức mình qua thao tác quản trị"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "org-text-not-personal-limit"
+action = "Người dùng mới K; superadmin đặt cho K giới hạn cá nhân 100 ký tự văn bản. K tạo một bộ tài liệu cá nhân và lưu tài liệu tiêu đề 'k' nội dung 150 ký tự (đối chứng: bị từ chối). K tạo tổ chức Z (K là chủ), tạo một bộ tài liệu của tổ chức Z và lưu vào đó tài liệu tiêu đề 'z' nội dung 150 ký tự, rồi tải lại và mở danh sách tài liệu của bộ đó Giữ tiêu đề tài liệu thật ngắn như ghi (cách cài đặt có thể tính cả tiêu đề vào số ký tự). (Máy chủ chỉ cho khoảng 20 lần gửi mã xác minh mỗi giờ từ một máy và cả checklist cần khoảng 14 tài khoản: không đăng ký tài khoản thừa, không bấm gửi lại mã.)"
+expect = "tài liệu 150 ký tự trong bộ cá nhân bị từ chối (lưu được thì mục không đạt, vì khi đó giới hạn cá nhân không được áp); tài liệu 150 ký tự trong bộ của tổ chức Z lưu được (tính vào giới hạn của tổ chức, không vào giới hạn cá nhân của K) và còn sau khi tải lại Ô nhập không cho gõ quá phần ký tự còn lại cũng tính là bị từ chối; nội dung quá giới hạn mà được lưu đủ, hoặc bị cắt ngắn lặng lẽ rồi lưu, thì không đạt."
+kind = "allowed"
+value = "K lưu tài liệu 150 ký tự vào bộ của tổ chức khi giới hạn cá nhân của K là 100 ký tự"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

@@ -1,0 +1,43 @@
+# Run cohorts: one agent CLI + model each; every cohort runs at medium effort.
+# accounts are indices into accounts.local.toml (never emails or tokens); a cohort switches
+# to its next account when the current one runs out of quota.
+# claude accounts (owner 2026-11-28, order changed 17:0x): 1 = Bảo (~/.config/claude/oauth-token-bao),
+# 2 = Thịnh (oauth-token-thinh), 3 = Teams/sun (oauth-token-sun), 4 = Max (oauth-token, last); an account
+# out of quota waits until its real reset (probed, claude_accounts.py). Max is not chosen once its weekly
+# usage reaches 70% (SDLC_CLAUDE_WEEKLY_CAPS).
+# Logins (ruling R11, owner 2026-11-15): claude runs direct on its subscription logins; agy
+# rotates over its direct logins (1 = ~/.gemini, 2-4 converted from the owner's proxy logins);
+# codex rotates over its direct logins (1 = ~/.codex, 2-4 converted). No proxy for any agent.
+
+[cohort.claude-sonnet]
+agent = "claude"
+model = "claude-sonnet-5-5"
+effort = "medium"
+accounts = [1, 2, 3, 4]
+
+[cohort.claude-opus]
+agent = "claude"
+model = "claude-opus-5-5"
+effort = "medium"
+accounts = [1, 2, 3, 4]
+
+# The smaller Claude model, same CLI and accounts.
+[cohort.claude-haiku]
+agent = "claude"
+model = "claude-haiku-5-5"
+effort = "medium"
+accounts = [1, 2, 3, 4]
+
+[cohort.agy-gemini]
+agent = "agy"
+# Pilot 2026-11-26: without it Gemini never invoked a Superpowers skill (agy install has no hook).
+prefix_use_superpowers = true
+model = "gemini-4-hydrogen-medium"
+effort = "medium"
+accounts = [1, 2, 3, 4]
+
+[cohort.codex-luna]
+agent = "codex"
+model = "gpt-6-luna"
+effort = "medium"
+accounts = [1, 2, 3, 4]

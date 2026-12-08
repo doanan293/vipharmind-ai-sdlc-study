@@ -1,0 +1,4145 @@
+diff --git a/backend/.env.example b/backend/.env.example
+index 7f981eb..eef6127 100644
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -112,12 +112,6 @@ PHARMA_AUTH__OTP_SECRET=change-me-to-a-random-string-of-32-characters
+ # `pharma-agent corpus purge-deleted` do the same by hand.
+ # CRON_SECRET=
+ 
+-# Default quotas (spec §2); users and organizations can be given their own by a superadmin.
+-# PHARMA_QUOTAS__USER_TEXT_BYTES=1000000
+-# PHARMA_QUOTAS__USER_COLLECTIONS=5
+-# PHARMA_QUOTAS__ORG_TEXT_BYTES=5000000
+-# PHARMA_QUOTAS__ORG_COLLECTIONS=20
+-
+ # Per-IP limits and the session list need the real client IP. Set the number of trusted
+ # reverse proxies that append to X-Forwarded-For (nginx: 1, Vercel: 1); 0 uses the TCP peer
+ # and ignores X-Forwarded-For.
+diff --git a/backend/src/pharma_agent/api/routers/admin.py b/backend/src/pharma_agent/api/routers/admin.py
+index d4b114b..e5ceaa6 100644
+--- a/backend/src/pharma_agent/api/routers/admin.py
++++ b/backend/src/pharma_agent/api/routers/admin.py
+@@ -18,7 +18,6 @@ from pharma_agent.api.schemas import CONVERSATION_ID_PATTERN
+ from pharma_agent.application.access.service import Actor
+ from pharma_agent.application.admin.service import (
+     AdminOrganizationPage,
+-    AdminOrganizationView,
+     AdminUserPage,
+     AdminUserView,
+ )
+@@ -33,18 +32,9 @@ ConversationId = Annotated[str, Field(pattern=CONVERSATION_ID_PATTERN)]
+ 
+ 
+ class UpdateUser(BaseModel):
+-    """Fields left out stay as they are; a null quota restores the default."""
++    """Fields left out stay as they are."""
+ 
+     is_active: bool | None = None
+-    text_quota_bytes: int | None = Field(default=None, ge=0)
+-    collection_quota: int | None = Field(default=None, ge=0)
+-
+-
+-class UpdateOrganization(BaseModel):
+-    """Both quotas of an organization; a null or missing quota restores the default."""
+-
+-    text_quota_bytes: int | None = Field(default=None, ge=0)
+-    collection_quota: int | None = Field(default=None, ge=0)
+ 
+ 
+ def build_admin_router(current_superadmin: ActorDependency) -> APIRouter:
+@@ -90,24 +80,13 @@ def _add_user_routes(router: APIRouter, current_superadmin: ActorDependency) ->
+         view = await admin.get_user(actor, user_id)
+         if "is_active" in sent and body.is_active is not None:
+             view = await admin.set_user_active(actor, user_id, active=body.is_active)
+-        if sent & {"text_quota_bytes", "collection_quota"}:
+-            view = await admin.set_user_quotas(
+-                actor,
+-                user_id,
+-                text_quota_bytes=body.text_quota_bytes
+-                if "text_quota_bytes" in sent
+-                else view.text_quota_bytes,
+-                collection_quota=body.collection_quota
+-                if "collection_quota" in sent
+-                else view.collection_quota,
+-            )
+         return view
+ 
+ 
+ def _add_organization_routes(
+     router: APIRouter, current_superadmin: ActorDependency
+ ) -> None:
+-    """Register the organization list and quota update routes.
++    """Register the organization list route.
+ 
+     Args:
+         router: The `/admin` router the handlers are registered on.
+@@ -126,20 +105,6 @@ def _add_organization_routes(
+             actor, limit=limit, cursor=cursor
+         )
+ 
+-    @router.patch("/organizations/{organization_id}", name="admin:organizations.update")
+-    async def update_organization(
+-        organization_id: uuid.UUID,
+-        body: UpdateOrganization,
+-        actor: Admin,
+-        container: ContainerDep,
+-    ) -> AdminOrganizationView:
+-        return await require_organizations(container).admin.set_organization_quotas(
+-            actor,
+-            organization_id,
+-            text_quota_bytes=body.text_quota_bytes,
+-            collection_quota=body.collection_quota,
+-        )
+-
+ 
+ def _add_corpus_routes(router: APIRouter, current_superadmin: ActorDependency) -> None:
+     """Register the collection overview and ingest job routes.
+diff --git a/backend/src/pharma_agent/api/routers/collections.py b/backend/src/pharma_agent/api/routers/collections.py
+index 98dc3ee..f464b9b 100644
+--- a/backend/src/pharma_agent/api/routers/collections.py
++++ b/backend/src/pharma_agent/api/routers/collections.py
+@@ -3,7 +3,7 @@
+ import uuid
+ from typing import Annotated
+ 
+-from fastapi import APIRouter, Depends, Query, Response, status
++from fastapi import APIRouter, Depends, Response, status
+ from pydantic import BaseModel, Field
+ 
+ from pharma_agent.api.deps import ActorDependency, ContainerDep, require_collections
+@@ -12,7 +12,6 @@ from pharma_agent.application.access.service import Actor
+ from pharma_agent.application.corpus.collections import (
+     CollectionGroups,
+     CollectionView,
+-    QuotaUsage,
+     Visibility,
+ )
+ 
+@@ -55,16 +54,6 @@ def build_collections_router(current_actor: ActorDependency) -> APIRouter:
+             actor, title=body.title, owner_organization_id=body.owner_organization_id
+         )
+ 
+-    @router.get("/quota", name="collections:quota")
+-    async def collection_quota(
+-        actor: CurrentActor,
+-        container: ContainerDep,
+-        organization_id: Annotated[uuid.UUID | None, Query()] = None,
+-    ) -> QuotaUsage:
+-        return await require_collections(container).quota(
+-            actor, owner_organization_id=organization_id
+-        )
+-
+     @router.get("/{collection_id}", name="collections:get")
+     async def get_collection(
+         collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
+diff --git a/backend/src/pharma_agent/application/admin/__init__.py b/backend/src/pharma_agent/application/admin/__init__.py
+index 76baf97..2eaac0f 100644
+--- a/backend/src/pharma_agent/application/admin/__init__.py
++++ b/backend/src/pharma_agent/application/admin/__init__.py
+@@ -1 +1 @@
+-"""Superadmin console: accounts, organizations and their quotas (spec §6)."""
++"""Superadmin console: accounts and organizations (spec §6)."""
+diff --git a/backend/src/pharma_agent/application/admin/service.py b/backend/src/pharma_agent/application/admin/service.py
+index 4421104..580036b 100644
+--- a/backend/src/pharma_agent/application/admin/service.py
++++ b/backend/src/pharma_agent/application/admin/service.py
+@@ -1,4 +1,4 @@
+-"""Account and quota administration for superadmins.
++"""Account administration for superadmins.
+ 
+ Reading conversations, collections and jobs goes through the services that own them; the
+ API checks the superadmin flag before calling those.
+@@ -13,7 +13,6 @@ from pharma_agent.application.errors import (
+     AccountNotFound,
+     ForbiddenRole,
+     InvalidInput,
+-    OrganizationNotFound,
+ )
+ from pharma_agent.application.pagination import decode_cursor, encode_cursor
+ from pharma_agent.domain.access.models import Actor
+@@ -28,7 +27,7 @@ from pharma_agent.domain.shared.transaction import TransactionFactory
+ 
+ 
+ class AdminUserView(BaseModel):
+-    """An account as the console shows it; a None quota uses the configured default."""
++    """An account as the console shows it."""
+ 
+     id: uuid.UUID
+     email: str | None
+@@ -37,8 +36,6 @@ class AdminUserView(BaseModel):
+     is_active: bool
+     is_superadmin: bool
+     created_at: datetime | None
+-    text_quota_bytes: int | None
+-    collection_quota: int | None
+ 
+     @classmethod
+     def of(cls, user: AccountUser) -> "AdminUserView":
+@@ -51,8 +48,6 @@ class AdminUserView(BaseModel):
+             is_active=user.is_active,
+             is_superadmin=user.is_superuser,
+             created_at=user.created_at,
+-            text_quota_bytes=user.text_quota_bytes,
+-            collection_quota=user.collection_quota,
+         )
+ 
+ 
+@@ -64,13 +59,11 @@ class AdminUserPage(BaseModel):
+ 
+ 
+ class AdminOrganizationView(BaseModel):
+-    """An organization as the console shows it; a None quota uses the configured default."""
++    """An organization as the console shows it."""
+ 
+     id: uuid.UUID
+     name: str
+     member_count: int
+-    text_quota_bytes: int | None
+-    collection_quota: int | None
+     created_at: datetime
+ 
+ 
+@@ -82,7 +75,7 @@ class AdminOrganizationPage(BaseModel):
+ 
+ 
+ class AdminService:
+-    """Superadmin console: accounts, their active flag, and user and organization quotas."""
++    """Superadmin console: accounts, their active flag, and the organization list."""
+ 
+     def __init__(
+         self,
+@@ -180,42 +173,6 @@ class AdminService:
+             await self._sessions.delete_all(user_id)
+         return AdminUserView.of(await self._user(user_id))
+ 
+-    async def set_user_quotas(
+-        self,
+-        actor: Actor,
+-        user_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-    ) -> AdminUserView:
+-        """Set an account's quota overrides (None uses the default), and audit it.
+-
+-        Raises:
+-            ForbiddenRole: If the actor is not a superadmin.
+-            AccountNotFound: If the user does not exist.
+-        """
+-        self._require(actor)
+-        await self._user(user_id)
+-        async with self._tx.begin() as tx:
+-            await self._accounts.set_quotas(
+-                user_id,
+-                text_quota_bytes=text_quota_bytes,
+-                collection_quota=collection_quota,
+-                tx=tx,
+-            )
+-            await self._audit.record(
+-                new_event(
+-                    actor,
+-                    AuditAction.QUOTA_CHANGED,
+-                    self._clock.now(),
+-                    subject_user_id=user_id,
+-                    text_quota_bytes=text_quota_bytes,
+-                    collection_quota=collection_quota,
+-                ),
+-                tx,
+-            )
+-        return AdminUserView.of(await self._user(user_id))
+-
+     async def _organization_view(
+         self, organization: Organization
+     ) -> AdminOrganizationView:
+@@ -223,8 +180,6 @@ class AdminService:
+             id=organization.id,
+             name=organization.name,
+             member_count=await self._organizations.member_count(organization.id),
+-            text_quota_bytes=organization.text_quota_bytes,
+-            collection_quota=organization.collection_quota,
+             created_at=organization.created_at,
+         )
+ 
+@@ -250,44 +205,3 @@ class AdminService:
+             items=[await self._organization_view(o) for o in items],
+             next_cursor=next_cursor,
+         )
+-
+-    async def set_organization_quotas(
+-        self,
+-        actor: Actor,
+-        organization_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-    ) -> AdminOrganizationView:
+-        """Set an organization's quota overrides (None uses the default), and audit it.
+-
+-        Raises:
+-            ForbiddenRole: If the actor is not a superadmin.
+-            OrganizationNotFound: If the organization does not exist.
+-        """
+-        self._require(actor)
+-        if await self._organizations.get(organization_id) is None:
+-            raise OrganizationNotFound(str(organization_id))
+-        async with self._tx.begin() as tx:
+-            await self._organizations.set_quotas(
+-                organization_id,
+-                text_quota_bytes=text_quota_bytes,
+-                collection_quota=collection_quota,
+-                now=self._clock.now(),
+-                tx=tx,
+-            )
+-            await self._audit.record(
+-                new_event(
+-                    actor,
+-                    AuditAction.QUOTA_CHANGED,
+-                    self._clock.now(),
+-                    organization_id=organization_id,
+-                    text_quota_bytes=text_quota_bytes,
+-                    collection_quota=collection_quota,
+-                ),
+-                tx,
+-            )
+-        organization = await self._organizations.get(organization_id)
+-        if organization is None:  # deleted concurrently after the update
+-            raise OrganizationNotFound(str(organization_id))
+-        return await self._organization_view(organization)
+diff --git a/backend/src/pharma_agent/application/corpus/collections.py b/backend/src/pharma_agent/application/corpus/collections.py
+index 8625d4c..57c10ed 100644
+--- a/backend/src/pharma_agent/application/corpus/collections.py
++++ b/backend/src/pharma_agent/application/corpus/collections.py
+@@ -2,14 +2,12 @@
+ 
+ import secrets
+ import uuid
+-from dataclasses import dataclass
+ from datetime import timedelta
+ 
+ from pydantic import BaseModel
+ 
+ from pharma_agent.application.corpus.errors import (
+     CollectionNotFoundForActor,
+-    QuotaExceeded,
+     SystemCollectionReadOnly,
+ )
+ from pharma_agent.application.errors import (
+@@ -19,7 +17,6 @@ from pharma_agent.application.errors import (
+ )
+ from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor, Role
+-from pharma_agent.domain.account.ports import AccountRepository
+ from pharma_agent.domain.audit.models import AuditAction, AuditEvent, new_event
+ from pharma_agent.domain.audit.ports import AuditLog
+ from pharma_agent.domain.corpus.models import (
+@@ -44,43 +41,6 @@ TITLE_MAX_LENGTH = 200
+ __all__ = ["Visibility"]
+ 
+ 
+-@dataclass(frozen=True)
+-class QuotaPolicy:
+-    """Defaults of spec §2; users and organizations may carry their own overrides."""
+-
+-    document_chars: int = 200_000
+-    documents_per_collection: int = 100
+-    user_text_bytes: int = 1_000_000
+-    user_collections: int = 5
+-    org_text_bytes: int = 5_000_000
+-    org_collections: int = 20
+-
+-
+-async def owner_limits(
+-    owner: CollectionOwner,
+-    *,
+-    organizations: OrganizationRepository,
+-    accounts: AccountRepository,
+-    quotas: QuotaPolicy,
+-) -> tuple[int, int]:
+-    """(text characters, collections) for the owner, its overrides first."""
+-    if owner.organization_id is not None:
+-        organization = await organizations.get(owner.organization_id)
+-        text = organization.text_quota_bytes if organization else None
+-        count = organization.collection_quota if organization else None
+-        return (
+-            text if text is not None else quotas.org_text_bytes,
+-            count if count is not None else quotas.org_collections,
+-        )
+-    user = None if owner.user_id is None else await accounts.get(owner.user_id)
+-    text = None if user is None else user.text_quota_bytes
+-    count = None if user is None else user.collection_quota
+-    return (
+-        text if text is not None else quotas.user_text_bytes,
+-        count if count is not None else quotas.user_collections,
+-    )
+-
+-
+ class CollectionView(BaseModel):
+     id: uuid.UUID
+     key: str
+@@ -119,38 +79,27 @@ class CollectionGroups(BaseModel):
+     others: list[CollectionView]
+ 
+ 
+-class QuotaUsage(BaseModel):
+-    text_used: int
+-    text_limit: int
+-    collections_used: int
+-    collections_limit: int
+-
+-
+ class CollectionService:
+     def __init__(
+         self,
+         *,
+         collections: CollectionRepository,
+         organizations: OrganizationRepository,
+-        accounts: AccountRepository,
+         corpus: CorpusRepository,
+         index: VectorIndex,
+         audit: AuditLog,
+         tx: TransactionFactory,
+         clock: Clock,
+-        quotas: QuotaPolicy,
+         sources: SourceRepository | None = None,
+     ) -> None:
+         self._sources = sources
+         self._collections = collections
+         self._organizations = organizations
+-        self._accounts = accounts
+         self._corpus = corpus
+         self._index = index
+         self._audit = audit
+         self._tx = tx
+         self._clock = clock
+-        self._quotas = quotas
+ 
+     # Views -------------------------------------------------------------------------
+ 
+@@ -258,16 +207,6 @@ class CollectionService:
+     async def get(self, actor: Actor, collection_id: uuid.UUID) -> CollectionView:
+         return await self._view(actor, await self._visible(actor, collection_id))
+ 
+-    # Quotas --------------------------------------------------------------------------
+-
+-    async def _limits(self, owner: CollectionOwner) -> tuple[int, int]:
+-        return await owner_limits(
+-            owner,
+-            organizations=self._organizations,
+-            accounts=self._accounts,
+-            quotas=self._quotas,
+-        )
+-
+     def _owner_for(
+         self, actor: Actor, owner_organization_id: uuid.UUID | None
+     ) -> CollectionOwner:
+@@ -277,20 +216,6 @@ class CollectionService:
+             raise OrganizationNotFound(str(owner_organization_id))
+         return CollectionOwner(organization_id=owner_organization_id)
+ 
+-    async def quota(
+-        self, actor: Actor, *, owner_organization_id: uuid.UUID | None
+-    ) -> QuotaUsage:
+-        owner = self._owner_for(actor, owner_organization_id)
+-        text_limit, count_limit = await self._limits(owner)
+-        return QuotaUsage(
+-            text_used=0
+-            if self._sources is None
+-            else await self._sources.text_usage(owner),
+-            text_limit=text_limit,
+-            collections_used=await self._collections.count_owned(owner),
+-            collections_limit=count_limit,
+-        )
+-
+     # Changes ------------------------------------------------------------------------
+ 
+     def _event(
+@@ -335,10 +260,6 @@ class CollectionService:
+         ):
+             raise ForbiddenRole("your role cannot create collections here")
+         clean_title = self._title(title)
+-        _, count_limit = await self._limits(owner)
+-        used = await self._collections.count_owned(owner)
+-        if used >= count_limit:
+-            raise QuotaExceeded(unit="collections", used=used, limit=count_limit)
+         prefix = "o" if owner.organization_id is not None else "u"
+         key = f"{prefix}-{secrets.token_hex(4)}"
+         # The id follows the key, as for imported bundles, so publishing upserts onto it.
+@@ -406,8 +327,7 @@ class CollectionService:
+         """Hide the collection at once, then retire its releases and drop its points.
+ 
+         Rows that a conversation cites stay, so old answers keep their sources. The
+-        authored content goes: quotas no longer count it, so keeping it would let
+-        storage grow without bound.
++        authored content goes, so deleted collections leave no text behind.
+         """
+         collection = await self._editable(actor, collection_id)
+         async with self._tx.begin() as tx:
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..2b7ea94 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -5,10 +5,8 @@ from datetime import datetime
+ 
+ from pydantic import BaseModel, Field
+ 
+-from pharma_agent.application.corpus.collections import QuotaPolicy, owner_limits
+ from pharma_agent.application.corpus.errors import (
+     CollectionNotFoundForActor,
+-    QuotaExceeded,
+     SystemCollectionReadOnly,
+ )
+ from pharma_agent.application.errors import (
+@@ -18,7 +16,6 @@ from pharma_agent.application.errors import (
+ )
+ from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor
+-from pharma_agent.domain.account.ports import AccountRepository
+ from pharma_agent.domain.audit.models import AuditAction, new_event
+ from pharma_agent.domain.audit.ports import AuditLog
+ from pharma_agent.domain.corpus.authoring import section_choices, slugify
+@@ -27,14 +24,13 @@ from pharma_agent.domain.corpus.bundle import (
+     DocumentKind,
+     GlossaryEntry,
+ )
+-from pharma_agent.domain.corpus.models import Collection, CollectionOwner
++from pharma_agent.domain.corpus.models import Collection
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+ from pharma_agent.domain.corpus.source import (
+     SourceDocument,
+     SourceRepository,
+     document_problem,
+ )
+-from pharma_agent.domain.organizations.ports import OrganizationRepository
+ from pharma_agent.domain.shared.clock import Clock
+ from pharma_agent.domain.shared.transaction import Transaction, TransactionFactory
+ 
+@@ -86,7 +82,7 @@ def _detail(document: SourceDocument) -> DocumentDetail:
+ 
+ 
+ # Glossary and colloquial names are short lookups, not documents: bound them so one request
+-# cannot store unlimited text outside the text quota.
++# cannot store unlimited text.
+ MAX_METADATA_ENTRIES = 2000
+ MAX_METADATA_TEXT = 200
+ MAX_METADATA_LIST = 50
+@@ -120,21 +116,15 @@ class ContentService:
+         *,
+         collections: CollectionRepository,
+         sources: SourceRepository,
+-        organizations: OrganizationRepository,
+-        accounts: AccountRepository,
+         audit: AuditLog,
+         tx: TransactionFactory,
+         clock: Clock,
+-        quotas: QuotaPolicy,
+     ) -> None:
+         self._collections = collections
+         self._sources = sources
+-        self._organizations = organizations
+-        self._accounts = accounts
+         self._audit = audit
+         self._tx = tx
+         self._clock = clock
+-        self._quotas = quotas
+ 
+     # Access ------------------------------------------------------------------------
+ 
+@@ -183,25 +173,6 @@ class ContentService:
+             tx,
+         )
+ 
+-    # Quotas -------------------------------------------------------------------------
+-
+-    async def _check_text(self, collection: Collection, growth: int) -> None:
+-        if growth <= 0:
+-            return
+-        owner = CollectionOwner(
+-            user_id=collection.owner_user_id,
+-            organization_id=collection.owner_organization_id,
+-        )
+-        limit, _ = await owner_limits(
+-            owner,
+-            organizations=self._organizations,
+-            accounts=self._accounts,
+-            quotas=self._quotas,
+-        )
+-        used = await self._sources.text_usage(owner)
+-        if used + growth > limit:
+-            raise QuotaExceeded(unit="characters", used=used, limit=limit)
+-
+     @staticmethod
+     def _validate(data: DocumentInput) -> None:
+         problem = document_problem(data.title, data.markdown)
+@@ -230,14 +201,6 @@ class ContentService:
+     ) -> DocumentDetail:
+         collection = await self._writable(actor, collection_id)
+         self._validate(data)
+-        count = await self._sources.count_documents(collection_id)
+-        if count >= self._quotas.documents_per_collection:
+-            raise QuotaExceeded(
+-                unit="documents",
+-                used=count,
+-                limit=self._quotas.documents_per_collection,
+-            )
+-        await self._check_text(collection, len(data.markdown))
+         taken = await self._sources.document_keys(collection_id)
+         base = slugify(data.title) or "tai-lieu"
+         key, n = base, 1
+@@ -281,7 +244,6 @@ class ContentService:
+         collection = await self._writable(actor, collection_id)
+         current = await self._document(collection, document_id)
+         self._validate(data)
+-        await self._check_text(collection, len(data.markdown) - current.char_count)
+         updated = SourceDocument(
+             id=current.id,
+             collection_id=current.collection_id,
+diff --git a/backend/src/pharma_agent/application/corpus/errors.py b/backend/src/pharma_agent/application/corpus/errors.py
+index d88baa2..dca358f 100644
+--- a/backend/src/pharma_agent/application/corpus/errors.py
++++ b/backend/src/pharma_agent/application/corpus/errors.py
+@@ -1,6 +1,6 @@
+ """Errors of the collection and content use cases; api/errors.py maps them to statuses."""
+ 
+-from pharma_agent.application.errors import ApplicationError, InvalidInput
++from pharma_agent.application.errors import ApplicationError
+ 
+ 
+ class CollectionNotFoundForActor(ApplicationError):
+@@ -15,19 +15,6 @@ class SystemCollectionReadOnly(ApplicationError):
+     code = "SYSTEM_COLLECTION_READ_ONLY"
+ 
+ 
+-class QuotaExceeded(InvalidInput):
+-    """A characters, documents or collections quota is used up."""
+-
+-    code = "QUOTA_EXCEEDED"
+-
+-    def __init__(self, *, unit: str, used: int, limit: int) -> None:
+-        """Record which quota (`unit`) is used up and its usage and limit."""
+-        super().__init__(f"the {unit} quota is used up ({used} of {limit})")
+-        self.unit = unit
+-        self.used = used
+-        self.limit = limit
+-
+-
+ class PublishInProgress(ApplicationError):
+     """The collection is already being published."""
+ 
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..f31aaa0 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -113,9 +113,7 @@ class OrganizationService:
+             OrganizationNameInvalid: If the name is not acceptable.
+         """
+         now = self._clock.now()
+-        organization = Organization(
+-            uuid.uuid4(), self._name(name), None, None, now, now
+-        )
++        organization = Organization(uuid.uuid4(), self._name(name), now, now)
+         owner = Actor(
+             actor.user_id,
+             actor.is_superadmin,
+diff --git a/backend/src/pharma_agent/domain/account/models.py b/backend/src/pharma_agent/domain/account/models.py
+index 2e4b895..8a7124d 100644
+--- a/backend/src/pharma_agent/domain/account/models.py
++++ b/backend/src/pharma_agent/domain/account/models.py
+@@ -69,9 +69,6 @@ class AccountUser:
+     google_linked: bool
+     is_active: bool
+     is_superuser: bool
+-    # Overrides of the default quotas; None uses the configured default.
+-    text_quota_bytes: int | None = None
+-    collection_quota: int | None = None
+     created_at: datetime | None = None
+ 
+     def sign_in_methods(self) -> set[SignInMethod]:
+diff --git a/backend/src/pharma_agent/domain/account/ports.py b/backend/src/pharma_agent/domain/account/ports.py
+index 3211e55..035d725 100644
+--- a/backend/src/pharma_agent/domain/account/ports.py
++++ b/backend/src/pharma_agent/domain/account/ports.py
+@@ -205,14 +205,3 @@ class AccountAdmin(Protocol):
+     ) -> None:
+         """Enable or disable the account."""
+         ...
+-
+-    async def set_quotas(
+-        self,
+-        user_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-        tx: Transaction,
+-    ) -> None:
+-        """Set the account's quota overrides; None uses the configured default."""
+-        ...
+diff --git a/backend/src/pharma_agent/domain/audit/models.py b/backend/src/pharma_agent/domain/audit/models.py
+index 141ccf9..645bde9 100644
+--- a/backend/src/pharma_agent/domain/audit/models.py
++++ b/backend/src/pharma_agent/domain/audit/models.py
+@@ -38,7 +38,6 @@ class AuditAction(StrEnum):
+     COLLOQUIAL_UPDATED = "colloquial.updated"
+     USER_DISABLED = "user.disabled"
+     USER_ENABLED = "user.enabled"
+-    QUOTA_CHANGED = "quota.changed"
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/backend/src/pharma_agent/domain/corpus/ports.py b/backend/src/pharma_agent/domain/corpus/ports.py
+index 2a4d2b9..ff5adbd 100644
+--- a/backend/src/pharma_agent/domain/corpus/ports.py
++++ b/backend/src/pharma_agent/domain/corpus/ports.py
+@@ -8,7 +8,6 @@ from typing import Protocol
+ from pharma_agent.domain.access.models import Actor
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+-    CollectionOwner,
+     CorpusSnapshot,
+     IndexItem,
+     PurgeResult,
+@@ -166,10 +165,6 @@ class CollectionRepository(Protocol):
+         """Every collection the actor may see, by the rules of domain/access/policy."""
+         ...
+ 
+-    async def count_owned(self, owner: CollectionOwner) -> int:
+-        """Number of collections `owner` has."""
+-        ...
+-
+     async def create(
+         self, collection: Collection, now: datetime, tx: Transaction
+     ) -> None:
+diff --git a/backend/src/pharma_agent/domain/corpus/source.py b/backend/src/pharma_agent/domain/corpus/source.py
+index e779fde..6422391 100644
+--- a/backend/src/pharma_agent/domain/corpus/source.py
++++ b/backend/src/pharma_agent/domain/corpus/source.py
+@@ -15,7 +15,6 @@ from pharma_agent.domain.corpus.bundle import (
+     DocumentKind,
+     GlossaryEntry,
+ )
+-from pharma_agent.domain.corpus.models import CollectionOwner
+ from pharma_agent.domain.shared.errors import DomainError
+ from pharma_agent.domain.shared.transaction import Transaction
+ 
+@@ -147,10 +146,6 @@ class SourceRepository(Protocol):
+         """Delete the documents, glossary and colloquial names of a deleted collection."""
+         ...
+ 
+-    async def text_usage(self, owner: CollectionOwner) -> int:
+-        """Characters of authored text across the owner's live collections."""
+-        ...
+-
+     async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryEntry]:
+         """The collection's glossary, in stored order."""
+         ...
+diff --git a/backend/src/pharma_agent/domain/organizations/models.py b/backend/src/pharma_agent/domain/organizations/models.py
+index f818e00..a5cbd45 100644
+--- a/backend/src/pharma_agent/domain/organizations/models.py
++++ b/backend/src/pharma_agent/domain/organizations/models.py
+@@ -30,12 +30,10 @@ OPEN_STATUSES = frozenset({InvitationStatus.PENDING_APPROVAL, InvitationStatus.S
+ 
+ @dataclass(frozen=True)
+ class Organization:
+-    """An organization with its optional quota overrides."""
++    """An organization."""
+ 
+     id: uuid.UUID
+     name: str
+-    text_quota_bytes: int | None
+-    collection_quota: int | None
+     created_at: datetime
+     updated_at: datetime
+ 
+diff --git a/backend/src/pharma_agent/domain/organizations/ports.py b/backend/src/pharma_agent/domain/organizations/ports.py
+index 277270e..7a13932 100644
+--- a/backend/src/pharma_agent/domain/organizations/ports.py
++++ b/backend/src/pharma_agent/domain/organizations/ports.py
+@@ -65,18 +65,6 @@ class OrganizationRepository(Protocol):
+         """Change the organization's name inside `tx`."""
+         ...
+ 
+-    async def set_quotas(
+-        self,
+-        organization_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-        now: datetime,
+-        tx: Transaction,
+-    ) -> None:
+-        """Overwrite both quota overrides inside `tx`; None uses the default."""
+-        ...
+-
+     async def delete(self, organization_id: uuid.UUID, tx: Transaction) -> None:
+         """Delete the organization inside `tx`, with its members and invitations.
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/collections_factory.py b/backend/src/pharma_agent/infrastructure/collections_factory.py
+index a42dec5..4dbaa2c 100644
+--- a/backend/src/pharma_agent/infrastructure/collections_factory.py
++++ b/backend/src/pharma_agent/infrastructure/collections_factory.py
+@@ -2,13 +2,10 @@
+ 
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
+-from pharma_agent.application.corpus.collections import CollectionService, QuotaPolicy
++from pharma_agent.application.corpus.collections import CollectionService
+ from pharma_agent.application.corpus.content import ContentService
+ from pharma_agent.domain.corpus.ports import VectorIndex
+ from pharma_agent.domain.shared.clock import Clock
+-from pharma_agent.infrastructure.persistence.postgres.account_repository import (
+-    PostgresAccountRepository,
+-)
+ from pharma_agent.infrastructure.persistence.postgres.audit_log import PostgresAuditLog
+ from pharma_agent.infrastructure.persistence.postgres.collection_repository import (
+     PostgresCollectionRepository,
+@@ -25,24 +22,9 @@ from pharma_agent.infrastructure.persistence.postgres.source_repository import (
+ from pharma_agent.infrastructure.persistence.postgres.transaction import (
+     PostgresTransactionFactory,
+ )
+-from pharma_agent.infrastructure.settings import Settings
+-
+-
+-def quota_policy(settings: Settings) -> QuotaPolicy:
+-    """The default quotas from settings."""
+-    quotas = settings.quotas
+-    return QuotaPolicy(
+-        document_chars=quotas.document_chars,
+-        documents_per_collection=quotas.documents_per_collection,
+-        user_text_bytes=quotas.user_text_bytes,
+-        user_collections=quotas.user_collections,
+-        org_text_bytes=quotas.org_text_bytes,
+-        org_collections=quotas.org_collections,
+-    )
+ 
+ 
+ def build_collection_service(
+-    settings: Settings,
+     sessions: async_sessionmaker[AsyncSession],
+     *,
+     index: VectorIndex,
+@@ -52,28 +34,23 @@ def build_collection_service(
+     return CollectionService(
+         collections=PostgresCollectionRepository(sessions),
+         organizations=PostgresOrganizationRepository(sessions),
+-        accounts=PostgresAccountRepository(sessions),
+         corpus=PostgresCorpusRepository(sessions),
+         index=index,
+         audit=PostgresAuditLog(sessions),
+         tx=PostgresTransactionFactory(sessions),
+         clock=clock,
+-        quotas=quota_policy(settings),
+         sources=PostgresSourceRepository(sessions),
+     )
+ 
+ 
+ def build_content_service(
+-    settings: Settings, sessions: async_sessionmaker[AsyncSession], *, clock: Clock
++    sessions: async_sessionmaker[AsyncSession], *, clock: Clock
+ ) -> ContentService:
+     """Build the ContentService over Postgres repositories."""
+     return ContentService(
+         collections=PostgresCollectionRepository(sessions),
+         sources=PostgresSourceRepository(sessions),
+-        organizations=PostgresOrganizationRepository(sessions),
+-        accounts=PostgresAccountRepository(sessions),
+         audit=PostgresAuditLog(sessions),
+         tx=PostgresTransactionFactory(sessions),
+         clock=clock,
+-        quotas=quota_policy(settings),
+     )
+diff --git a/backend/src/pharma_agent/infrastructure/container.py b/backend/src/pharma_agent/infrastructure/container.py
+index ce8fdda..9cadc02 100644
+--- a/backend/src/pharma_agent/infrastructure/container.py
++++ b/backend/src/pharma_agent/infrastructure/container.py
+@@ -142,7 +142,7 @@ async def open_container(
+         feedback=FeedbackService(repository, feedback_repository, tracing, clock),
+         health_checks={"postgres": database.ping},
+         organizations=organization_services,
+-        content=build_content_service(settings, database.sessions, clock=clock),
++        content=build_content_service(database.sessions, clock=clock),
+     )
+     if settings.auth.otp_secret is None:
+         logger.warning("PHARMA_AUTH__OTP_SECRET is not set: account flows are disabled")
+@@ -188,7 +188,7 @@ async def open_container(
+                 on_disk_vectors=settings.qdrant.on_disk_vectors,
+             )
+             container.collections = build_collection_service(
+-                settings, database.sessions, index=index, clock=clock
++                database.sessions, index=index, clock=clock
+             )
+             container.maintenance = Maintenance(
+                 conninfo=settings.postgres.conninfo,
+diff --git a/backend/src/pharma_agent/infrastructure/corpus_factory.py b/backend/src/pharma_agent/infrastructure/corpus_factory.py
+index dd6b369..e484601 100644
+--- a/backend/src/pharma_agent/infrastructure/corpus_factory.py
++++ b/backend/src/pharma_agent/infrastructure/corpus_factory.py
+@@ -109,7 +109,7 @@ async def open_corpus_services(
+                 embed_max_concurrent=corpus.embed_max_concurrent,
+             ),
+             collections=build_collection_service(
+-                settings, database.sessions, index=index, clock=clock
++                database.sessions, index=index, clock=clock
+             ),
+             index=index,
+             embedder=embedder,
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+index 6b869c6..d543037 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+@@ -47,8 +47,6 @@ def _account(row: UserTable) -> AccountUser:
+         google_linked=row.google_linked,
+         is_active=row.is_active,
+         is_superuser=row.is_superuser,
+-        text_quota_bytes=row.text_quota_bytes,
+-        collection_quota=row.collection_quota,
+         created_at=row.created_at,
+     )
+ 
+@@ -238,20 +236,3 @@ class PostgresAccountAdmin:
+             .where(_user.id == user_id)
+             .values({_user.is_active: active})
+         )
+-
+-    async def set_quotas(
+-        self,
+-        user_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-        tx: Transaction,
+-    ) -> None:
+-        """Overwrite both quota overrides inside `tx`; None clears an override."""
+-        await session_of(tx).execute(
+-            update(UserTable)
+-            .where(_user.id == user_id)
+-            .values(
+-                text_quota_bytes=text_quota_bytes, collection_quota=collection_quota
+-            )
+-        )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
+index 8f1f564..7fb4465 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
+@@ -8,7 +8,6 @@ from sqlalchemy import (
+     ColumnElement,
+     and_,
+     false,
+-    func,
+     insert,
+     or_,
+     select,
+@@ -110,12 +109,6 @@ class PostgresCollectionRepository:
+             rows = (await session.scalars(query)).all()
+         return [_collection(row) for row in rows]
+ 
+-    async def count_owned(self, owner: CollectionOwner) -> int:
+-        """Number of live collections `owner` has."""
+-        query = select(func.count()).where(_c.deleted_at.is_(None), _owned_by(owner))
+-        async with self._sessions() as session:
+-            return (await session.execute(query)).scalar_one()
+-
+     async def create(
+         self, collection: Collection, now: datetime, tx: Transaction
+     ) -> None:
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_owner_override_columns.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_owner_override_columns.py
+new file mode 100644
+index 0000000..66c22b9
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_owner_override_columns.py
+@@ -0,0 +1,36 @@
++"""Drop the per-owner override columns of users and organizations.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 10:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    """Drop the per-owner override columns of users and organizations."""
++    op.drop_column("user", "collection_quota")
++    op.drop_column("user", "text_quota_bytes")
++    op.drop_column("organizations", "collection_quota")
++    op.drop_column("organizations", "text_quota_bytes")
++
++
++def downgrade() -> None:
++    """Add the per-owner override columns back, all NULL."""
++    op.add_column(
++        "organizations", sa.Column("text_quota_bytes", sa.BigInteger(), nullable=True)
++    )
++    op.add_column(
++        "organizations", sa.Column("collection_quota", sa.Integer(), nullable=True)
++    )
++    op.add_column("user", sa.Column("text_quota_bytes", sa.BigInteger(), nullable=True))
++    op.add_column("user", sa.Column("collection_quota", sa.Integer(), nullable=True))
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py
+index 37f49ea..ad81a72 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py
+@@ -47,8 +47,6 @@ def _organization(
+     return Organization(
+         id=record.id,
+         name=record.name,
+-        text_quota_bytes=record.text_quota_bytes,
+-        collection_quota=record.collection_quota,
+         created_at=record.created_at,
+         updated_at=record.updated_at,
+     )
+@@ -119,8 +117,6 @@ class PostgresOrganizationRepository:
+             insert(OrganizationTable).values(
+                 id=organization.id,
+                 name=organization.name,
+-                text_quota_bytes=organization.text_quota_bytes,
+-                collection_quota=organization.collection_quota,
+                 created_at=organization.created_at,
+                 updated_at=organization.updated_at,
+             )
+@@ -144,26 +140,6 @@ class PostgresOrganizationRepository:
+             .values(name=name, updated_at=now)
+         )
+ 
+-    async def set_quotas(
+-        self,
+-        organization_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-        now: datetime,
+-        tx: Transaction,
+-    ) -> None:
+-        """Overwrite both quota overrides inside `tx`; None uses the configured default."""
+-        await session_of(tx).execute(
+-            update(OrganizationTable)
+-            .where(_org.id == organization_id)
+-            .values(
+-                text_quota_bytes=text_quota_bytes,
+-                collection_quota=collection_quota,
+-                updated_at=now,
+-            )
+-        )
+-
+     async def delete(self, organization_id: uuid.UUID, tx: Transaction) -> None:
+         """Delete the organization inside `tx`, cascading to its members and invitations.
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+index 7ab81ba..13a7195 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+@@ -11,7 +11,6 @@ from pharma_agent.domain.corpus.bundle import (
+     DocumentKind,
+     GlossaryEntry,
+ )
+-from pharma_agent.domain.corpus.models import CollectionOwner
+ from pharma_agent.domain.corpus.source import DocumentKeyConflict, SourceDocument
+ from pharma_agent.domain.shared.transaction import Transaction
+ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+@@ -145,24 +144,6 @@ class PostgresSourceRepository:
+         async with self._sessions() as session:
+             return (await session.execute(query)).scalar_one()
+ 
+-    async def text_usage(self, owner: CollectionOwner) -> int:
+-        """Characters of authored text across the owner's live collections."""
+-        query = (
+-            select(func.coalesce(func.sum(_doc.char_count), 0))
+-            .join(CollectionTable, _c.id == _doc.collection_id)
+-            .where(
+-                _c.deleted_at.is_(None),
+-                _c.owner_user_id.is_(None)
+-                if owner.user_id is None
+-                else _c.owner_user_id == owner.user_id,
+-                _c.owner_organization_id.is_(None)
+-                if owner.organization_id is None
+-                else _c.owner_organization_id == owner.organization_id,
+-            )
+-        )
+-        async with self._sessions() as session:
+-            return int((await session.execute(query)).scalar_one())
+-
+     async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryEntry]:
+         """The collection's glossary entries in their stored order."""
+         query = (
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index 8203329..94dbaf3 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -8,7 +8,6 @@ from fastapi_users_db_sqlalchemy import (
+ )
+ from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyBaseAccessTokenTableUUID
+ from sqlalchemy import (
+-    BigInteger,
+     Boolean,
+     CheckConstraint,
+     DateTime,
+@@ -80,9 +79,6 @@ class UserTable(SQLAlchemyBaseUserTableUUID, Base):
+     created_at: Mapped[datetime] = mapped_column(
+         DateTime(timezone=True), nullable=False, server_default=func.now()
+     )
+-    # Overrides of the default quotas (spec §5.4); NULL uses the configured default.
+-    text_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+-    collection_quota: Mapped[int | None] = mapped_column(Integer, nullable=True)
+     oauth_accounts: Mapped[list[OAuthAccountTable]] = relationship(lazy="joined")
+ 
+     @property
+@@ -271,14 +267,12 @@ class RateLimitBucketTable(Base):
+ 
+ 
+ class OrganizationTable(Base):
+-    """An organization with its optional quota overrides; NULL uses the configured default."""
++    """An organization."""
+ 
+     __tablename__ = "organizations"
+ 
+     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+     name: Mapped[str] = mapped_column(String(100), nullable=False)
+-    text_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+-    collection_quota: Mapped[int | None] = mapped_column(Integer, nullable=True)
+     created_at: Mapped[datetime] = mapped_column(
+         DateTime(timezone=True), nullable=False
+     )
+diff --git a/backend/src/pharma_agent/infrastructure/settings.py b/backend/src/pharma_agent/infrastructure/settings.py
+index 412e7ef..571ced5 100644
+--- a/backend/src/pharma_agent/infrastructure/settings.py
++++ b/backend/src/pharma_agent/infrastructure/settings.py
+@@ -320,17 +320,6 @@ class JobsSettings(BaseModel):
+     stale_after_seconds: int = Field(default=330, ge=60)
+ 
+ 
+-class QuotaSettings(BaseModel):
+-    """Default quotas of spec §2; users and organizations may override them in the DB."""
+-
+-    document_chars: int = Field(default=200_000, ge=1)
+-    documents_per_collection: int = Field(default=100, ge=1)
+-    user_text_bytes: int = Field(default=1_000_000, ge=0)
+-    user_collections: int = Field(default=5, ge=0)
+-    org_text_bytes: int = Field(default=5_000_000, ge=0)
+-    org_collections: int = Field(default=20, ge=0)
+-
+-
+ class EmailSettings(BaseModel):
+     """Where account emails go. `log` writes them to the log: local runs and tests only."""
+ 
+@@ -378,7 +367,6 @@ class Settings(BaseSettings):
+     api: ApiSettings = Field(default_factory=ApiSettings)
+     memory: MemorySettings = Field(default_factory=MemorySettings)
+     corpus: CorpusSettings = Field(default_factory=CorpusSettings)
+-    quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+     jobs: JobsSettings = Field(default_factory=JobsSettings)
+     # Vercel Cron sends `Authorization: Bearer <CRON_SECRET>` only from a variable with
+     # exactly that name, so this one has no PHARMA_ prefix. Unset, maintenance is refused.
+diff --git a/backend/tests/api/postgres_app.py b/backend/tests/api/postgres_app.py
+index e9f73b1..22c31af 100644
+--- a/backend/tests/api/postgres_app.py
++++ b/backend/tests/api/postgres_app.py
+@@ -104,7 +104,7 @@ async def postgres_app(
+         )
+         outbox.publishing = publishing
+         collections = build_collection_service(
+-            resolved, database.sessions, index=vectors, clock=SystemClock()
++            database.sessions, index=vectors, clock=SystemClock()
+         )
+         yield Container(
+             sessions=database.sessions,
+@@ -125,9 +125,7 @@ async def postgres_app(
+             organizations=build_organization_services(
+                 resolved, database.sessions, clock=SystemClock(), email=outbox.email
+             ),
+-            content=build_content_service(
+-                resolved, database.sessions, clock=SystemClock()
+-            ),
++            content=build_content_service(database.sessions, clock=SystemClock()),
+             collections=collections,
+             publishing=publishing,
+             maintenance=Maintenance(
+diff --git a/backend/tests/api/test_admin_api_postgres.py b/backend/tests/api/test_admin_api_postgres.py
+index 979abb4..bbf9651 100644
+--- a/backend/tests/api/test_admin_api_postgres.py
++++ b/backend/tests/api/test_admin_api_postgres.py
+@@ -71,12 +71,6 @@ async def test_the_console_is_hidden_from_everyone_but_superadmins(
+             for e in (await client.get("/api/v1/admin/audit")).json()["items"]
+         ]
+         assert actions[0] == "user.disabled"
+-        quotas = await client.patch(
+-            f"/api/v1/admin/users/{row['id']}",
+-            json={"collection_quota": 9},
+-            headers=csrf_header(client),
+-        )
+-        assert quotas.json()["collection_quota"] == 9
+         assert (await client.get("/api/v1/admin/collections")).status_code == 200
+         assert (await client.get("/api/v1/admin/ingest-jobs")).status_code == 200
+         assert (await client.get("/api/v1/admin/organizations")).status_code == 200
+diff --git a/backend/tests/api/test_collections_api_postgres.py b/backend/tests/api/test_collections_api_postgres.py
+index 119e404..7d19a7c 100644
+--- a/backend/tests/api/test_collections_api_postgres.py
++++ b/backend/tests/api/test_collections_api_postgres.py
+@@ -34,8 +34,6 @@ async def test_personal_collections_stay_private_and_public_is_superadmin_only(
+         )
+         assert public.status_code == 403
+         assert public.json()["code"] == "FORBIDDEN_ROLE"
+-        quota = (await client.get("/api/v1/collections/quota")).json()
+-        assert quota["collections_used"] == 1 and quota["collections_limit"] == 5
+ 
+         client.cookies.clear()
+         await verified_register(client, outbox, other)
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..a2631c1 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -67,7 +67,6 @@ EXPECTED_OPERATION_IDS = {
+     "audit:mine",
+     "collections:list",
+     "collections:create",
+-    "collections:quota",
+     "collections:get",
+     "collections:update",
+     "collections:delete",
+@@ -89,7 +88,6 @@ EXPECTED_OPERATION_IDS = {
+     "admin:users.list",
+     "admin:users.update",
+     "admin:organizations.list",
+-    "admin:organizations.update",
+     "admin:collections.list",
+     "admin:ingest_jobs.list",
+     "admin:users.conversations",
+diff --git a/backend/tests/application/test_account_settings_service.py b/backend/tests/application/test_account_settings_service.py
+index d945168..a0cf921 100644
+--- a/backend/tests/application/test_account_settings_service.py
++++ b/backend/tests/application/test_account_settings_service.py
+@@ -201,7 +201,7 @@ async def test_a_phone_taken_meanwhile_keeps_the_change_code_unused() -> None:
+ async def test_the_account_lists_its_organizations() -> None:
+     service, fakes = build_account_service(memberships=FakeMemberships())
+     user = fakes.accounts.add(email="an@example.com", email_verified=True)
+-    org = Organization(uuid.uuid4(), "Khoa Dược", None, None, START, START)
++    org = Organization(uuid.uuid4(), "Khoa Dược", START, START)
+     FakeMemberships.rows[user.id] = [(org, Role.EDITOR)]
+     view = await service.get_account(user.id)
+     assert [(m.organization_id, m.name, m.role) for m in view.memberships] == [
+diff --git a/backend/tests/application/test_admin_service.py b/backend/tests/application/test_admin_service.py
+index c38668d..88eb04b 100644
+--- a/backend/tests/application/test_admin_service.py
++++ b/backend/tests/application/test_admin_service.py
+@@ -85,19 +85,9 @@ async def test_superadmins_cannot_lock_themselves_out() -> None:
+         )
+ 
+ 
+-async def test_quotas_are_set_per_user_and_organization() -> None:
++async def test_organizations_are_listed() -> None:
+     w = World()
+-    user = w.accounts.add(email="an@example.com")
+-    view = await w.service.set_user_quotas(
+-        w.admin, user.id, text_quota_bytes=5_000_000, collection_quota=None
+-    )
+-    assert (view.text_quota_bytes, view.collection_quota) == (5_000_000, None)
+-    org = Organization(uuid.uuid4(), "Org", None, None, START, START)
++    org = Organization(uuid.uuid4(), "Org", START, START)
+     w.organizations.organizations[org.id] = org
+-    updated = await w.service.set_organization_quotas(
+-        w.admin, org.id, text_quota_bytes=None, collection_quota=50
+-    )
+-    assert updated.collection_quota == 50
+     page = await w.service.organizations(w.admin, limit=10, cursor=None)
+     assert [o.id for o in page.items] == [org.id]
+-    assert [e.action for e in w.audit.events] == [AuditAction.QUOTA_CHANGED] * 2
+diff --git a/backend/tests/application/test_audit_service.py b/backend/tests/application/test_audit_service.py
+index 2d9bd9a..b34a620 100644
+--- a/backend/tests/application/test_audit_service.py
++++ b/backend/tests/application/test_audit_service.py
+@@ -25,7 +25,7 @@ async def build() -> tuple[AuditService, InMemoryAuditLog, Organization, uuid.UU
+     organizations = InMemoryOrganizations(accounts)
+     audit = InMemoryAuditLog()
+     owner = accounts.add(email="owner@example.com")
+-    org = Organization(uuid.uuid4(), "Org", None, None, START, START)
++    org = Organization(uuid.uuid4(), "Org", START, START)
+     organizations.organizations[org.id] = org
+     organizations.seed_member(org.id, owner.id, Role.OWNER)
+     tx = InMemoryTransactions()
+@@ -97,7 +97,7 @@ async def test_events_about_a_member_carry_the_member_name() -> None:
+     audit = InMemoryAuditLog()
+     owner = accounts.add(email="owner@example.com")
+     member = accounts.add(email="loi@example.com")
+-    org = Organization(uuid.uuid4(), "Org", None, None, START, START)
++    org = Organization(uuid.uuid4(), "Org", START, START)
+     organizations.organizations[org.id] = org
+     organizations.seed_member(org.id, owner.id, Role.OWNER)
+     me = actor(owner.id, {org.id: Role.OWNER})
+diff --git a/backend/tests/application/test_collection_service.py b/backend/tests/application/test_collection_service.py
+index dccfd9d..57a9871 100644
+--- a/backend/tests/application/test_collection_service.py
++++ b/backend/tests/application/test_collection_service.py
+@@ -6,11 +6,9 @@ import pytest
+ 
+ from pharma_agent.application.corpus.collections import (
+     CollectionService,
+-    QuotaPolicy,
+ )
+ from pharma_agent.application.corpus.errors import (
+     CollectionNotFoundForActor,
+-    QuotaExceeded,
+     SystemCollectionReadOnly,
+ )
+ from pharma_agent.application.errors import ForbiddenRole
+@@ -48,19 +46,17 @@ class World:
+         self.audit = InMemoryAuditLog()
+         self.sources = InMemorySources(self.collections)
+         self.me = self.accounts.add(email="me@example.com").id
+-        self.org = Organization(uuid.uuid4(), "Khoa Dược", None, None, START, START)
++        self.org = Organization(uuid.uuid4(), "Khoa Dược", START, START)
+         self.organizations.organizations[self.org.id] = self.org
+         self.organizations.seed_member(self.org.id, self.me, Role.OWNER)
+         self.service = CollectionService(
+             collections=self.collections,
+             organizations=self.organizations,
+-            accounts=self.accounts,
+             corpus=self.adapters.repository,
+             index=self.adapters.index,
+             audit=self.audit,
+             tx=InMemoryTransactions(),
+             clock=self.clock,
+-            quotas=QuotaPolicy(user_collections=2, org_collections=3),
+             sources=self.sources,
+         )
+ 
+@@ -88,17 +84,6 @@ async def test_create_groups_and_ids_follow_the_key() -> None:
+     assert w.audit.events[0].subject_user_id == w.me
+ 
+ 
+-async def test_quotas_limit_the_number_of_collections() -> None:
+-    w = World()
+-    for title in ("a", "b"):
+-        await w.service.create(w.owner(), title=title, owner_organization_id=None)
+-    with pytest.raises(QuotaExceeded) as exceeded:
+-        await w.service.create(w.owner(), title="c", owner_organization_id=None)
+-    assert (exceeded.value.used, exceeded.value.limit) == (2, 2)
+-    usage = await w.service.quota(w.owner(), owner_organization_id=None)
+-    assert (usage.collections_used, usage.collections_limit) == (2, 2)
+-
+-
+ async def test_members_cannot_create_in_the_organization_and_outsiders_see_nothing() -> (
+     None
+ ):
+@@ -217,7 +202,7 @@ async def test_purge_deleted_starts_no_collection_once_its_budget_is_spent(
+     assert w.adapters.index.points == {}
+ 
+ 
+-async def test_delete_drops_the_authored_content_so_quotas_stay_honest() -> None:
++async def test_delete_drops_the_authored_content() -> None:
+     w = World()
+     created = await w.service.create(w.owner(), title="x", owner_organization_id=None)
+     tx = InMemoryTransactions()
+diff --git a/backend/tests/application/test_content_service.py b/backend/tests/application/test_content_service.py
+index f823034..054503f 100644
+--- a/backend/tests/application/test_content_service.py
++++ b/backend/tests/application/test_content_service.py
+@@ -2,11 +2,10 @@ import uuid
+ 
+ import pytest
+ 
+-from pharma_agent.application.corpus.collections import CollectionService, QuotaPolicy
++from pharma_agent.application.corpus.collections import CollectionService
+ from pharma_agent.application.corpus.content import ContentService, DocumentInput
+ from pharma_agent.application.corpus.errors import (
+     CollectionNotFoundForActor,
+-    QuotaExceeded,
+     SystemCollectionReadOnly,
+ )
+ from pharma_agent.application.errors import ForbiddenRole, InvalidInput
+@@ -27,7 +26,7 @@ from tests.organization_fakes import (
+ 
+ 
+ class World:
+-    def __init__(self, quotas: QuotaPolicy | None = None) -> None:
++    def __init__(self) -> None:
+         self.clock = MutableClock()
+         self.accounts = InMemoryAccounts()
+         self.organizations = InMemoryOrganizations(self.accounts)
+@@ -36,32 +35,26 @@ class World:
+         self.sources = InMemorySources(self.collections)
+         self.audit = InMemoryAuditLog()
+         self.me = self.accounts.add(email="me@example.com").id
+-        self.org = Organization(uuid.uuid4(), "Org", None, None, START, START)
++        self.org = Organization(uuid.uuid4(), "Org", START, START)
+         self.organizations.organizations[self.org.id] = self.org
+         self.organizations.seed_member(self.org.id, self.me, Role.EDITOR)
+-        policy = quotas or QuotaPolicy()
+         tx = InMemoryTransactions()
+         self.collection_service = CollectionService(
+             collections=self.collections,
+             organizations=self.organizations,
+-            accounts=self.accounts,
+             corpus=self.adapters.repository,
+             index=self.adapters.index,
+             audit=self.audit,
+             tx=tx,
+             clock=self.clock,
+-            quotas=policy,
+             sources=self.sources,
+         )
+         self.service = ContentService(
+             collections=self.collections,
+             sources=self.sources,
+-            organizations=self.organizations,
+-            accounts=self.accounts,
+             audit=self.audit,
+             tx=tx,
+             clock=self.clock,
+-            quotas=policy,
+         )
+ 
+     def editor(self) -> Actor:
+@@ -118,40 +111,11 @@ async def test_members_read_but_cannot_write_and_outsiders_see_nothing() -> None
+         await w.service.list_documents(actor(uuid.uuid4()), collection)
+ 
+ 
+-async def test_documents_are_validated_and_quotas_enforced() -> None:
+-    w = World(QuotaPolicy(documents_per_collection=2, org_text_bytes=30))
++async def test_empty_documents_are_refused() -> None:
++    w = World()
+     collection = await w.org_collection()
+     with pytest.raises(InvalidInput):
+         await w.service.create_document(w.editor(), collection, doc(markdown="  "))
+-    await w.service.create_document(w.editor(), collection, doc(markdown="x" * 20))
+-    with pytest.raises(QuotaExceeded) as exceeded:
+-        await w.service.create_document(w.editor(), collection, doc(markdown="x" * 11))
+-    assert (exceeded.value.unit, exceeded.value.used, exceeded.value.limit) == (
+-        "characters",
+-        20,
+-        30,
+-    )
+-    await w.service.create_document(w.editor(), collection, doc(markdown="x" * 10))
+-    with pytest.raises(QuotaExceeded) as full:
+-        await w.service.create_document(w.editor(), collection, doc(markdown="y"))
+-    assert full.value.unit == "documents"
+-    usage = await w.collection_service.quota(w.editor(), owner_organization_id=w.org.id)
+-    assert (usage.text_used, usage.text_limit) == (30, 30)
+-
+-
+-async def test_an_update_counts_only_the_growth_against_the_quota() -> None:
+-    w = World(QuotaPolicy(org_text_bytes=10))
+-    collection = await w.org_collection()
+-    created = await w.service.create_document(
+-        w.editor(), collection, doc(markdown="x" * 8)
+-    )
+-    await w.service.update_document(
+-        w.editor(), collection, created.id, doc(markdown="y" * 10)
+-    )
+-    with pytest.raises(QuotaExceeded):
+-        await w.service.update_document(
+-            w.editor(), collection, created.id, doc(markdown="z" * 11)
+-        )
+ 
+ 
+ async def test_glossary_and_colloquial_names_are_replaced_as_a_whole() -> None:
+diff --git a/backend/tests/application/test_invitation_service.py b/backend/tests/application/test_invitation_service.py
+index b0a8907..df6f35f 100644
+--- a/backend/tests/application/test_invitation_service.py
++++ b/backend/tests/application/test_invitation_service.py
+@@ -63,7 +63,7 @@ class Fakes:
+ async def build() -> tuple[InvitationService, Fakes, Organization, uuid.UUID]:
+     fakes = Fakes()
+     owner = fakes.accounts.add(email="owner@example.com", email_verified=True)
+-    org = Organization(uuid.uuid4(), "Khoa Dược", None, None, START, START)
++    org = Organization(uuid.uuid4(), "Khoa Dược", START, START)
+     fakes.organizations.organizations[org.id] = org
+     fakes.organizations.seed_member(org.id, owner.id, Role.OWNER)
+     service = InvitationService(
+diff --git a/backend/tests/application/test_publish_service.py b/backend/tests/application/test_publish_service.py
+index 7c9854b..40205f4 100644
+--- a/backend/tests/application/test_publish_service.py
++++ b/backend/tests/application/test_publish_service.py
+@@ -7,7 +7,7 @@ from typing import override
+ 
+ import pytest
+ 
+-from pharma_agent.application.corpus.collections import CollectionService, QuotaPolicy
++from pharma_agent.application.corpus.collections import CollectionService
+ from pharma_agent.application.corpus.content import ContentService, DocumentInput
+ from pharma_agent.application.corpus.errors import PublishInProgress
+ from pharma_agent.application.corpus.jobs import PublishService
+@@ -56,20 +56,18 @@ class World:
+         self.dispatcher = RecordingDispatcher()
+         self.embedder = embedder or FakeEmbedder()
+         self.me = self.accounts.add(email="me@example.com").id
+-        self.org = Organization(uuid.uuid4(), "Org", None, None, START, START)
++        self.org = Organization(uuid.uuid4(), "Org", START, START)
+         self.organizations.organizations[self.org.id] = self.org
+         self.organizations.seed_member(self.org.id, self.me, Role.EDITOR)
+         tx = InMemoryTransactions()
+         common = {
+-            "organizations": self.organizations,
+-            "accounts": self.accounts,
+             "audit": self.audit,
+             "tx": tx,
+             "clock": self.clock,
+-            "quotas": QuotaPolicy(),
+         }
+         self.collection_service = CollectionService(
+             collections=self.collections,
++            organizations=self.organizations,
+             corpus=self.adapters.repository,
+             index=self.adapters.index,
+             sources=self.sources,
+diff --git a/backend/tests/collection_fakes.py b/backend/tests/collection_fakes.py
+index 592b61d..9652d04 100644
+--- a/backend/tests/collection_fakes.py
++++ b/backend/tests/collection_fakes.py
+@@ -5,13 +5,12 @@ from collections.abc import Sequence
+ from datetime import datetime
+ from typing import override
+ 
+-from pharma_agent.application.corpus.collections import CollectionService, QuotaPolicy
++from pharma_agent.application.corpus.collections import CollectionService
+ from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor
+ from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord, GlossaryEntry
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+-    CollectionOwner,
+     ReleaseStatus,
+     Visibility,
+ )
+@@ -64,13 +63,6 @@ class InMemoryCollections(CollectionRepository):
+         )
+ 
+     @override
+-    async def count_owned(self, owner: CollectionOwner) -> int:
+-        return sum(
+-            c.owner_user_id == owner.user_id
+-            and c.owner_organization_id == owner.organization_id
+-            for c in self.live()
+-        )
+-
+     @override
+     async def create(
+         self, collection: Collection, now: datetime, tx: Transaction
+@@ -144,13 +136,11 @@ def build_collection_service(
+     return CollectionService(
+         collections=collections or InMemoryCollections(corpus),
+         organizations=InMemoryOrganizations(accounts),
+-        accounts=accounts,
+         corpus=corpus,
+         index=index,
+         audit=InMemoryAuditLog(),
+         tx=InMemoryTransactions(),
+         clock=clock or FixedClock(START),
+-        quotas=QuotaPolicy(),
+     )
+ 
+ 
+@@ -195,17 +185,6 @@ class InMemorySources:
+ 
+         _tx(tx).later(purge)
+ 
+-    async def text_usage(self, owner: CollectionOwner) -> int:
+-        owned = {
+-            c.id
+-            for c in self.collections.live()
+-            if c.owner_user_id == owner.user_id
+-            and c.owner_organization_id == owner.organization_id
+-        }
+-        return sum(
+-            d.char_count for d in self.documents.values() if d.collection_id in owned
+-        )
+-
+     async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryEntry]:
+         return list(self.glossaries.get(collection_id, []))
+ 
+diff --git a/backend/tests/infrastructure/test_collection_repository.py b/backend/tests/infrastructure/test_collection_repository.py
+index f20ae30..e41b606 100644
+--- a/backend/tests/infrastructure/test_collection_repository.py
++++ b/backend/tests/infrastructure/test_collection_repository.py
+@@ -8,7 +8,6 @@ from sqlalchemy import insert, text
+ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+-    CollectionOwner,
+     Visibility,
+     collection_id_for,
+ )
+@@ -81,7 +80,7 @@ async def test_visibility_follows_membership_and_deletion_hides(
+     orgs = PostgresOrganizationRepository(database.sessions)
+     tx = PostgresTransactionFactory(database.sessions)
+     a, b = await add_user(database), await add_user(database)
+-    org = Organization(uuid.uuid4(), "Org", None, None, NOW, NOW)
++    org = Organization(uuid.uuid4(), "Org", NOW, NOW)
+     rows = [
+         collection("sys", visibility=Visibility.PUBLIC),
+         collection("a-private", user=a),
+@@ -108,7 +107,6 @@ async def test_visibility_follows_membership_and_deletion_hides(
+     }
+     assert keys(await repo.visible_for(member)) == {"sys", "b-private", "org-shared"}
+     assert len(await repo.visible_for(admin)) == 5
+-    assert await repo.count_owned(CollectionOwner(organization_id=org.id)) == 2
+     stored = await repo.get(collection_id_for("org-shared"))
+     assert stored is not None and stored.owner_organization_id == org.id
+ 
+@@ -131,7 +129,7 @@ async def test_deleting_an_organization_marks_its_collections_deleted(
+     orgs = PostgresOrganizationRepository(database.sessions)
+     tx = PostgresTransactionFactory(database.sessions)
+     a = await add_user(database)
+-    org = Organization(uuid.uuid4(), "Org", None, None, NOW, NOW)
++    org = Organization(uuid.uuid4(), "Org", NOW, NOW)
+     async with tx.begin() as t:
+         await orgs.create(org, a, t)
+         await repo.create(collection("o1", org=org.id), NOW, t)
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 7f3e1a7..674bee3 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -243,16 +243,6 @@ async def test_one_open_invitation_per_email_and_organization(
+     await engine.dispose()
+ 
+ 
+-async def test_quota_columns_exist(migrated_dsn: str) -> None:
+-    engine = create_async_engine(migrated_dsn)
+-    async with engine.connect() as connection:
+-        users = await connection.run_sync(_columns, "user")
+-        organizations = await connection.run_sync(_columns, "organizations")
+-    await engine.dispose()
+-    for columns in (users, organizations):
+-        assert columns["text_quota_bytes"] and columns["collection_quota"]
+-
+-
+ async def test_collection_owner_and_visibility_constraints(migrated_dsn: str) -> None:
+     engine = create_async_engine(migrated_dsn)
+     user, org = uuid.uuid4(), uuid.uuid4()
+diff --git a/backend/tests/infrastructure/test_organizations_postgres.py b/backend/tests/infrastructure/test_organizations_postgres.py
+index 4b02ea7..0730496 100644
+--- a/backend/tests/infrastructure/test_organizations_postgres.py
++++ b/backend/tests/infrastructure/test_organizations_postgres.py
+@@ -62,7 +62,7 @@ async def add_user(db: Database, name: str) -> uuid.UUID:
+ 
+ 
+ def organization(name: str = "Khoa Dược") -> Organization:
+-    return Organization(uuid.uuid4(), name, None, None, NOW, NOW)
++    return Organization(uuid.uuid4(), name, NOW, NOW)
+ 
+ 
+ def invitation(org: uuid.UUID, by: uuid.UUID, email: str) -> Invitation:
+diff --git a/backend/tests/infrastructure/test_scope_resolver.py b/backend/tests/infrastructure/test_scope_resolver.py
+index b6fd996..37749aa 100644
+--- a/backend/tests/infrastructure/test_scope_resolver.py
++++ b/backend/tests/infrastructure/test_scope_resolver.py
+@@ -109,7 +109,7 @@ async def test_scope_is_what_the_user_may_see_narrowed_by_the_request(
+ ) -> None:
+     me, other = await add_user(database), await add_user(database)
+     orgs = PostgresOrganizationRepository(database.sessions)
+-    org = Organization(uuid.uuid4(), "Org", None, None, NOW, NOW)
++    org = Organization(uuid.uuid4(), "Org", NOW, NOW)
+     async with PostgresTransactionFactory(database.sessions).begin() as tx:
+         await orgs.create(org, other, tx)
+     public = await add_collection(database, col("pub", visibility=Visibility.PUBLIC))
+diff --git a/backend/tests/infrastructure/test_scope_retrieval_integration.py b/backend/tests/infrastructure/test_scope_retrieval_integration.py
+index ebcef73..cab797a 100644
+--- a/backend/tests/infrastructure/test_scope_retrieval_integration.py
++++ b/backend/tests/infrastructure/test_scope_retrieval_integration.py
+@@ -100,7 +100,7 @@ async def world(
+     a, b = await add_user(database), await add_user(database)
+     organizations = PostgresOrganizationRepository(database.sessions)
+     tx = PostgresTransactionFactory(database.sessions)
+-    org = Organization(uuid.uuid4(), "Khoa Dược", None, None, NOW, NOW)
++    org = Organization(uuid.uuid4(), "Khoa Dược", NOW, NOW)
+     async with tx.begin() as t:
+         await organizations.create(org, a, t)
+         await organizations.add_member(Membership(org.id, b, Role.MEMBER, NOW), t)
+diff --git a/backend/tests/infrastructure/test_source_repository.py b/backend/tests/infrastructure/test_source_repository.py
+index 34bdada..d5ef4cb 100644
+--- a/backend/tests/infrastructure/test_source_repository.py
++++ b/backend/tests/infrastructure/test_source_repository.py
+@@ -13,7 +13,6 @@ from pharma_agent.domain.corpus.bundle import (
+ )
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+-    CollectionOwner,
+     collection_id_for,
+ )
+ from pharma_agent.domain.corpus.source import (
+@@ -92,8 +91,8 @@ def document(collection: Collection, key: str, text_: str) -> SourceDocument:
+     )
+ 
+ 
+-async def test_documents_metadata_and_text_usage(database: Database) -> None:
+-    user, collection = await setup(database)
++async def test_documents_and_metadata(database: Database) -> None:
++    _, collection = await setup(database)
+     repo = PostgresSourceRepository(database.sessions)
+     tx = PostgresTransactionFactory(database.sessions)
+     first, second = document(collection, "a", "xxxx"), document(collection, "b", "yy")
+@@ -106,13 +105,11 @@ async def test_documents_metadata_and_text_usage(database: Database) -> None:
+     assert [d.key for d in await repo.list_documents(collection.id)] == ["a", "b"]
+     assert await repo.document_keys(collection.id) == {"a", "b"}
+     assert await repo.count_documents(collection.id) == 2
+-    assert await repo.text_usage(CollectionOwner(user_id=user)) == 6
+     async with tx.begin() as t:
+         await repo.update_document(replace(first, markdown="x", char_count=1), t)
+         await repo.delete_document(second.id, t)
+     stored = await repo.get_document(first.id)
+     assert stored is not None and stored.markdown == "x"
+-    assert await repo.text_usage(CollectionOwner(user_id=user)) == 1
+ 
+     glossary = [
+         GlossaryEntry(term="IV", aliases=["tiêm tĩnh mạch"]),
+@@ -163,7 +160,7 @@ async def test_one_open_job_per_collection(database: Database) -> None:
+ async def test_purging_a_deleted_collection_removes_its_content(
+     database: Database,
+ ) -> None:
+-    user, collection = await setup(database)
++    _, collection = await setup(database)
+     repo = PostgresSourceRepository(database.sessions)
+     collections = PostgresCollectionRepository(database.sessions)
+     tx = PostgresTransactionFactory(database.sessions)
+@@ -182,4 +179,3 @@ async def test_purging_a_deleted_collection_removes_its_content(
+     assert await repo.glossary(collection.id) == []
+     assert await repo.colloquial(collection.id) == []
+     assert await collections.deleted_with_releases() == []
+-    assert await repo.text_usage(CollectionOwner(user_id=user)) == 0
+diff --git a/backend/tests/organization_fakes.py b/backend/tests/organization_fakes.py
+index e330c98..04d9a9d 100644
+--- a/backend/tests/organization_fakes.py
++++ b/backend/tests/organization_fakes.py
+@@ -130,28 +130,6 @@ class InMemoryOrganizations:
+             )
+         )
+ 
+-    async def set_quotas(
+-        self,
+-        organization_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-        now: datetime,
+-        tx: Transaction,
+-    ) -> None:
+-        self._maybe_fail()
+-        _tx(tx).later(
+-            lambda: self.organizations.__setitem__(
+-                organization_id,
+-                replace(
+-                    self.organizations[organization_id],
+-                    text_quota_bytes=text_quota_bytes,
+-                    collection_quota=collection_quota,
+-                    updated_at=now,
+-                ),
+-            )
+-        )
+-
+     async def delete(self, organization_id: uuid.UUID, tx: Transaction) -> None:
+         self._maybe_fail()
+ 
+@@ -366,22 +344,3 @@ class InMemoryAccountAdmin:
+                 user_id, replace(self.accounts.users[user_id], is_active=active)
+             )
+         )
+-
+-    async def set_quotas(
+-        self,
+-        user_id: uuid.UUID,
+-        *,
+-        text_quota_bytes: int | None,
+-        collection_quota: int | None,
+-        tx: Transaction,
+-    ) -> None:
+-        _tx(tx).later(
+-            lambda: self.accounts.users.__setitem__(
+-                user_id,
+-                replace(
+-                    self.accounts.users[user_id],
+-                    text_quota_bytes=text_quota_bytes,
+-                    collection_quota=collection_quota,
+-                ),
+-            )
+-        )
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..38e450e 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -24,7 +24,6 @@ import {
+ import type {
+   AccountView,
+   AdminOrganizationPage,
+-  AdminOrganizationView,
+   AdminUserPage,
+   AdminUserView,
+   AuditPage,
+@@ -49,7 +48,6 @@ import type {
+   OAuth2AuthorizeResponse,
+   OrganizationView,
+   PharmaDataParts,
+-  QuotaUsage,
+   ReleaseView,
+   SectionChoice,
+   SessionView,
+@@ -292,12 +290,10 @@ export const getAdminOrganizationsListResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
+-    collection_quota: faker.helpers.arrayElement([faker.number.int(), null]),
+     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+     id: faker.string.uuid(),
+     member_count: faker.number.int(),
+     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    text_quota_bytes: faker.helpers.arrayElement([faker.number.int(), null]),
+   })),
+   next_cursor: faker.helpers.arrayElement([
+     faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -306,18 +302,6 @@ export const getAdminOrganizationsListResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getAdminOrganizationsUpdateResponseMock = (
+-  overrideResponse: Partial<Extract<AdminOrganizationView, object>> = {}
+-): AdminOrganizationView => ({
+-  collection_quota: faker.helpers.arrayElement([faker.number.int(), null]),
+-  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+-  id: faker.string.uuid(),
+-  member_count: faker.number.int(),
+-  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  text_quota_bytes: faker.helpers.arrayElement([faker.number.int(), null]),
+-  ...overrideResponse,
+-})
+-
+ export const getAdminUsersListResponseMock = (
+   overrideResponse: Partial<Extract<AdminUserPage, object>> = {}
+ ): AdminUserPage => ({
+@@ -325,7 +309,6 @@ export const getAdminUsersListResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
+-    collection_quota: faker.helpers.arrayElement([faker.number.int(), null]),
+     created_at: faker.helpers.arrayElement([
+       faker.date.past().toISOString().slice(0, 19) + "Z",
+       null,
+@@ -342,7 +325,6 @@ export const getAdminUsersListResponseMock = (
+       faker.string.alpha({ length: { min: 10, max: 20 } }),
+       null,
+     ]),
+-    text_quota_bytes: faker.helpers.arrayElement([faker.number.int(), null]),
+   })),
+   next_cursor: faker.helpers.arrayElement([
+     faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -354,7 +336,6 @@ export const getAdminUsersListResponseMock = (
+ export const getAdminUsersUpdateResponseMock = (
+   overrideResponse: Partial<Extract<AdminUserView, object>> = {}
+ ): AdminUserView => ({
+-  collection_quota: faker.helpers.arrayElement([faker.number.int(), null]),
+   created_at: faker.helpers.arrayElement([
+     faker.date.past().toISOString().slice(0, 19) + "Z",
+     null,
+@@ -371,7 +352,6 @@ export const getAdminUsersUpdateResponseMock = (
+     faker.string.alpha({ length: { min: 10, max: 20 } }),
+     null,
+   ]),
+-  text_quota_bytes: faker.helpers.arrayElement([faker.number.int(), null]),
+   ...overrideResponse,
+ })
+ 
+@@ -761,16 +741,6 @@ export const getCollectionsCreateResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getCollectionsQuotaResponseMock = (
+-  overrideResponse: Partial<Extract<QuotaUsage, object>> = {}
+-): QuotaUsage => ({
+-  collections_limit: faker.number.int(),
+-  collections_used: faker.number.int(),
+-  text_limit: faker.number.int(),
+-  text_used: faker.number.int(),
+-  ...overrideResponse,
+-})
+-
+ export const getCollectionsGetResponseMock = (
+   overrideResponse: Partial<Extract<CollectionView, object>> = {}
+ ): CollectionView => ({
+@@ -1984,30 +1954,6 @@ export const getAdminOrganizationsListMockHandler = (
+   )
+ }
+ 
+-export const getAdminOrganizationsUpdateMockHandler = (
+-  overrideResponse?:
+-    | AdminOrganizationView
+-    | ((
+-        info: Parameters<Parameters<typeof http.patch>[1]>[0]
+-      ) => Promise<AdminOrganizationView> | AdminOrganizationView),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.patch(
+-    "*/api/v1/admin/organizations/:organizationId",
+-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getAdminOrganizationsUpdateResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getAdminUsersListMockHandler = (
+   overrideResponse?:
+     | AdminUserPage
+@@ -2487,30 +2433,6 @@ export const getCollectionsCreateMockHandler = (
+   )
+ }
+ 
+-export const getCollectionsQuotaMockHandler = (
+-  overrideResponse?:
+-    | QuotaUsage
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<QuotaUsage> | QuotaUsage),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/collections/quota",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getCollectionsQuotaResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getCollectionsDeleteMockHandler = (
+   overrideResponse?:
+     | void
+@@ -3653,7 +3575,6 @@ export const getViPharmindAPIMock = () => [
+   getAdminCollectionsListMockHandler(),
+   getAdminIngestJobsListMockHandler(),
+   getAdminOrganizationsListMockHandler(),
+-  getAdminOrganizationsUpdateMockHandler(),
+   getAdminUsersListMockHandler(),
+   getAdminUsersUpdateMockHandler(),
+   getAdminUsersConversationsMockHandler(),
+@@ -3675,7 +3596,6 @@ export const getViPharmindAPIMock = () => [
+   getChatStreamMockHandler(),
+   getCollectionsListMockHandler(),
+   getCollectionsCreateMockHandler(),
+-  getCollectionsQuotaMockHandler(),
+   getCollectionsDeleteMockHandler(),
+   getCollectionsGetMockHandler(),
+   getCollectionsUpdateMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..69bb792 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -30,7 +30,6 @@ import type {
+   AdminConversationsMessagesParams,
+   AdminIngestJobsListParams,
+   AdminOrganizationPage,
+-  AdminOrganizationView,
+   AdminOrganizationsListParams,
+   AdminUserPage,
+   AdminUserView,
+@@ -47,7 +46,6 @@ import type {
+   CollectionGroups,
+   CollectionStats,
+   CollectionView,
+-  CollectionsQuotaParams,
+   ColloquialMappingRecord,
+   ConversationPage,
+   ConversationView,
+@@ -85,14 +83,12 @@ import type {
+   PhoneCodeBody,
+   Problem,
+   ProfileUpdate,
+-  QuotaUsage,
+   ReleaseView,
+   RoleBody,
+   SectionChoice,
+   SessionView,
+   UpdateCollection,
+   UpdateConversationRequest,
+-  UpdateOrganization,
+   UpdateUser,
+   UploadResult,
+   UserCreate,
+@@ -2526,133 +2522,6 @@ export function useAdminOrganizationsList<
+   return withQueryKey(query, queryOptions.queryKey)
+ }
+ 
+-export const getAdminOrganizationsUpdateUrl = (organizationId: string) => {
+-  return `/api/v1/admin/organizations/${organizationId}`
+-}
+-
+-/**
+- * @summary Admin:Organizations.Update
+- */
+-export const adminOrganizationsUpdate = async (
+-  organizationId: string,
+-  updateOrganization: UpdateOrganization,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<AdminOrganizationView> => {
+-  const getHeaders = (
+-    h?: NonNullable<RequestInit["headers"]>
+-  ): Record<string, string | readonly string[]> => {
+-    if (!h) return {}
+-    if (h instanceof Headers) return Object.fromEntries(h.entries())
+-    if (Symbol.iterator in h) {
+-      return Object.fromEntries(
+-        Array.from(
+-          h as Iterable<Iterable<string>>,
+-          (entry) => Array.from(entry) as [string, string]
+-        )
+-      )
+-    }
+-    const headers: Record<string, string | readonly string[]> = {}
+-    for (const [name, value] of Object.entries<
+-      string | readonly string[] | undefined
+-    >(h)) {
+-      if (value !== undefined) headers[name] = value
+-    }
+-    return headers
+-  }
+-  return fetcher<AdminOrganizationView>(
+-    getAdminOrganizationsUpdateUrl(organizationId),
+-    {
+-      ...options,
+-      method: "PATCH",
+-      headers: {
+-        "Content-Type": "application/json",
+-        ...getHeaders(options?.headers),
+-      },
+-      body: JSON.stringify(updateOrganization),
+-    }
+-  )
+-}
+-
+-export const getAdminOrganizationsUpdateMutationKey = () =>
+-  ["adminOrganizationsUpdate"] as const
+-
+-export const getAdminOrganizationsUpdateMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof adminOrganizationsUpdate>>,
+-    TError,
+-    AdminOrganizationsUpdateMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof adminOrganizationsUpdate>>,
+-  TError,
+-  AdminOrganizationsUpdateMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getAdminOrganizationsUpdateMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof adminOrganizationsUpdate>>,
+-    AdminOrganizationsUpdateMutationVariables
+-  > = (props) => {
+-    const { organizationId, data } = props ?? {}
+-
+-    return adminOrganizationsUpdate(organizationId, data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type AdminOrganizationsUpdateMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof adminOrganizationsUpdate>>
+->
+-export type AdminOrganizationsUpdateMutationBody = UpdateOrganization
+-export type AdminOrganizationsUpdateMutationError = Problem
+-export type AdminOrganizationsUpdateMutationVariables = {
+-  organizationId: string
+-  data: UpdateOrganization
+-}
+-
+-/**
+- * @summary Admin:Organizations.Update
+- */
+-export const useAdminOrganizationsUpdate = <
+-  TError = Problem,
+-  TContext = unknown,
+->(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof adminOrganizationsUpdate>>,
+-      TError,
+-      AdminOrganizationsUpdateMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof adminOrganizationsUpdate>>,
+-  TError,
+-  AdminOrganizationsUpdateMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(
+-    getAdminOrganizationsUpdateMutationOptions(options),
+-    queryClient
+-  )
+-}
+-
+ export const getAdminUsersListUrl = (params?: AdminUsersListParams) => {
+   const normalizedParams = new URLSearchParams()
+ 
+@@ -6238,183 +6107,6 @@ export const useCollectionsCreate = <TError = Problem, TContext = unknown>(
+   return useMutation(getCollectionsCreateMutationOptions(options), queryClient)
+ }
+ 
+-export const getCollectionsQuotaUrl = (params?: CollectionsQuotaParams) => {
+-  const normalizedParams = new URLSearchParams()
+-
+-  Object.entries(params || {}).forEach(([key, value]) => {
+-    if (value !== undefined) {
+-      normalizedParams.append(key, value === null ? "null" : String(value))
+-    }
+-  })
+-
+-  const stringifiedParams = normalizedParams.toString()
+-
+-  return stringifiedParams.length > 0
+-    ? `/api/v1/collections/quota?${stringifiedParams}`
+-    : `/api/v1/collections/quota`
+-}
+-
+-/**
+- * @summary Collections:Quota
+- */
+-export const collectionsQuota = async (
+-  params?: CollectionsQuotaParams,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<QuotaUsage> => {
+-  return fetcher<QuotaUsage>(getCollectionsQuotaUrl(params), {
+-    ...options,
+-    method: "GET",
+-  })
+-}
+-
+-export const getCollectionsQuotaQueryKey = (
+-  params?: CollectionsQuotaParams
+-) => {
+-  return [`/api/v1/collections/quota`, ...(params ? [params] : [])] as const
+-}
+-
+-export const getCollectionsQuotaQueryOptions = <
+-  TData = Awaited<ReturnType<typeof collectionsQuota>>,
+-  TError = Problem,
+->(
+-  params?: CollectionsQuotaParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsQuota>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey = queryOptions?.queryKey ?? getCollectionsQuotaQueryKey(params)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof collectionsQuota>>
+-  > = ({ signal }) => collectionsQuota(params, { signal, ...requestOptions })
+-
+-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+-    Awaited<ReturnType<typeof collectionsQuota>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type CollectionsQuotaQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof collectionsQuota>>
+->
+-export type CollectionsQuotaQueryError = Problem
+-
+-export function useCollectionsQuota<
+-  TData = Awaited<ReturnType<typeof collectionsQuota>>,
+-  TError = Problem,
+->(
+-  params: undefined | CollectionsQuotaParams,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsQuota>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsQuota>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsQuota>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsQuota<
+-  TData = Awaited<ReturnType<typeof collectionsQuota>>,
+-  TError = Problem,
+->(
+-  params?: CollectionsQuotaParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsQuota>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsQuota>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsQuota>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsQuota<
+-  TData = Awaited<ReturnType<typeof collectionsQuota>>,
+-  TError = Problem,
+->(
+-  params?: CollectionsQuotaParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsQuota>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Collections:Quota
+- */
+-
+-export function useCollectionsQuota<
+-  TData = Awaited<ReturnType<typeof collectionsQuota>>,
+-  TError = Problem,
+->(
+-  params?: CollectionsQuotaParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsQuota>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getCollectionsQuotaQueryOptions(params, options)
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+ export const getCollectionsDeleteUrl = (collectionId: string) => {
+   return `/api/v1/collections/${collectionId}`
+ }
+diff --git a/frontend/app/api/gen/schemas/adminOrganizationView.ts b/frontend/app/api/gen/schemas/adminOrganizationView.ts
+index aec844d..6241aed 100644
+--- a/frontend/app/api/gen/schemas/adminOrganizationView.ts
++++ b/frontend/app/api/gen/schemas/adminOrganizationView.ts
+@@ -6,13 +6,11 @@
+  */
+ 
+ /**
+- * An organization as the console shows it; a None quota uses the configured default.
++ * An organization as the console shows it.
+  */
+ export interface AdminOrganizationView {
+-  collection_quota: number | null
+   created_at: string
+   id: string
+   member_count: number
+   name: string
+-  text_quota_bytes: number | null
+ }
+diff --git a/frontend/app/api/gen/schemas/adminUserView.ts b/frontend/app/api/gen/schemas/adminUserView.ts
+index e13c661..5b681a2 100644
+--- a/frontend/app/api/gen/schemas/adminUserView.ts
++++ b/frontend/app/api/gen/schemas/adminUserView.ts
+@@ -6,10 +6,9 @@
+  */
+ 
+ /**
+- * An account as the console shows it; a None quota uses the configured default.
++ * An account as the console shows it.
+  */
+ export interface AdminUserView {
+-  collection_quota: number | null
+   created_at: string | null
+   display_name: string
+   email: string | null
+@@ -17,5 +16,4 @@ export interface AdminUserView {
+   is_active: boolean
+   is_superadmin: boolean
+   phone_number: string | null
+-  text_quota_bytes: number | null
+ }
+diff --git a/frontend/app/api/gen/schemas/auditAction.ts b/frontend/app/api/gen/schemas/auditAction.ts
+index 13654d6..a094526 100644
+--- a/frontend/app/api/gen/schemas/auditAction.ts
++++ b/frontend/app/api/gen/schemas/auditAction.ts
+@@ -37,5 +37,4 @@ export const AuditAction = {
+   colloquialupdated: "colloquial.updated",
+   userdisabled: "user.disabled",
+   userenabled: "user.enabled",
+-  quotachanged: "quota.changed",
+ } as const
+diff --git a/frontend/app/api/gen/schemas/collectionsQuotaParams.ts b/frontend/app/api/gen/schemas/collectionsQuotaParams.ts
+deleted file mode 100644
+index 1abb7e2..0000000
+--- a/frontend/app/api/gen/schemas/collectionsQuotaParams.ts
++++ /dev/null
+@@ -1,10 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export type CollectionsQuotaParams = {
+-  organization_id?: string | null
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..9dd9ecc 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -30,7 +30,6 @@ export * from "./chatTurnResultUsage"
+ export * from "./citation"
+ export * from "./citationDetail"
+ export * from "./collectionGroups"
+-export * from "./collectionsQuotaParams"
+ export * from "./collectionStats"
+ export * from "./collectionView"
+ export * from "./colloquialMappingRecord"
+@@ -91,7 +90,6 @@ export * from "./phoneCodeBody"
+ export * from "./problem"
+ export * from "./problemItem"
+ export * from "./profileUpdate"
+-export * from "./quotaUsage"
+ export * from "./rating"
+ export * from "./releaseStatus"
+ export * from "./releaseView"
+@@ -106,7 +104,6 @@ export * from "./uIMessage"
+ export * from "./uIMessageRole"
+ export * from "./updateCollection"
+ export * from "./updateConversationRequest"
+-export * from "./updateOrganization"
+ export * from "./updateUser"
+ export * from "./uploadResult"
+ export * from "./userCreate"
+diff --git a/frontend/app/api/gen/schemas/quotaUsage.ts b/frontend/app/api/gen/schemas/quotaUsage.ts
+deleted file mode 100644
+index 77f8fea..0000000
+--- a/frontend/app/api/gen/schemas/quotaUsage.ts
++++ /dev/null
+@@ -1,13 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export interface QuotaUsage {
+-  collections_limit: number
+-  collections_used: number
+-  text_limit: number
+-  text_used: number
+-}
+diff --git a/frontend/app/api/gen/schemas/updateOrganization.ts b/frontend/app/api/gen/schemas/updateOrganization.ts
+deleted file mode 100644
+index 4030920..0000000
+--- a/frontend/app/api/gen/schemas/updateOrganization.ts
++++ /dev/null
+@@ -1,14 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * Both quotas of an organization; a null or missing quota restores the default.
+- */
+-export interface UpdateOrganization {
+-  collection_quota?: number | null
+-  text_quota_bytes?: number | null
+-}
+diff --git a/frontend/app/api/gen/schemas/updateUser.ts b/frontend/app/api/gen/schemas/updateUser.ts
+index 42fec11..3777e9f 100644
+--- a/frontend/app/api/gen/schemas/updateUser.ts
++++ b/frontend/app/api/gen/schemas/updateUser.ts
+@@ -6,10 +6,8 @@
+  */
+ 
+ /**
+- * Fields left out stay as they are; a null quota restores the default.
++ * Fields left out stay as they are.
+  */
+ export interface UpdateUser {
+-  collection_quota?: number | null
+   is_active?: boolean | null
+-  text_quota_bytes?: number | null
+ }
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..80ae8dd 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -58,7 +58,6 @@ export const AuditMineResponse = zod
+               "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+-              "quota.changed",
+             ])
+             .describe("What an audit event records, as ``<subject>.<verb>``."),
+           actor_name: zod.string(),
+@@ -373,7 +372,6 @@ export const AdminAuditResponse = zod
+               "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+-              "quota.changed",
+             ])
+             .describe("What an audit event records, as ``<subject>.<verb>``."),
+           actor_name: zod.string(),
+@@ -494,16 +492,12 @@ export const AdminOrganizationsListResponse = zod
+     items: zod.array(
+       zod
+         .object({
+-          collection_quota: zod.union([zod.int(), zod.null()]),
+           created_at: zod.iso.datetime({ offset: true }),
+           id: zod.uuid(),
+           member_count: zod.int(),
+           name: zod.string(),
+-          text_quota_bytes: zod.union([zod.int(), zod.null()]),
+         })
+-        .describe(
+-          "An organization as the console shows it; a None quota uses the configured default."
+-        )
++        .describe("An organization as the console shows it.")
+     ),
+     next_cursor: zod.union([zod.string(), zod.null()]),
+   })
+@@ -511,49 +505,6 @@ export const AdminOrganizationsListResponse = zod
+     "One page of organizations, newest first; `next_cursor` is None on the last page."
+   )
+ 
+-/**
+- * @summary Admin:Organizations.Update
+- */
+-export const AdminOrganizationsUpdateParams = zod.object({
+-  organization_id: zod.uuid(),
+-})
+-
+-export const adminOrganizationsUpdateBodyCollectionQuotaOneMin = 0
+-
+-export const adminOrganizationsUpdateBodyTextQuotaBytesOneMin = 0
+-
+-export const AdminOrganizationsUpdateBody = zod
+-  .object({
+-    collection_quota: zod
+-      .union([
+-        zod.int().min(adminOrganizationsUpdateBodyCollectionQuotaOneMin),
+-        zod.null(),
+-      ])
+-      .optional(),
+-    text_quota_bytes: zod
+-      .union([
+-        zod.int().min(adminOrganizationsUpdateBodyTextQuotaBytesOneMin),
+-        zod.null(),
+-      ])
+-      .optional(),
+-  })
+-  .describe(
+-    "Both quotas of an organization; a null or missing quota restores the default."
+-  )
+-
+-export const AdminOrganizationsUpdateResponse = zod
+-  .object({
+-    collection_quota: zod.union([zod.int(), zod.null()]),
+-    created_at: zod.iso.datetime({ offset: true }),
+-    id: zod.uuid(),
+-    member_count: zod.int(),
+-    name: zod.string(),
+-    text_quota_bytes: zod.union([zod.int(), zod.null()]),
+-  })
+-  .describe(
+-    "An organization as the console shows it; a None quota uses the configured default."
+-  )
+-
+ /**
+  * @summary Admin:Users.List
+  */
+@@ -583,7 +534,6 @@ export const AdminUsersListResponse = zod
+     items: zod.array(
+       zod
+         .object({
+-          collection_quota: zod.union([zod.int(), zod.null()]),
+           created_at: zod.union([
+             zod.iso.datetime({ offset: true }),
+             zod.null(),
+@@ -594,11 +544,8 @@ export const AdminUsersListResponse = zod
+           is_active: zod.boolean(),
+           is_superadmin: zod.boolean(),
+           phone_number: zod.union([zod.string(), zod.null()]),
+-          text_quota_bytes: zod.union([zod.int(), zod.null()]),
+         })
+-        .describe(
+-          "An account as the console shows it; a None quota uses the configured default."
+-        )
++        .describe("An account as the console shows it.")
+     ),
+     next_cursor: zod.union([zod.string(), zod.null()]),
+   })
+@@ -613,33 +560,14 @@ export const AdminUsersUpdateParams = zod.object({
+   user_id: zod.uuid(),
+ })
+ 
+-export const adminUsersUpdateBodyCollectionQuotaOneMin = 0
+-
+-export const adminUsersUpdateBodyTextQuotaBytesOneMin = 0
+-
+ export const AdminUsersUpdateBody = zod
+   .object({
+-    collection_quota: zod
+-      .union([
+-        zod.int().min(adminUsersUpdateBodyCollectionQuotaOneMin),
+-        zod.null(),
+-      ])
+-      .optional(),
+     is_active: zod.union([zod.boolean(), zod.null()]).optional(),
+-    text_quota_bytes: zod
+-      .union([
+-        zod.int().min(adminUsersUpdateBodyTextQuotaBytesOneMin),
+-        zod.null(),
+-      ])
+-      .optional(),
+   })
+-  .describe(
+-    "Fields left out stay as they are; a null quota restores the default."
+-  )
++  .describe("Fields left out stay as they are.")
+ 
+ export const AdminUsersUpdateResponse = zod
+   .object({
+-    collection_quota: zod.union([zod.int(), zod.null()]),
+     created_at: zod.union([zod.iso.datetime({ offset: true }), zod.null()]),
+     display_name: zod.string(),
+     email: zod.union([zod.string(), zod.null()]),
+@@ -647,11 +575,8 @@ export const AdminUsersUpdateResponse = zod
+     is_active: zod.boolean(),
+     is_superadmin: zod.boolean(),
+     phone_number: zod.union([zod.string(), zod.null()]),
+-    text_quota_bytes: zod.union([zod.int(), zod.null()]),
+   })
+-  .describe(
+-    "An account as the console shows it; a None quota uses the configured default."
+-  )
++  .describe("An account as the console shows it.")
+ 
+ /**
+  * @summary Admin:Users.Conversations
+@@ -1290,20 +1215,6 @@ export const CollectionsCreateResponse = zod.object({
+     ),
+ })
+ 
+-/**
+- * @summary Collections:Quota
+- */
+-export const CollectionsQuotaQueryParams = zod.object({
+-  organization_id: zod.union([zod.uuid(), zod.null()]).optional(),
+-})
+-
+-export const CollectionsQuotaResponse = zod.object({
+-  collections_limit: zod.int(),
+-  collections_used: zod.int(),
+-  text_limit: zod.int(),
+-  text_used: zod.int(),
+-})
+-
+ /**
+  * @summary Collections:Delete
+  */
+@@ -2464,7 +2375,6 @@ export const AuditOrganizationResponse = zod
+               "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+-              "quota.changed",
+             ])
+             .describe("What an audit event records, as ``<subject>.<verb>``."),
+           actor_name: zod.string(),
+diff --git a/frontend/app/features/admin/components/AdminPage.browser.test.tsx b/frontend/app/features/admin/components/AdminPage.browser.test.tsx
+index 84d79b3..118b6aa 100644
+--- a/frontend/app/features/admin/components/AdminPage.browser.test.tsx
++++ b/frontend/app/features/admin/components/AdminPage.browser.test.tsx
+@@ -27,8 +27,6 @@ function user(overrides: Partial<AdminUserView> = {}): AdminUserView {
+     phone_number: null,
+     is_active: true,
+     is_superadmin: false,
+-    text_quota_bytes: null,
+-    collection_quota: null,
+     created_at: "2026-10-11T09:00:00Z",
+     ...overrides,
+   }
+diff --git a/frontend/app/features/admin/components/OrganizationsSection.browser.test.tsx b/frontend/app/features/admin/components/OrganizationsSection.browser.test.tsx
+index cbac320..5501208 100644
+--- a/frontend/app/features/admin/components/OrganizationsSection.browser.test.tsx
++++ b/frontend/app/features/admin/components/OrganizationsSection.browser.test.tsx
+@@ -17,113 +17,26 @@ function organization(
+     id: ORG,
+     name: "Khoa Dược Bạch Mai",
+     member_count: 12,
+-    text_quota_bytes: null,
+-    collection_quota: null,
+     created_at: "2026-10-11T09:00:00Z",
+     ...overrides,
+   }
+ }
+ 
+-/** Serves one organization whose quota follows the last PATCH; returns the PATCH bodies. */
+-function serveOrganization(): unknown[] {
+-  const patches: unknown[] = []
+-  let current = organization()
++/** Serves one organization. */
++function serveOrganization() {
+   worker.use(
+     http.get("*/api/v1/admin/organizations", () =>
+-      HttpResponse.json({ items: [current], next_cursor: null })
+-    ),
+-    http.patch(`*/api/v1/admin/organizations/${ORG}`, async ({ request }) => {
+-      const body = (await request.json()) as Partial<AdminOrganizationView>
+-      patches.push(body)
+-      current = { ...current, ...body }
+-      return HttpResponse.json(current)
+-    })
++      HttpResponse.json({ items: [organization()], next_cursor: null })
++    )
+   )
+-  return patches
+ }
+ 
+ describe("OrganizationsSection", () => {
+-  test("lists organizations with their member count and default quota", async () => {
++  test("lists organizations with their member count", async () => {
+     serveOrganization()
+     await renderWithProviders(<OrganizationsSection />)
+     await expect.element(page.getByText("Khoa Dược Bạch Mai")).toBeVisible()
+     await expect.element(page.getByText("12", { exact: true })).toBeVisible()
+-    await expect
+-      .element(page.getByRole("cell", { name: "Mặc định" }))
+-      .toBeVisible()
+-  })
+-
+-  test("saves an organization's own quota and shows it in the table", async () => {
+-    const patches = serveOrganization()
+-    await renderWithProviders(<OrganizationsSection />)
+-    await page.getByRole("button", { name: "Hạn mức" }).click()
+-    await expect
+-      .element(
+-        page.getByRole("dialog", { name: "Hạn mức của Khoa Dược Bạch Mai" })
+-      )
+-      .toBeVisible()
+-    await page.getByLabelText("Số ký tự nội dung").fill("5000")
+-    await page.getByLabelText("Số bộ tài liệu").fill("3")
+-    await page.getByRole("button", { name: "Lưu hạn mức" }).click()
+-    await expect
+-      .poll(() => patches)
+-      .toEqual([{ text_quota_bytes: 5000, collection_quota: 3 }])
+-    await expect.element(page.getByText("Đã lưu hạn mức.")).toBeVisible()
+-    await expect.element(page.getByText("5.000 ký tự · 3 bộ")).toBeVisible()
+-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+-  })
+-})
+-
+-describe("OrganizationsSection quota dialog", () => {
+-  test("rejects a negative quota without calling the API", async () => {
+-    const patches = serveOrganization()
+-    await renderWithProviders(<OrganizationsSection />)
+-    await page.getByRole("button", { name: "Hạn mức" }).click()
+-    await page.getByLabelText("Số bộ tài liệu").fill("-1")
+-    await page.getByRole("button", { name: "Lưu hạn mức" }).click()
+-    await expect
+-      .element(page.getByLabelText("Số bộ tài liệu"))
+-      .toHaveAttribute("aria-invalid", "true")
+-    expect(patches).toEqual([])
+-  })
+-
+-  test("shows the server's error and keeps the dialog open when saving fails", async () => {
+-    serveOrganization()
+-    worker.use(
+-      http.patch(`*/api/v1/admin/organizations/${ORG}`, () =>
+-        HttpResponse.json(
+-          {
+-            type: "about:blank",
+-            title: "Forbidden",
+-            status: 403,
+-            code: "forbidden",
+-          },
+-          {
+-            status: 403,
+-            headers: { "Content-Type": "application/problem+json" },
+-          }
+-        )
+-      )
+-    )
+-    await renderWithProviders(<OrganizationsSection />)
+-    await page.getByRole("button", { name: "Hạn mức" }).click()
+-    await page.getByLabelText("Số bộ tài liệu").fill("2")
+-    await page.getByRole("button", { name: "Lưu hạn mức" }).click()
+-    await expect.element(page.getByRole("dialog")).toBeVisible()
+-    await expect
+-      .element(page.getByRole("dialog").getByRole("alert"))
+-      .toBeVisible()
+-  })
+-})
+-
+-describe("OrganizationsSection dialog and paging", () => {
+-  test("cancel closes the dialog without saving", async () => {
+-    const patches = serveOrganization()
+-    await renderWithProviders(<OrganizationsSection />)
+-    await page.getByRole("button", { name: "Hạn mức" }).click()
+-    await page.getByRole("button", { name: "Huỷ" }).click()
+-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+-    expect(patches).toEqual([])
+   })
+ 
+   test("loads the next page on demand", async () => {
+diff --git a/frontend/app/features/admin/components/OrganizationsSection.tsx b/frontend/app/features/admin/components/OrganizationsSection.tsx
+index 26650c7..7c0c741 100644
+--- a/frontend/app/features/admin/components/OrganizationsSection.tsx
++++ b/frontend/app/features/admin/components/OrganizationsSection.tsx
+@@ -1,17 +1,10 @@
+-import { useQueryClient } from "@tanstack/react-query"
+-import { createContext, useContext, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+-import {
+-  getAdminOrganizationsListInfiniteQueryKey,
+-  useAdminOrganizationsListInfinite,
+-  useAdminOrganizationsUpdate,
+-} from "~/api/gen/endpoints"
++import { useAdminOrganizationsListInfinite } from "~/api/gen/endpoints"
+ import type { AdminOrganizationView } from "~/api/gen/schemas"
+ import { DataTable, dataTableColumns } from "~/components/data-table"
+ import { Button } from "~/components/ui/button"
+ import { Spinner } from "~/components/ui/spinner"
+-import { toast } from "~/components/ui/toast"
+ import { loadedPages } from "../lib/pages"
+ import {
+   AdminHeader,
+@@ -19,39 +12,15 @@ import {
+   DateCell,
+   useColumnLabels,
+ } from "./columns"
+-import { QuotaDialog } from "./QuotaDialog"
+-import { QuotaValue } from "./QuotaValue"
+ 
+ const column = dataTableColumns<AdminOrganizationView>()
+ 
+ const LABELS = {
+   name: "organizations.name",
+   member_count: "organizations.members",
+-  quota: "organizations.quota",
+   created_at: "organizations.created",
+ } as const satisfies Record<string, AdminKey>
+ 
+-/** Opens the quota dialog for a row; provided by OrganizationsSection. */
+-const EditQuota = createContext<(organization: AdminOrganizationView) => void>(
+-  () => undefined
+-)
+-
+-function QuotaButton({
+-  organization,
+-}: {
+-  organization: AdminOrganizationView
+-}) {
+-  const { t } = useTranslation("admin")
+-  const edit = useContext(EditQuota)
+-  return (
+-    <div className="flex justify-end">
+-      <Button variant="ghost" size="sm" onClick={() => edit(organization)}>
+-        {t("organizations.quota")}
+-      </Button>
+-    </div>
+-  )
+-}
+-
+ const COLUMNS = column.columns([
+   column.accessor("name", {
+     header: () => <AdminHeader k={LABELS.name} />,
+@@ -61,26 +30,15 @@ const COLUMNS = column.columns([
+   column.accessor("member_count", {
+     header: () => <AdminHeader k={LABELS.member_count} />,
+   }),
+-  column.display({
+-    id: "quota",
+-    header: () => <AdminHeader k={LABELS.quota} />,
+-    cell: ({ row }) => <QuotaValue quota={row.original} />,
+-  }),
+   column.accessor("created_at", {
+     header: () => <AdminHeader k={LABELS.created_at} />,
+     cell: ({ getValue }) => <DateCell value={getValue()} />,
+   }),
+-  column.display({
+-    id: "actions",
+-    enableHiding: false,
+-    cell: ({ row }) => <QuotaButton organization={row.original} />,
+-  }),
+ ])
+ 
+-/** The admin organization list with member counts, and an editor for each organization's quota. */
++/** The admin organization list with member counts. */
+ export function OrganizationsSection() {
+   const { t } = useTranslation("admin")
+-  const queryClient = useQueryClient()
+   const organizations = useAdminOrganizationsListInfinite(
+     { limit: 50 },
+     {
+@@ -90,53 +48,29 @@ export function OrganizationsSection() {
+       },
+     }
+   )
+-  const update = useAdminOrganizationsUpdate()
+-  const [editing, setEditing] = useState<AdminOrganizationView | null>(null)
+   const labels = useColumnLabels(LABELS)
+ 
+   const pages = loadedPages(organizations.data)
+   if (pages === undefined) return <Spinner />
+   const items = pages.flatMap((page) => page.items)
+   return (
+-    <EditQuota value={setEditing}>
+-      <div className="flex flex-col gap-4">
+-        <DataTable
+-          data={items}
+-          columns={COLUMNS}
+-          columnLabels={labels}
+-          getRowId={(organization) => organization.id}
+-        />
+-        {organizations.hasNextPage ? (
+-          <Button
+-            variant="outline"
+-            className="self-center"
+-            disabled={organizations.isFetchingNextPage}
+-            onClick={() => void organizations.fetchNextPage()}
+-          >
+-            {t("users.more")}
+-          </Button>
+-        ) : null}
+-        {editing === null ? null : (
+-          <QuotaDialog
+-            name={editing.name}
+-            quota={editing}
+-            open
+-            onOpenChange={(open) => {
+-              if (!open) setEditing(null)
+-            }}
+-            onSave={async (quota) => {
+-              await update.mutateAsync({
+-                organizationId: editing.id,
+-                data: quota,
+-              })
+-              toast.add({ type: "success", title: t("quota.saved") })
+-              await queryClient.invalidateQueries({
+-                queryKey: getAdminOrganizationsListInfiniteQueryKey(),
+-              })
+-            }}
+-          />
+-        )}
+-      </div>
+-    </EditQuota>
++    <div className="flex flex-col gap-4">
++      <DataTable
++        data={items}
++        columns={COLUMNS}
++        columnLabels={labels}
++        getRowId={(organization) => organization.id}
++      />
++      {organizations.hasNextPage ? (
++        <Button
++          variant="outline"
++          className="self-center"
++          disabled={organizations.isFetchingNextPage}
++          onClick={() => void organizations.fetchNextPage()}
++        >
++          {t("users.more")}
++        </Button>
++      ) : null}
++    </div>
+   )
+ }
+diff --git a/frontend/app/features/admin/components/QuotaDialog.tsx b/frontend/app/features/admin/components/QuotaDialog.tsx
+deleted file mode 100644
+index 6387045..0000000
+--- a/frontend/app/features/admin/components/QuotaDialog.tsx
++++ /dev/null
+@@ -1,153 +0,0 @@
+-import { zodResolver } from "@hookform/resolvers/zod"
+-import { Controller, useForm } from "react-hook-form"
+-import { useTranslation } from "react-i18next"
+-import { z } from "zod"
+-
+-import { Button } from "~/components/ui/button"
+-import {
+-  Dialog,
+-  DialogContent,
+-  DialogDescription,
+-  DialogFooter,
+-  DialogHeader,
+-  DialogTitle,
+-} from "~/components/ui/dialog"
+-import {
+-  Field,
+-  FieldError,
+-  FieldGroup,
+-  FieldLabel,
+-} from "~/components/ui/field"
+-import { Input } from "~/components/ui/input"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-import { applyApiError } from "~/lib/form-errors"
+-
+-/** A quota as the API carries it; null means the default applies. */
+-export interface Quota {
+-  text_quota_bytes: number | null
+-  collection_quota: number | null
+-}
+-
+-const count = z.union([z.literal(""), z.coerce.number().int().min(0)])
+-
+-const schema = z.object({ text: count, collections: count })
+-
+-type Values = z.input<typeof schema>
+-
+-function toQuota(values: z.output<typeof schema>): Quota {
+-  return {
+-    text_quota_bytes: values.text === "" ? null : values.text,
+-    collection_quota: values.collections === "" ? null : values.collections,
+-  }
+-}
+-
+-/** Sets a user's or an organization's own quota; empty fields fall back to the default. */
+-export function QuotaDialog({
+-  name,
+-  quota,
+-  open,
+-  onOpenChange,
+-  onSave,
+-}: {
+-  name: string
+-  quota: Quota
+-  open: boolean
+-  onOpenChange: (open: boolean) => void
+-  onSave: (quota: Quota) => Promise<unknown>
+-}) {
+-  const { t } = useTranslation("admin")
+-  const { t: tErrors } = useTranslation("errors")
+-  const form = useForm<Values, unknown, z.output<typeof schema>>({
+-    resolver: zodResolver(schema),
+-    values: {
+-      text:
+-        quota.text_quota_bytes === null ? "" : String(quota.text_quota_bytes),
+-      collections:
+-        quota.collection_quota === null ? "" : String(quota.collection_quota),
+-    },
+-  })
+-  const serverError = form.formState.errors.root?.server?.message
+-
+-  async function submit(values: z.output<typeof schema>) {
+-    try {
+-      await onSave(toQuota(values))
+-      onOpenChange(false)
+-    } catch (error) {
+-      applyApiError(error, form.setError, [], apiErrorMessage(error, tErrors))
+-    }
+-  }
+-
+-  return (
+-    <Dialog open={open} onOpenChange={onOpenChange}>
+-      <DialogContent>
+-        <form noValidate onSubmit={form.handleSubmit(submit)}>
+-          <DialogHeader>
+-            <DialogTitle>{t("quota.title", { name })}</DialogTitle>
+-            <DialogDescription>{t("quota.description")}</DialogDescription>
+-          </DialogHeader>
+-          <FieldGroup className="py-4">
+-            <Controller
+-              name="text"
+-              control={form.control}
+-              render={({ field, fieldState }) => (
+-                <Field data-invalid={fieldState.invalid}>
+-                  <FieldLabel htmlFor="quota-text">
+-                    {t("quota.text")}
+-                  </FieldLabel>
+-                  <Input
+-                    id="quota-text"
+-                    inputMode="numeric"
+-                    placeholder={t("quota.default")}
+-                    name={field.name}
+-                    value={String(field.value)}
+-                    onBlur={field.onBlur}
+-                    onChange={field.onChange}
+-                    aria-invalid={fieldState.invalid}
+-                  />
+-                  <FieldError errors={[fieldState.error]} />
+-                </Field>
+-              )}
+-            />
+-            <Controller
+-              name="collections"
+-              control={form.control}
+-              render={({ field, fieldState }) => (
+-                <Field data-invalid={fieldState.invalid}>
+-                  <FieldLabel htmlFor="quota-collections">
+-                    {t("quota.collections")}
+-                  </FieldLabel>
+-                  <Input
+-                    id="quota-collections"
+-                    inputMode="numeric"
+-                    placeholder={t("quota.default")}
+-                    name={field.name}
+-                    value={String(field.value)}
+-                    onBlur={field.onBlur}
+-                    onChange={field.onChange}
+-                    aria-invalid={fieldState.invalid}
+-                  />
+-                  <FieldError errors={[fieldState.error]} />
+-                </Field>
+-              )}
+-            />
+-            {serverError === undefined ? null : (
+-              <FieldError>{serverError}</FieldError>
+-            )}
+-          </FieldGroup>
+-          <DialogFooter>
+-            <Button
+-              type="button"
+-              variant="outline"
+-              onClick={() => onOpenChange(false)}
+-            >
+-              {t("cancel")}
+-            </Button>
+-            <Button type="submit" disabled={form.formState.isSubmitting}>
+-              {t("quota.save")}
+-            </Button>
+-          </DialogFooter>
+-        </form>
+-      </DialogContent>
+-    </Dialog>
+-  )
+-}
+diff --git a/frontend/app/features/admin/components/QuotaValue.tsx b/frontend/app/features/admin/components/QuotaValue.tsx
+deleted file mode 100644
+index 0c1ddec..0000000
+--- a/frontend/app/features/admin/components/QuotaValue.tsx
++++ /dev/null
+@@ -1,23 +0,0 @@
+-import { useTranslation } from "react-i18next"
+-
+-import type { Quota } from "./QuotaDialog"
+-
+-/** "Default" when no own quota is set, otherwise the numbers. */
+-export function QuotaValue({ quota }: { quota: Quota }) {
+-  const { t, i18n } = useTranslation("admin")
+-  const numbers = new Intl.NumberFormat(i18n.language)
+-  if (quota.text_quota_bytes === null && quota.collection_quota === null) {
+-    return <span className="text-muted-foreground">{t("quota.default")}</span>
+-  }
+-  return (
+-    <span>
+-      {t("quota.value", {
+-        text:
+-          quota.text_quota_bytes === null
+-            ? t("quota.default")
+-            : numbers.format(quota.text_quota_bytes),
+-        collections: quota.collection_quota ?? t("quota.default"),
+-      })}
+-    </span>
+-  )
+-}
+diff --git a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+index a0f7370..146a060 100644
+--- a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
++++ b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+@@ -23,8 +23,6 @@ const BINH: AdminUserView = {
+   phone_number: null,
+   is_active: true,
+   is_superadmin: false,
+-  text_quota_bytes: null,
+-  collection_quota: null,
+   created_at: "2026-10-11T09:00:00Z",
+ }
+ 
+diff --git a/frontend/app/features/admin/components/UsersSection.browser.test.tsx b/frontend/app/features/admin/components/UsersSection.browser.test.tsx
+index 78ff21c..6f7f065 100644
+--- a/frontend/app/features/admin/components/UsersSection.browser.test.tsx
++++ b/frontend/app/features/admin/components/UsersSection.browser.test.tsx
+@@ -20,8 +20,6 @@ function user(overrides: Partial<AdminUserView> = {}): AdminUserView {
+     phone_number: null,
+     is_active: true,
+     is_superadmin: false,
+-    text_quota_bytes: null,
+-    collection_quota: null,
+     created_at: "2026-10-11T09:00:00Z",
+     ...overrides,
+   }
+@@ -112,35 +110,6 @@ describe("UsersSection list", () => {
+   })
+ })
+ 
+-describe("UsersSection quota", () => {
+-  test("saves a user's own quota and shows it in the table", async () => {
+-    const patches = serveBinh()
+-    await renderWithProviders(<UsersSection />)
+-    await page.getByRole("button", { name: "Hạn mức" }).click()
+-    await expect
+-      .element(page.getByRole("dialog", { name: "Hạn mức của Bình" }))
+-      .toBeVisible()
+-    await page.getByLabelText("Số ký tự nội dung").fill("5000")
+-    await page.getByLabelText("Số bộ tài liệu").fill("3")
+-    await page.getByRole("button", { name: "Lưu hạn mức" }).click()
+-    await expect
+-      .poll(() => patches)
+-      .toEqual([{ text_quota_bytes: 5000, collection_quota: 3 }])
+-    await expect.element(page.getByText("Đã lưu hạn mức.")).toBeVisible()
+-    await expect.element(page.getByText("5.000 ký tự · 3 bộ")).toBeVisible()
+-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+-  })
+-
+-  test("closing the quota dialog saves nothing", async () => {
+-    const patches = serveBinh()
+-    await renderWithProviders(<UsersSection />)
+-    await page.getByRole("button", { name: "Hạn mức" }).click()
+-    await page.getByRole("dialog").getByRole("button", { name: "Huỷ" }).click()
+-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument()
+-    expect(patches).toEqual([])
+-  })
+-})
+-
+ describe("UsersSection enable and disable", () => {
+   test("enables a disabled user after confirming", async () => {
+     const patches = serveBinh({ is_active: false })
+diff --git a/frontend/app/features/admin/components/UsersSection.tsx b/frontend/app/features/admin/components/UsersSection.tsx
+index 1072acc..9b40721 100644
+--- a/frontend/app/features/admin/components/UsersSection.tsx
++++ b/frontend/app/features/admin/components/UsersSection.tsx
+@@ -40,13 +40,10 @@ import {
+   DateCell,
+   useColumnLabels,
+ } from "./columns"
+-import { QuotaDialog } from "./QuotaDialog"
+-import { QuotaValue } from "./QuotaValue"
+ import { UserConversationsSheet } from "./UserConversationsSheet"
+ 
+ type Dialog =
+   | { kind: "toggle"; user: AdminUserView }
+-  | { kind: "quota"; user: AdminUserView }
+   | { kind: "conversations"; user: AdminUserView }
+   | null
+ 
+@@ -55,7 +52,6 @@ const column = dataTableColumns<AdminUserView>()
+ const LABELS = {
+   display_name: "users.name",
+   is_active: "users.status",
+-  quota: "users.quota",
+   created: "users.created",
+ } as const satisfies Record<string, AdminKey>
+ 
+@@ -90,7 +86,7 @@ function StatusCell({ active }: { active: boolean }) {
+   )
+ }
+ 
+-/** Row buttons that open the conversations, quota or enable/disable dialog. */
++/** Row buttons that open the conversations or enable/disable dialog. */
+ function ActionsCell({ user }: { user: AdminUserView }) {
+   const { t } = useTranslation("admin")
+   const open = useContext(OpenDialog)
+@@ -103,13 +99,6 @@ function ActionsCell({ user }: { user: AdminUserView }) {
+       >
+         {t("users.conversations")}
+       </Button>
+-      <Button
+-        variant="ghost"
+-        size="sm"
+-        onClick={() => open({ kind: "quota", user })}
+-      >
+-        {t("users.quota")}
+-      </Button>
+       <Button
+         variant={user.is_active ? "ghost" : "outline"}
+         size="sm"
+@@ -131,11 +120,6 @@ const COLUMNS = column.columns([
+     header: () => <AdminHeader k={LABELS.is_active} />,
+     cell: ({ getValue }) => <StatusCell active={getValue()} />,
+   }),
+-  column.display({
+-    id: "quota",
+-    header: () => <AdminHeader k={LABELS.quota} />,
+-    cell: ({ row }) => <QuotaValue quota={row.original} />,
+-  }),
+   column.accessor((user) => user.created_at ?? "", {
+     id: "created",
+     header: () => <AdminHeader k={LABELS.created} />,
+@@ -255,34 +239,6 @@ function ToggleUserDialog({
+   )
+ }
+ 
+-/** Edits the quota of `user`, refreshing the list once saved. */
+-function UserQuotaDialog({
+-  user,
+-  onClose,
+-}: {
+-  user: AdminUserView
+-  onClose: () => void
+-}) {
+-  const { t } = useTranslation("admin")
+-  const update = useAdminUsersUpdate()
+-  const refresh = useRefreshUsers()
+-  return (
+-    <QuotaDialog
+-      name={user.display_name}
+-      quota={user}
+-      open
+-      onOpenChange={(open) => {
+-        if (!open) onClose()
+-      }}
+-      onSave={async (quota) => {
+-        await update.mutateAsync({ userId: user.id, data: quota })
+-        toast.add({ type: "success", title: t("quota.saved") })
+-        await refresh()
+-      }}
+-    />
+-  )
+-}
+-
+ /** The searchable user table, with a button to load more. */
+ function UsersTable() {
+   const { t } = useTranslation("admin")
+@@ -330,7 +286,7 @@ function UsersTable() {
+   )
+ }
+ 
+-/** The admin user list: search, disable or enable, quotas, and read-only conversations. */
++/** The admin user list: search, disable or enable, and read-only conversations. */
+ export function UsersSection() {
+   const [dialog, setDialog] = useState<Dialog>(null)
+   const close = () => setDialog(null)
+@@ -343,9 +299,6 @@ export function UsersSection() {
+           user={dialog?.kind === "toggle" ? dialog.user : null}
+           onClose={close}
+         />
+-        {dialog?.kind === "quota" ? (
+-          <UserQuotaDialog user={dialog.user} onClose={close} />
+-        ) : null}
+         <UserConversationsSheet
+           user={dialog?.kind === "conversations" ? dialog.user : null}
+           onClose={close}
+diff --git a/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx b/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx
+index a3025c2..21cc065 100644
+--- a/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx
+@@ -48,19 +48,8 @@ function CollectionStub() {
+   return <p>Bộ tài liệu {collectionId}</p>
+ }
+ 
+-async function open(
+-  groups: CollectionGroups,
+-  quota = {
+-    text_used: 1500,
+-    text_limit: 10000,
+-    collections_used: 1,
+-    collections_limit: 5,
+-  }
+-) {
+-  worker.use(
+-    http.get("*/api/v1/collections", () => HttpResponse.json(groups)),
+-    http.get("*/api/v1/collections/quota", () => HttpResponse.json(quota))
+-  )
++async function open(groups: CollectionGroups) {
++  worker.use(http.get("*/api/v1/collections", () => HttpResponse.json(groups)))
+   const Stub = createRoutesStub([
+     { path: "/collections", Component: CollectionsPage },
+     { path: "/collections/:collectionId", Component: CollectionStub },
+@@ -116,32 +105,15 @@ describe("CollectionsPage", () => {
+     await expect.element(page.getByText("Bộ tài liệu o1")).toBeVisible()
+   })
+ 
+-  test("shows the quota used and an empty state", async () => {
++  test("shows an empty state", async () => {
+     await open(EMPTY)
+     await expect
+       .element(page.getByText("Chưa có bộ tài liệu nào."))
+       .toBeVisible()
+-    const quota = "Đã dùng 1.500 / 10.000 ký tự · 1 / 5 bộ tài liệu"
+-    await expect.element(page.getByText(quota)).toBeVisible()
+-    await expect
+-      .element(page.getByRole("progressbar", { name: quota }))
+-      .toHaveAttribute("aria-valuenow", "15")
+   })
+ })
+ 
+-describe("CollectionsPage quota and creation", () => {
+-  test("a zero text quota shows a full bar", async () => {
+-    await open(EMPTY, {
+-      text_used: 0,
+-      text_limit: 0,
+-      collections_used: 0,
+-      collections_limit: 0,
+-    })
+-    await expect
+-      .element(page.getByRole("progressbar"))
+-      .toHaveAttribute("aria-valuenow", "100")
+-  })
+-
++describe("CollectionsPage creation", () => {
+   test("creating a collection opens it", async () => {
+     const created: unknown[] = []
+     worker.use(
+diff --git a/frontend/app/features/collections/components/CollectionsPage.tsx b/frontend/app/features/collections/components/CollectionsPage.tsx
+index d22f530..412614f 100644
+--- a/frontend/app/features/collections/components/CollectionsPage.tsx
++++ b/frontend/app/features/collections/components/CollectionsPage.tsx
+@@ -1,11 +1,7 @@
+ import { useTranslation } from "react-i18next"
+ import { Link, useNavigate } from "react-router"
+ 
+-import {
+-  useCollectionsCreate,
+-  useCollectionsList,
+-  useCollectionsQuota,
+-} from "~/api/gen/endpoints"
++import { useCollectionsCreate, useCollectionsList } from "~/api/gen/endpoints"
+ import type { CollectionView } from "~/api/gen/schemas"
+ import { NameForm } from "~/components/name-form"
+ import { Badge } from "~/components/ui/badge"
+@@ -19,14 +15,10 @@ import {
+   ItemGroup,
+   ItemTitle,
+ } from "~/components/ui/item"
+-import { Progress } from "~/components/ui/progress"
+ import { Spinner } from "~/components/ui/spinner"
+ 
+ import { COLLECTION_TITLE_MAX_LENGTH } from "../lib/limits"
+ 
+-/** A full progress bar, in percent. */
+-const FULL_PERCENT = 100
+-
+ function CollectionList({
+   title,
+   items,
+@@ -65,43 +57,9 @@ function CollectionList({
+   )
+ }
+ 
+-function QuotaBar() {
+-  const { t, i18n } = useTranslation("collections")
+-  const quota = useCollectionsQuota()
+-  if (quota.data === undefined) return null
+-  const numbers = new Intl.NumberFormat(i18n.language)
+-  const { text_used, text_limit, collections_used, collections_limit } =
+-    quota.data
+-  return (
+-    <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+-      <span>
+-        {t("list.quota", {
+-          used: numbers.format(text_used),
+-          limit: numbers.format(text_limit),
+-          count: collections_used,
+-          max: collections_limit,
+-        })}
+-      </span>
+-      <Progress
+-        aria-label={t("list.quota", {
+-          used: numbers.format(text_used),
+-          limit: numbers.format(text_limit),
+-          count: collections_used,
+-          max: collections_limit,
+-        })}
+-        value={
+-          text_limit === 0
+-            ? FULL_PERCENT
+-            : (FULL_PERCENT * text_used) / text_limit
+-        }
+-      />
+-    </div>
+-  )
+-}
+-
+ /**
+- * The collections index: a form to create a collection, the user's quota, and
+- * every collection they can see grouped by owner. Creating one opens it.
++ * The collections index: a form to create a collection and every collection the
++ * user can see grouped by owner. Creating one opens it.
+  */
+ export function CollectionsPage() {
+   const { t } = useTranslation("collections")
+@@ -133,7 +91,6 @@ export function CollectionsPage() {
+               await navigate(`/collections/${created.id}`)
+             }}
+           />
+-          <QuotaBar />
+         </CardContent>
+       </Card>
+       {groups.data === undefined ? (
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+index bb93815..e3b9991 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+@@ -45,11 +45,6 @@ function notFound() {
+   )
+ }
+ 
+-/** Waits for the text quota, so its request does not outlive the test. */
+-async function quotaShown() {
+-  await expect.element(page.getByText(/^Đã dùng/)).toBeVisible()
+-}
+-
+ /** The file a user picks to fill the form. */
+ const UPLOADED = new File(["# Ibuprofen\n\nKháng viêm"], "ibuprofen.md", {
+   type: "text/markdown",
+@@ -72,15 +67,7 @@ const COLLECTION: CollectionView = {
+ 
+ function serve() {
+   worker.use(
+-    http.get(`*/api/v1/collections/${ID}`, () => HttpResponse.json(COLLECTION)),
+-    http.get("*/api/v1/collections/quota", () =>
+-      HttpResponse.json({
+-        text_used: 1000,
+-        text_limit: 1000000,
+-        collections_used: 1,
+-        collections_limit: 5,
+-      })
+-    )
++    http.get(`*/api/v1/collections/${ID}`, () => HttpResponse.json(COLLECTION))
+   )
+ }
+ 
+@@ -173,7 +160,6 @@ describe("DocumentEditorPage", () => {
+     // The native file input shows browser chrome ("Choose File") in the browser's language.
+     // Only a real button shows its label as text; the native input shows "Choose File".
+     await expect.element(page.getByText("Tải lên .md hoặc .txt")).toBeVisible()
+-    await quotaShown()
+   })
+ })
+ 
+@@ -254,7 +240,6 @@ describe("DocumentEditorPage save errors", () => {
+       .toHaveValue("Paracetamol")
+     await page.getByRole("button", { name: "Lưu tài liệu" }).click()
+     await expect.element(page.getByText("Tiêu đề đã có")).toBeVisible()
+-    await quotaShown()
+   })
+ 
+   test("any other refusal shows under the form", async () => {
+@@ -271,7 +256,6 @@ describe("DocumentEditorPage save errors", () => {
+     await expect
+       .element(page.getByText("Không tìm thấy bộ tài liệu."))
+       .toBeVisible()
+-    await quotaShown()
+   })
+ })
+ 
+@@ -296,7 +280,6 @@ describe("DocumentEditorPage uploads", () => {
+       .toBeVisible()
+     await page.getByRole("button", { name: "Lưu", exact: true }).click()
+     await expect.element(title).toHaveValue("Ibuprofen")
+-    await quotaShown()
+   })
+ 
+   test("declining the replacement keeps the typed content", async () => {
+@@ -312,7 +295,6 @@ describe("DocumentEditorPage uploads", () => {
+     await page.getByLabelText("Tải lên .md hoặc .txt").upload(UPLOADED)
+     await page.getByRole("button", { name: "Huỷ" }).click()
+     await expect.element(title).toHaveValue("Bản nháp")
+-    await quotaShown()
+   })
+ 
+   test("a refused upload shows the error", async () => {
+@@ -323,6 +305,5 @@ describe("DocumentEditorPage uploads", () => {
+     await expect
+       .element(page.getByText("Không tìm thấy bộ tài liệu."))
+       .toBeVisible()
+-    await quotaShown()
+   })
+ })
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.tsx b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+index 93fd4d0..bd4ceb0 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+@@ -2,11 +2,7 @@ import { Controller, type UseFormReturn, useWatch } from "react-hook-form"
+ import { useTranslation } from "react-i18next"
+ import { Link } from "react-router"
+ 
+-import {
+-  useCollectionsGet,
+-  useCollectionsQuota,
+-  useDocumentsGet,
+-} from "~/api/gen/endpoints"
++import { useCollectionsGet, useDocumentsGet } from "~/api/gen/endpoints"
+ import type { CollectionView, DocumentInput } from "~/api/gen/schemas"
+ import { Alert, AlertDescription } from "~/components/ui/alert"
+ import { Button, buttonVariants } from "~/components/ui/button"
+@@ -30,27 +26,6 @@ import { DocumentMetaFields } from "./DocumentFields"
+ import { MarkdownEditor } from "./MarkdownEditor"
+ import { UploadButton } from "./UploadButton"
+ 
+-function TextQuota({ collection }: { collection: CollectionView }) {
+-  const { t, i18n } = useTranslation("collections")
+-  const quota = useCollectionsQuota(
+-    collection.owner_organization_id === null
+-      ? undefined
+-      : { organization_id: collection.owner_organization_id }
+-  )
+-  if (quota.data === undefined) return null
+-  const numbers = new Intl.NumberFormat(i18n.language)
+-  return (
+-    <p className="text-sm text-muted-foreground">
+-      {t("list.quota", {
+-        used: numbers.format(quota.data.text_used),
+-        limit: numbers.format(quota.data.text_limit),
+-        count: quota.data.collections_used,
+-        max: quota.data.collections_limit,
+-      })}
+-    </p>
+-  )
+-}
+-
+ function CharCount({ chars }: { chars: number }) {
+   const { t, i18n } = useTranslation("collections")
+   const numbers = new Intl.NumberFormat(i18n.language)
+@@ -102,7 +77,6 @@ function ContentField({
+           />
+           <CharCount chars={markdown.length} />
+           <FieldError errors={[fieldState.error]} />
+-          <TextQuota collection={collection} />
+         </Field>
+       )}
+     />
+diff --git a/frontend/app/features/legal/lib/content.ts b/frontend/app/features/legal/lib/content.ts
+index deba19d..ec30191 100644
+--- a/frontend/app/features/legal/lib/content.ts
++++ b/frontend/app/features/legal/lib/content.ts
+@@ -166,9 +166,9 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           ],
+         },
+         {
+-          heading: "Hạn mức và thay đổi dịch vụ",
++          heading: "Thay đổi dịch vụ",
+           paragraphs: [
+-            "Mỗi người dùng và tổ chức có hạn mức về dung lượng nội dung và số bộ tài liệu. Dịch vụ đang ở giai đoạn đầu, có thể thay đổi hoặc tạm dừng. Khi điều khoản thay đổi, ngày cập nhật ở đầu trang sẽ đổi theo.",
++            "Dịch vụ đang ở giai đoạn đầu, có thể thay đổi hoặc tạm dừng. Khi điều khoản thay đổi, ngày cập nhật ở đầu trang sẽ đổi theo.",
+           ],
+         },
+       ],
+@@ -200,9 +200,9 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           ],
+         },
+         {
+-          heading: "Quotas and changes to the service",
++          heading: "Changes to the service",
+           paragraphs: [
+-            "Each user and organization has a quota for content size and number of collections. The service is at an early stage and may change or pause. When these terms change, the date at the top changes too.",
++            "The service is at an early stage and may change or pause. When these terms change, the date at the top changes too.",
+           ],
+         },
+       ],
+diff --git a/frontend/app/i18n/resources/en/admin.json b/frontend/app/i18n/resources/en/admin.json
+index 8933bcc..ddf14d2 100644
+--- a/frontend/app/i18n/resources/en/admin.json
++++ b/frontend/app/i18n/resources/en/admin.json
+@@ -14,7 +14,6 @@
+     "active": "Active",
+     "disabled": "Disabled",
+     "superadmin": "Superadmin",
+-    "quota": "Quota",
+     "created": "Created",
+     "disable": "Disable",
+     "enable": "Enable",
+@@ -28,16 +27,6 @@
+     "disabledToast": "{{name}} is disabled.",
+     "enabledToast": "{{name}} is enabled."
+   },
+-  "quota": {
+-    "title": "Quota for {{name}}",
+-    "description": "Leave empty to use the default quota.",
+-    "text": "Content characters",
+-    "collections": "Collections",
+-    "save": "Save quota",
+-    "saved": "Quota saved.",
+-    "default": "Default",
+-    "value": "{{text}} characters · {{collections}} collections"
+-  },
+   "conversations": {
+     "title": "Conversations of {{name}}",
+     "empty": "This user has no conversations.",
+@@ -48,7 +37,6 @@
+   "organizations": {
+     "name": "Organization",
+     "members": "Members",
+-    "quota": "Quota",
+     "created": "Created",
+     "empty": "No organizations."
+   },
+diff --git a/frontend/app/i18n/resources/en/audit.json b/frontend/app/i18n/resources/en/audit.json
+index 84a9b23..dd8cc4f 100644
+--- a/frontend/app/i18n/resources/en/audit.json
++++ b/frontend/app/i18n/resources/en/audit.json
+@@ -58,9 +58,6 @@
+     "user": {
+       "disabled": "{{actor}} disabled an account",
+       "enabled": "{{actor}} enabled an account"
+-    },
+-    "quota": {
+-      "changed": "{{actor}} changed a quota"
+     }
+   },
+   "page": {
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index a488ffc..d367d70 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -8,7 +8,6 @@
+     "empty": "No collections yet.",
+     "create": "Create a collection",
+     "titleLabel": "Collection name",
+-    "quota": "Used {{used}} / {{limit}} characters · {{count}} / {{max}} collections",
+     "system": "System",
+     "titleRequired": "Enter a title."
+   },
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..ad7c5ad 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -48,7 +48,6 @@
+   "INVITATION_ALREADY_OPEN": "This email already has an open invitation.",
+   "COLLECTION_NOT_FOUND": "The collection was not found.",
+   "SYSTEM_COLLECTION_READ_ONLY": "The system collection cannot be changed here.",
+-  "QUOTA_EXCEEDED": "You have used up your quota.",
+   "PUBLISH_IN_PROGRESS": "The collection is already being published.",
+   "PHONE_SIGN_IN_DISABLED": "Phone sign-in is turned off.",
+   "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later."
+diff --git a/frontend/app/i18n/resources/vi/admin.json b/frontend/app/i18n/resources/vi/admin.json
+index 9fa0cb8..722cad0 100644
+--- a/frontend/app/i18n/resources/vi/admin.json
++++ b/frontend/app/i18n/resources/vi/admin.json
+@@ -14,7 +14,6 @@
+     "active": "Đang hoạt động",
+     "disabled": "Đã khoá",
+     "superadmin": "Quản trị viên",
+-    "quota": "Hạn mức",
+     "created": "Ngày tạo",
+     "disable": "Khoá",
+     "enable": "Mở khoá",
+@@ -28,16 +27,6 @@
+     "disabledToast": "Đã khoá {{name}}.",
+     "enabledToast": "Đã mở khoá {{name}}."
+   },
+-  "quota": {
+-    "title": "Hạn mức của {{name}}",
+-    "description": "Để trống để dùng hạn mức mặc định.",
+-    "text": "Số ký tự nội dung",
+-    "collections": "Số bộ tài liệu",
+-    "save": "Lưu hạn mức",
+-    "saved": "Đã lưu hạn mức.",
+-    "default": "Mặc định",
+-    "value": "{{text}} ký tự · {{collections}} bộ"
+-  },
+   "conversations": {
+     "title": "Hội thoại của {{name}}",
+     "empty": "Người dùng chưa có hội thoại nào.",
+@@ -48,7 +37,6 @@
+   "organizations": {
+     "name": "Tổ chức",
+     "members": "Thành viên",
+-    "quota": "Hạn mức",
+     "created": "Ngày tạo",
+     "empty": "Chưa có tổ chức nào."
+   },
+diff --git a/frontend/app/i18n/resources/vi/audit.json b/frontend/app/i18n/resources/vi/audit.json
+index 12cde5b..1708e3d 100644
+--- a/frontend/app/i18n/resources/vi/audit.json
++++ b/frontend/app/i18n/resources/vi/audit.json
+@@ -58,9 +58,6 @@
+     "user": {
+       "disabled": "{{actor}} đã khoá một tài khoản",
+       "enabled": "{{actor}} đã mở khoá một tài khoản"
+-    },
+-    "quota": {
+-      "changed": "{{actor}} đã đổi hạn mức"
+     }
+   },
+   "page": {
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index b474ccf..bb7f7c3 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -8,7 +8,6 @@
+     "empty": "Chưa có bộ tài liệu nào.",
+     "create": "Tạo bộ tài liệu",
+     "titleLabel": "Tên bộ tài liệu",
+-    "quota": "Đã dùng {{used}} / {{limit}} ký tự · {{count}} / {{max}} bộ tài liệu",
+     "system": "Hệ thống",
+     "titleRequired": "Nhập tên bộ tài liệu."
+   },
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..9235461 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -48,7 +48,6 @@
+   "INVITATION_ALREADY_OPEN": "Email này đã có một lời mời đang chờ.",
+   "COLLECTION_NOT_FOUND": "Không tìm thấy bộ tài liệu.",
+   "SYSTEM_COLLECTION_READ_ONLY": "Bộ tài liệu hệ thống không sửa được ở đây.",
+-  "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức.",
+   "PUBLISH_IN_PROGRESS": "Bộ tài liệu đang được xuất bản.",
+   "PHONE_SIGN_IN_DISABLED": "Đăng nhập bằng số điện thoại đang tắt.",
+   "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau."
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..a4d8ea6 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -128,19 +128,8 @@
+         "type": "object"
+       },
+       "AdminOrganizationView": {
+-        "description": "An organization as the console shows it; a None quota uses the configured default.",
++        "description": "An organization as the console shows it.",
+         "properties": {
+-          "collection_quota": {
+-            "anyOf": [
+-              {
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Quota"
+-          },
+           "created_at": {
+             "format": "date-time",
+             "title": "Created At",
+@@ -158,25 +147,12 @@
+           "name": {
+             "title": "Name",
+             "type": "string"
+-          },
+-          "text_quota_bytes": {
+-            "anyOf": [
+-              {
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Text Quota Bytes"
+           }
+         },
+         "required": [
+           "id",
+           "name",
+           "member_count",
+-          "text_quota_bytes",
+-          "collection_quota",
+           "created_at"
+         ],
+         "title": "AdminOrganizationView",
+@@ -212,19 +188,8 @@
+         "type": "object"
+       },
+       "AdminUserView": {
+-        "description": "An account as the console shows it; a None quota uses the configured default.",
++        "description": "An account as the console shows it.",
+         "properties": {
+-          "collection_quota": {
+-            "anyOf": [
+-              {
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Quota"
+-          },
+           "created_at": {
+             "anyOf": [
+               {
+@@ -275,17 +240,6 @@
+               }
+             ],
+             "title": "Phone Number"
+-          },
+-          "text_quota_bytes": {
+-            "anyOf": [
+-              {
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Text Quota Bytes"
+           }
+         },
+         "required": [
+@@ -295,9 +249,7 @@
+           "display_name",
+           "is_active",
+           "is_superadmin",
+-          "created_at",
+-          "text_quota_bytes",
+-          "collection_quota"
++          "created_at"
+         ],
+         "title": "AdminUserView",
+         "type": "object"
+@@ -330,8 +282,7 @@
+           "glossary.updated",
+           "colloquial.updated",
+           "user.disabled",
+-          "user.enabled",
+-          "quota.changed"
++          "user.enabled"
+         ],
+         "title": "AuditAction",
+         "type": "string"
+@@ -2513,34 +2464,6 @@
+         "title": "ProfileUpdate",
+         "type": "object"
+       },
+-      "QuotaUsage": {
+-        "properties": {
+-          "collections_limit": {
+-            "title": "Collections Limit",
+-            "type": "integer"
+-          },
+-          "collections_used": {
+-            "title": "Collections Used",
+-            "type": "integer"
+-          },
+-          "text_limit": {
+-            "title": "Text Limit",
+-            "type": "integer"
+-          },
+-          "text_used": {
+-            "title": "Text Used",
+-            "type": "integer"
+-          }
+-        },
+-        "required": [
+-          "text_used",
+-          "text_limit",
+-          "collections_used",
+-          "collections_limit"
+-        ],
+-        "title": "QuotaUsage",
+-        "type": "object"
+-      },
+       "Rating": {
+         "description": "Thumbs up or down.",
+         "enum": [
+@@ -2879,52 +2802,9 @@
+         "title": "UpdateConversationRequest",
+         "type": "object"
+       },
+-      "UpdateOrganization": {
+-        "description": "Both quotas of an organization; a null or missing quota restores the default.",
+-        "properties": {
+-          "collection_quota": {
+-            "anyOf": [
+-              {
+-                "minimum": 0.0,
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Quota"
+-          },
+-          "text_quota_bytes": {
+-            "anyOf": [
+-              {
+-                "minimum": 0.0,
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Text Quota Bytes"
+-          }
+-        },
+-        "title": "UpdateOrganization",
+-        "type": "object"
+-      },
+       "UpdateUser": {
+-        "description": "Fields left out stay as they are; a null quota restores the default.",
++        "description": "Fields left out stay as they are.",
+         "properties": {
+-          "collection_quota": {
+-            "anyOf": [
+-              {
+-                "minimum": 0.0,
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Quota"
+-          },
+           "is_active": {
+             "anyOf": [
+               {
+@@ -2935,18 +2815,6 @@
+               }
+             ],
+             "title": "Is Active"
+-          },
+-          "text_quota_bytes": {
+-            "anyOf": [
+-              {
+-                "minimum": 0.0,
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Text Quota Bytes"
+           }
+         },
+         "title": "UpdateUser",
+@@ -4030,84 +3898,6 @@
+         ]
+       }
+     },
+-    "/api/v1/admin/organizations/{organization_id}": {
+-      "patch": {
+-        "operationId": "admin:organizations.update",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "organization_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Organization Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "requestBody": {
+-          "content": {
+-            "application/json": {
+-              "schema": {
+-                "$ref": "#/components/schemas/UpdateOrganization"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/AdminOrganizationView"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Admin:Organizations.Update",
+-        "tags": [
+-          "admin"
+-        ]
+-      }
+-    },
+     "/api/v1/admin/users": {
+       "get": {
+         "operationId": "admin:users.list",
+@@ -5564,91 +5354,6 @@
+         ]
+       }
+     },
+-    "/api/v1/collections/quota": {
+-      "get": {
+-        "operationId": "collections:quota",
+-        "parameters": [
+-          {
+-            "in": "query",
+-            "name": "organization_id",
+-            "required": false,
+-            "schema": {
+-              "anyOf": [
+-                {
+-                  "format": "uuid",
+-                  "type": "string"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ],
+-              "title": "Organization Id"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/QuotaUsage"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Collections:Quota",
+-        "tags": [
+-          "collections"
+-        ]
+-      }
+-    },
+     "/api/v1/collections/{collection_id}": {
+       "delete": {
+         "operationId": "collections:delete",

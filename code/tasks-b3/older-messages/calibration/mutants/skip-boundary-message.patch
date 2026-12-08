@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index 3df2b81..c96fcc3 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -131,7 +131,7 @@ class ConversationService:
+         has_older = len(rows) > limit
+         items = rows[1:] if has_older else rows
+         next_cursor = (
+-            encode_cursor(items[0].created_at, items[0].message_id)
++            encode_cursor(rows[0].created_at, rows[0].message_id)
+             if has_older
+             else None
+         )

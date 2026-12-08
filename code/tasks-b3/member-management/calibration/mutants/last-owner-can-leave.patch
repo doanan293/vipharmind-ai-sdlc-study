@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 671f2f6..d169510 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -76,7 +76,7 @@ def can_leave(actor: Actor, organization_id: uuid.UUID, *, owner_count: int) ->
+     role = actor.role_in(organization_id)
+     if role is None:
+         return False
+-    return role is not Role.OWNER or owner_count > 1
++    return role is not Role.OWNER or owner_count >= 1
+ 
+ 
+ def can_view_collection(actor: Actor, collection: Collection) -> bool:

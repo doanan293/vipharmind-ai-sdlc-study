@@ -1,0 +1,25 @@
+# Pinned Superpowers install for the B3 spec and ablation arms.
+[superpowers]
+source = "github:anthropics/claude-plugins-official"  # marketplace; plugin dir superpowers
+marketplace = "claude-plugins-official"
+plugin = "superpowers"
+# Registered in the run home under this local name: the official name is reserved by claude for
+# GitHub sources, and a local directory source cannot auto-update.
+local_marketplace = "b3-local"
+marketplace_owner = "Anthropic"
+plugin_url = "https://github.com/obra/superpowers.git"
+# sha256 over sorted (relative path, file sha256) of the plugin tree, .in_use and .git excluded
+tree_sha256 = "c534c26e5beae9792411ff5ac63f82cc14950d20d5dbde9b8398b675e649d616"
+version = "7.0.2"
+git_sha = "22f0b463e7a5e579904dd6211a520321035526f7"
+# Host cache the plugin dir is copied from (override with env B3_SUPERPOWERS_SRC).
+host_cache = "~/.claude/plugins/cache/claude-plugins-official/superpowers/7.0.2"
+
+[install.claude]
+method = "copy-plugin-dir"  # copy into CLAUDE_CONFIG_DIR/plugins/cache, register, enable in settings.json
+
+[install.codex]
+method = "pending-task-12"
+
+[install.agy]
+method = "agy-plugin-install"  # agy plugin install <host_cache> in the isolated HOME; 15 skills, no hook

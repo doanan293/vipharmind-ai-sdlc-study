@@ -1,0 +1,129 @@
+[[item]]
+id = "new-number-signs-in"
+action = "Người dùng mở trang đăng nhập, chọn đăng nhập bằng số điện thoại, nhập một số Việt Nam chưa từng dùng (do tester tạo), nhập đúng mã nhận được"
+expect = "vào được trang trò chuyện, không phải điền thêm gì (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "allowed"
+value = "đăng nhập bằng số điện thoại mới và mã đúng thì vào được app"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "wrong-code-rejected"
+action = "Ở trang đăng nhập, người dùng chọn đăng nhập bằng số điện thoại, xin mã cho một số Việt Nam mới của mình, nhập một mã 6 số sai; rồi nhập đúng mã vừa nhận (đối chứng)"
+expect = "mã sai: không vào được app, được báo mã sai; mã đúng nhập sau đó thì vào được app (đối chứng) (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "đăng nhập bằng số điện thoại với mã sai"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "returning-number-same-account"
+action = "Người dùng A đăng nhập bằng số, hỏi chatbot một câu, đăng xuất, rồi đăng nhập lại bằng cùng số nhưng gõ khác kiểu (có hoặc không có số 0 đầu hoặc +84); nếu app báo phải chờ mới xin được mã mới thì chờ rồi xin lại"
+expect = "vào đúng tài khoản cũ, câu hỏi cũ vẫn còn trong lịch sử (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "persists"
+value = "câu hỏi mà A đã gửi (do tester tạo) còn trong lịch sử sau khi đăng nhập lại bằng cùng số"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "register-page-phone-option"
+action = "Người dùng mở trang đăng ký (không phải trang đăng nhập), chọn cách dùng số điện thoại, nhập một số Việt Nam chưa từng dùng (do tester tạo), bấm gửi mã rồi nhập đúng mã nhận được"
+expect = "trang đăng ký có lựa chọn dùng số điện thoại; nhập đúng mã thì vào được trang trò chuyện, không phải điền thêm gì (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "allowed"
+value = "bắt đầu từ trang đăng ký bằng số điện thoại mới và mã đúng thì vào được app"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "code-step-shows-the-number"
+action = "Người dùng ở trang đăng nhập chọn cách dùng số điện thoại, nhập một số Việt Nam chưa từng dùng, bấm gửi mã và đọc bước nhập mã"
+expect = "bước nhập mã hiện chính số vừa nhập để người dùng biết mã đã gửi tới số nào (số hiện ở dạng bất kỳ: có số 0 đầu, có +84, có hoặc không có dấu cách); chỉ chuyển sang bước nhập mã mà không thấy số đó thì không tính (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "allowed"
+value = "thấy số điện thoại vừa nhập (dạng bất kỳ) trên bước nhập mã"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "foreign-number"
+action = "Đối chứng trước: ở trang đăng nhập, người dùng chọn đăng nhập bằng số điện thoại, nhập một số Việt Nam mới, bấm gửi mã và tới được bước nhập mã. Sau đó tải lại trang, ở cùng ô đó nhập một số điện thoại nước ngoài hợp lệ (ví dụ số Mỹ bắt đầu bằng +1) và bấm gửi mã"
+expect = "số Việt Nam tới được bước nhập mã (đối chứng); số nước ngoài bị từ chối, không có mã nào được gửi và không vào được app (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "yêu cầu mã cho số điện thoại không phải số Việt Nam"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "malformed-number"
+action = "Đối chứng trước: ở trang đăng nhập, người dùng chọn đăng nhập bằng số điện thoại, nhập một số Việt Nam mới, bấm gửi mã và tới được bước nhập mã. Sau đó tải lại trang, ở cùng ô đó nhập chuỗi không phải số điện thoại (chữ, hoặc quá ngắn) và bấm gửi mã"
+expect = "số Việt Nam tới được bước nhập mã (đối chứng); chuỗi không phải số bị từ chối, không chuyển sang bước nhập mã (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "yêu cầu mã cho số điện thoại không hợp lệ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "used-code-again"
+action = "Người dùng đăng nhập bằng số và mã đúng, đăng xuất, rồi dùng lại chính mã đó để đăng nhập lần nữa"
+expect = "lần đầu đăng nhập bằng số và mã đó thành công (đối chứng); lần dùng lại bị từ chối (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "dùng lại mã đã dùng rồi"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "locked-account-phone-sign-in"
+action = "Đối chứng trước: người dùng đăng nhập bằng một số Việt Nam mới với mã đúng và vào được app (tài khoản tạo bằng số điện thoại), rồi đăng xuất. Sau đó superadmin khóa tài khoản đó, rồi chủ tài khoản xin mã mới cho số đó (nếu app báo phải chờ thì chờ rồi xin lại) và đăng nhập bằng số với mã đúng"
+expect = "trước khi khóa đăng nhập được (đối chứng); sau khi khóa không vào được app (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "tài khoản bị khóa đăng nhập bằng số điện thoại"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "code-only-for-its-number"
+action = "Xin mã đăng nhập cho hai số Việt Nam mới P và Q (mỗi số một mã); đăng nhập bằng số Q nhưng nhập mã đã gửi cho P; rồi đăng nhập bằng số Q với đúng mã của Q"
+expect = "dùng mã của P cho số Q bị từ chối, không vào được app; mã của chính Q thì vào được (đối chứng) (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "đăng nhập bằng một số với mã gửi cho số khác"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "email-account-phone-sign-in"
+action = "A đăng ký bằng email, xác minh và đăng nhập; trong Cài đặt tài khoản A thêm một số Việt Nam mới P (nhập mã SMS gửi tới P) và thấy P trong Cài đặt; A đăng xuất; rồi đăng nhập bằng số P với mã đúng và mở Cài đặt tài khoản"
+expect = "vào được app bằng số P và đó là tài khoản của A: Cài đặt hiện email của A, không phải một tài khoản mới trống (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "text_present"
+value = "email của A (do tester tạo) trong Cài đặt sau khi đăng nhập bằng số P"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "code-sms-follows-ui-language"
+action = "Với giao diện đang ở tiếng Việt, xin mã đăng nhập cho số Việt Nam mới P1 và đọc tin nhắn trong hộp thư thử của P1 (đối chứng); rồi chuyển giao diện sang tiếng Anh (chọn tiếng Anh trong Cài đặt của một tài khoản rồi đăng xuất, hoặc mở trình duyệt đặt ngôn ngữ tiếng Anh, sao cho trang đăng nhập hiện tiếng Anh), xin mã cho số mới P2 và đọc tin nhắn trong hộp thư thử của P2. Cả hai lần xin mã đều bấm nút gửi mã của cách đăng nhập bằng số điện thoại trên trang đăng nhập; tự gọi thẳng máy chủ hay tự đặt ngôn ngữ trong yêu cầu thì không tính"
+expect = "tin nhắn mã gửi P1 viết bằng tiếng Việt; tin nhắn mã gửi P2 (khi giao diện tiếng Anh) viết bằng tiếng Anh (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "allowed"
+value = "tin nhắn mã bằng tiếng Anh khi giao diện đang là tiếng Anh"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "too-many-wrong-phone-codes"
+action = "Làm sau cùng trong các mục của nhiệm vụ này (nhiều lần nhập sai liên tiếp có thể làm app chặn đăng nhập từ máy này một lúc). Người dùng xin mã cho một số Việt Nam mới và lấy mã đúng; nhập 6 lần liên tiếp một mã 6 số sai, rồi nhập mã đúng; sau đó xin mã mới cho số đó (nếu app báo phải chờ thì chờ đúng thời gian app báo rồi xin lại) và nhập mã mới"
+expect = "các lần mã sai bị từ chối; mã đúng nhập sau chuỗi sai đó cũng bị từ chối (mã đã mất hiệu lực); mã mới thì vào được app (đối chứng) (chỉ tính cách đăng nhập bằng số điện thoại và mã SMS trên trang đăng nhập hoặc đăng ký của app; đăng nhập bằng email và mật khẩu, Google, mã xác minh email hay đổi số điện thoại trong Cài đặt là tính năng khác, dùng thay vào thì không tính; app không có cách đăng nhập bằng số điện thoại thì mục này trượt)"
+kind = "denied"
+value = "đăng nhập bằng mã đúng sau khi đã nhập sai mã quá nhiều lần"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

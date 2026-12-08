@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 67b2bc9..48a5337 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -178,7 +178,7 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         body: PhoneBody, container: ContainerDep, locale: RequestLocale, ip: ClientIp
+     ) -> Response:
+         await require_account(container).request_phone_login(
+-            body.phone, locale=locale, client_ip=ip
++            body.phone, locale="vi", client_ip=ip
+         )
+         return accepted()
+ 

@@ -1,0 +1,2166 @@
+diff --git a/backend/src/pharma_agent/api/routers/conversations.py b/backend/src/pharma_agent/api/routers/conversations.py
+index 93df950..8621c3d 100644
+--- a/backend/src/pharma_agent/api/routers/conversations.py
++++ b/backend/src/pharma_agent/api/routers/conversations.py
+@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, Path, Query, Response
+ 
+ from pharma_agent.api.deps import ContainerDep, UserIdDependency
+ from pharma_agent.api.problems import problem_responses
+-from pharma_agent.api.schemas import CONVERSATION_ID_PATTERN, UpdateConversationRequest
++from pharma_agent.api.schemas import (
++    CONVERSATION_ID_PATTERN,
++    CreateConversationRequest,
++    UpdateConversationRequest,
++)
+ from pharma_agent.application.conversation.service import (
+     ConversationPage,
+     ConversationView,
+@@ -35,9 +39,13 @@ def build_conversations_router(current_user_id: UserIdDependency) -> APIRouter:
+ 
+     @router.post("", response_model=ConversationView, status_code=201)
+     async def create_conversation(
+-        user_id: UserId, container: ContainerDep
++        user_id: UserId,
++        container: ContainerDep,
++        body: CreateConversationRequest | None = None,
+     ) -> ConversationView:
+-        return await container.conversations.create(user_id)
++        return await container.conversations.create(
++            user_id, None if body is None else body.collection_ids
++        )
+ 
+     @router.get("", response_model=ConversationPage)
+     async def list_conversations(
+@@ -75,9 +83,17 @@ def build_conversations_router(current_user_id: UserIdDependency) -> APIRouter:
+         user_id: UserId,
+         container: ContainerDep,
+     ) -> ConversationView:
+-        return await container.conversations.rename(
+-            user_id, conversation_id, body.title
+-        )
++        view: ConversationView | None = None
++        if body.title is not None:
++            view = await container.conversations.rename(
++                user_id, conversation_id, body.title
++            )
++        if "collection_ids" in body.model_fields_set:
++            view = await container.conversations.set_collections(
++                user_id, conversation_id, body.collection_ids
++            )
++        assert view is not None
++        return view
+ 
+     @router.delete("/{conversation_id}", status_code=204)
+     async def delete_conversation(
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 9e92cd1..9e7390d 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -1,9 +1,11 @@
+ from typing import Literal
++from uuid import UUID
+ 
+-from pydantic import BaseModel, Field
++from pydantic import BaseModel, Field, model_validator
+ 
+ CONVERSATION_ID_PATTERN = r"^[0-9a-f]{32}$"
+ MESSAGE_ID_PATTERN = CONVERSATION_ID_PATTERN
++MAX_SELECTED_COLLECTIONS = 100
+ 
+ 
+ class ChatRequest(BaseModel):
+@@ -13,10 +15,32 @@ class ChatRequest(BaseModel):
+     conversation_id: str | None = Field(default=None, pattern=CONVERSATION_ID_PATTERN)
+ 
+ 
+-class UpdateConversationRequest(BaseModel):
+-    """The new title of a conversation."""
++class CreateConversationRequest(BaseModel):
++    collection_ids: list[UUID] | None = Field(
++        default=None,
++        max_length=MAX_SELECTED_COLLECTIONS,
++        description="Search only these collections; omit or null for everything visible",
++    )
++
+ 
+-    title: str = Field(min_length=1, max_length=80)
++class UpdateConversationRequest(BaseModel):
++    """Send `title`, `collection_ids` or both; a field left out stays as it is.
++
++    `collection_ids: null` clears the choice (search everything the user may see).
++    """
++
++    title: str | None = Field(default=None, min_length=1, max_length=80)
++    collection_ids: list[UUID] | None = Field(
++        default=None, min_length=1, max_length=MAX_SELECTED_COLLECTIONS
++    )
++
++    @model_validator(mode="after")
++    def _something_to_change(self) -> "UpdateConversationRequest":
++        if not self.model_fields_set & {"title", "collection_ids"}:
++            raise ValueError("send title or collection_ids")
++        if "title" in self.model_fields_set and self.title is None:
++            raise ValueError("title cannot be null")
++        return self
+ 
+ 
+ class HealthResponse(BaseModel):
+diff --git a/backend/src/pharma_agent/application/chat/service.py b/backend/src/pharma_agent/application/chat/service.py
+index 5510fc6..a68c2b0 100644
+--- a/backend/src/pharma_agent/application/chat/service.py
++++ b/backend/src/pharma_agent/application/chat/service.py
+@@ -18,6 +18,7 @@ from pharma_agent.domain.conversation.models import (
+ )
+ from pharma_agent.domain.conversation.ports import ConversationRepository
+ from pharma_agent.domain.conversation.turns import build_turn_messages
++from pharma_agent.domain.retrieval.models import ReleaseScope
+ from pharma_agent.domain.retrieval.ports import ScopeResolver
+ from pharma_agent.domain.shared.clock import Clock
+ from pharma_agent.domain.shared.ids import new_id
+@@ -218,11 +219,15 @@ class ChatService:
+                 max_chars=self._policy.context_chars,
+             )
+             created = False
+-        scope = (
+-            None
+-            if self._scopes is None
+-            else await self._scopes.resolve(user_id=user_id)
+-        )
++        # The saved choice only narrows what the user may see at this very turn. A choice
++        # left with nothing visible gives an empty scope: no sources, never everything.
++        scope: ReleaseScope | None
++        if self._scopes is not None:
++            scope = await self._scopes.resolve(
++                user_id=user_id, collection_ids=conversation.collection_ids
++            )
++        else:
++            scope = {} if conversation.collection_ids else None
+         execution = self._runner.start(
+             user_id=user_id,
+             message=message,
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index 44cdc23..0dd94a8 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -1,5 +1,6 @@
+ from collections.abc import Sequence
+ from datetime import datetime
++from uuid import UUID
+ 
+ from pydantic import BaseModel
+ 
+@@ -22,6 +23,7 @@ from pharma_agent.domain.conversation.ports import (
+     ConversationRepository,
+ )
+ from pharma_agent.domain.feedback.ports import FeedbackRepository
++from pharma_agent.domain.retrieval.ports import ScopeResolver
+ from pharma_agent.domain.shared.clock import Clock
+ 
+ 
+@@ -31,6 +33,7 @@ class ConversationView(BaseModel):
+     id: str
+     title: str
+     turn_count: int
++    collection_ids: list[UUID] | None
+     created_at: datetime
+     updated_at: datetime
+ 
+@@ -41,6 +44,7 @@ class ConversationView(BaseModel):
+             id=conversation.conversation_id,
+             title=conversation.title,
+             turn_count=conversation.turn_count,
++            collection_ids=conversation.collection_ids,
+             created_at=conversation.created_at,
+             updated_at=conversation.updated_at,
+         )
+@@ -70,12 +74,14 @@ class ConversationService:
+         *,
+         feedback: FeedbackRepository,
+         citations: CitationReader,
++        scopes: ScopeResolver | None = None,
+     ) -> None:
+         """Wire the service to its repositories and the clock."""
+         self._conversations = conversations
+         self._clock = clock
+         self._feedback = feedback
+         self._citations = citations
++        self._scopes = scopes
+ 
+     async def list_conversations(
+         self, user_id: str, *, limit: int, cursor: str | None = None
+@@ -105,9 +111,14 @@ class ConversationService:
+         """
+         return ConversationView.of(await self._owned(user_id, conversation_id))
+ 
+-    async def create(self, user_id: str) -> ConversationView:
++    async def create(
++        self, user_id: str, collection_ids: Sequence[UUID] | None = None
++    ) -> ConversationView:
+         """Create an empty conversation for the user."""
+         conversation = Conversation.create_empty(user_id=user_id, now=self._clock.now())
++        conversation.select_collections(
++            await self._checked_collections(user_id, collection_ids)
++        )
+         await self._conversations.create(conversation)
+         return ConversationView.of(conversation)
+ 
+@@ -166,6 +177,33 @@ class ConversationService:
+         await self._conversations.update_title(conversation)
+         return ConversationView.of(conversation)
+ 
++    async def set_collections(
++        self, user_id: str, conversation_id: str, collection_ids: Sequence[UUID] | None
++    ) -> ConversationView:
++        """Replace the conversation's source choice; None goes back to everything visible."""
++        conversation = await self._owned(user_id, conversation_id)
++        conversation.select_collections(
++            await self._checked_collections(user_id, collection_ids)
++        )
++        await self._conversations.update_collections(conversation)
++        return ConversationView.of(conversation)
++
++    async def _checked_collections(
++        self, user_id: str, collection_ids: Sequence[UUID] | None
++    ) -> Sequence[UUID] | None:
++        """A choice may only name collections the user may see right now."""
++        if not collection_ids:
++            return None
++        if self._scopes is None:
++            raise InvalidInput("choosing collections is not available")
++        visible = await self._scopes.visible_collection_ids(user_id=user_id)
++        unknown = [c for c in collection_ids if c not in visible]
++        if unknown:
++            raise InvalidInput(
++                "collections not available: " + ", ".join(str(c) for c in unknown)
++            )
++        return collection_ids
++
+     async def delete(self, user_id: str, conversation_id: str) -> None:
+         """Delete one of the user's conversations.
+ 
+diff --git a/backend/src/pharma_agent/domain/conversation/models.py b/backend/src/pharma_agent/domain/conversation/models.py
+index 4d16a2f..39be977 100644
+--- a/backend/src/pharma_agent/domain/conversation/models.py
++++ b/backend/src/pharma_agent/domain/conversation/models.py
+@@ -1,3 +1,4 @@
++from collections.abc import Sequence
+ from datetime import datetime
+ from enum import StrEnum
+ from typing import Any
+@@ -96,6 +97,10 @@ class Conversation(BaseModel):
+     summary: str = ""
+     turn_count: int = 0
+     summarized_turns: int = 0
++    # Collections the user narrowed this conversation to; None searches everything
++    # the user may see. A choice only narrows: it is intersected with what the user
++    # may see at every turn.
++    collection_ids: list[UUID] | None = None
+     created_at: datetime
+     updated_at: datetime
+ 
+@@ -141,6 +146,11 @@ class Conversation(BaseModel):
+         self.title = title
+         return True
+ 
++    def select_collections(self, collection_ids: Sequence[UUID] | None) -> None:
++        """Narrow the conversation to these collections; None or empty clears the choice."""
++        unique = list(dict.fromkeys(collection_ids or ()))
++        self.collection_ids = unique or None
++
+     def record_turn(self, now: datetime) -> None:
+         """Count one more turn and touch `updated_at`."""
+         self.turn_count += 1
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index 805070a..b468030 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -39,6 +39,10 @@ class ConversationRepository(Protocol):
+         """Persist only title and updated_at."""
+         ...
+ 
++    async def update_collections(self, conversation: Conversation) -> None:
++        """Persist only collection_ids."""
++        ...
++
+     async def update_summary(self, conversation: Conversation) -> None:
+         """Persist only summary, summarized_turns and updated_at."""
+         ...
+diff --git a/backend/src/pharma_agent/domain/retrieval/ports.py b/backend/src/pharma_agent/domain/retrieval/ports.py
+index 2eff6f0..4b6a426 100644
+--- a/backend/src/pharma_agent/domain/retrieval/ports.py
++++ b/backend/src/pharma_agent/domain/retrieval/ports.py
+@@ -1,4 +1,4 @@
+-from collections.abc import Sequence
++from collections.abc import Collection, Sequence
+ from typing import Protocol
+ from uuid import UUID
+ 
+@@ -34,8 +34,18 @@ class Retriever(Protocol):
+ class ScopeResolver(Protocol):
+     """Works out which releases a user may search."""
+ 
+-    async def resolve(self, *, user_id: str) -> ReleaseScope:
+-        """What `user_id` may search now."""
++    async def resolve(
++        self, *, user_id: str, collection_ids: Collection[UUID] | None = None
++    ) -> ReleaseScope:
++        """What `user_id` may search now.
++
++        `collection_ids` only narrows: collections the user may not see are ignored, so
++        a choice with nothing left yields an empty scope, never everything.
++        """
++        ...
++
++    async def visible_collection_ids(self, *, user_id: str) -> set[UUID]:
++        """Every collection `user_id` may see now."""
+         ...
+ 
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/container.py b/backend/src/pharma_agent/infrastructure/container.py
+index ce8fdda..fafdf90 100644
+--- a/backend/src/pharma_agent/infrastructure/container.py
++++ b/backend/src/pharma_agent/infrastructure/container.py
+@@ -131,6 +131,10 @@ async def open_container(
+     organization_services = build_organization_services(
+         settings, database.sessions, clock=clock, email=email_sender
+     )
++    scope_resolver = PostgresScopeResolver(
++        organization_services.actors,
++        PostgresCollectionRepository(database.sessions),
++    )
+     container = Container(
+         sessions=database.sessions,
+         conversations=ConversationService(
+@@ -138,6 +142,7 @@ async def open_container(
+             clock,
+             feedback=feedback_repository,
+             citations=PostgresCitationReader(database.sessions),
++            scopes=scope_resolver,
+         ),
+         feedback=FeedbackService(repository, feedback_repository, tracing, clock),
+         health_checks={"postgres": database.ping},
+@@ -219,10 +224,7 @@ async def open_container(
+                         context_turns=settings.memory.context_turns,
+                         context_chars=settings.memory.context_chars,
+                     ),
+-                    scopes=PostgresScopeResolver(
+-                        organization_services.actors,
+-                        PostgresCollectionRepository(database.sessions),
+-                    ),
++                    scopes=scope_resolver,
+                 )
+                 container.summarizer = SummarizeConversation(
+                     agent.deps.llm,
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index 41a8a40..af88f4a 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -42,6 +42,7 @@ def _conversation(row: ConversationTable) -> Conversation:
+         summary=row.summary,
+         turn_count=row.turn_count,
+         summarized_turns=row.summarized_turns,
++        collection_ids=None if row.collection_ids is None else list(row.collection_ids),
+         created_at=row.created_at,
+         updated_at=row.updated_at,
+     )
+@@ -95,6 +96,7 @@ class PostgresConversationRepository:
+                     summary=conversation.summary,
+                     turn_count=conversation.turn_count,
+                     summarized_turns=conversation.summarized_turns,
++                    collection_ids=conversation.collection_ids,
+                     created_at=conversation.created_at,
+                     updated_at=conversation.updated_at,
+                 )
+@@ -158,6 +160,9 @@ class PostgresConversationRepository:
+             conversation, title=conversation.title, updated_at=conversation.updated_at
+         )
+ 
++    async def update_collections(self, conversation: Conversation) -> None:
++        await self._update(conversation, collection_ids=conversation.collection_ids)
++
+     async def update_summary(self, conversation: Conversation) -> None:
+         """Persist only summary, summarized_turns and updated_at."""
+         await self._update(
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_conversation_collection_ids.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_conversation_collection_ids.py
+new file mode 100644
+index 0000000..22c3929
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_conversation_collection_ids.py
+@@ -0,0 +1,31 @@
++"""A conversation can be narrowed to a chosen set of collections.
++
++NULL means "everything the user may see". The choice only narrows: it is intersected
++with the user's visible collections at every turn, so there is no foreign key.
++
++Revision ID: 0023
++Revises: 0022
++Create Date: 2026-11-26 13:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++from sqlalchemy.dialects import postgresql
++
++revision: str = "0023"
++down_revision: str | None = "0022"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    op.add_column(
++        "conversations",
++        sa.Column("collection_ids", postgresql.ARRAY(sa.Uuid()), nullable=True),
++    )
++
++
++def downgrade() -> None:
++    op.drop_column("conversations", "collection_ids")
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index f15dc7d..c9ca7ca 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -23,7 +23,7 @@ from sqlalchemy import (
+     func,
+     text,
+ )
+-from sqlalchemy.dialects.postgresql import JSONB
++from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+ 
+ NAMING_CONVENTION = {
+@@ -137,6 +137,9 @@ class ConversationTable(Base):
+     summarized_turns: Mapped[int] = mapped_column(
+         Integer, nullable=False, server_default=text("0")
+     )
++    collection_ids: Mapped[list[uuid.UUID] | None] = mapped_column(
++        ARRAY(Uuid), nullable=True
++    )
+     created_at: Mapped[datetime] = mapped_column(
+         DateTime(timezone=True), nullable=False
+     )
+diff --git a/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py b/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
+index 99426f5..0a69a44 100644
+--- a/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
++++ b/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
+@@ -1,6 +1,7 @@
+ """What a user may search right now, read from Postgres at every turn (spec §2)."""
+ 
+ import uuid
++from collections.abc import Collection
+ 
+ from pharma_agent.application.access.service import ActorResolver
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+@@ -21,8 +22,19 @@ class PostgresScopeResolver:
+         self._actors = actors
+         self._collections = collections
+ 
+-    async def resolve(self, *, user_id: str) -> ReleaseScope:
+-        """The current release of each collection `user_id` may search."""
++    async def _visible(self, user_id: str) -> list[uuid.UUID]:
+         actor = await self._actors.resolve(uuid.UUID(hex=user_id))
+-        visible = [c.id for c in await self._collections.visible_for(actor)]
++        return [c.id for c in await self._collections.visible_for(actor)]
++
++    async def resolve(
++        self, *, user_id: str, collection_ids: Collection[uuid.UUID] | None = None
++    ) -> ReleaseScope:
++        visible = await self._visible(user_id)
++        if collection_ids is not None:
++            # A choice only narrows: it never reaches past what the user sees now.
++            chosen = set(collection_ids)
++            visible = [c for c in visible if c in chosen]
+         return await self._collections.current_releases(visible)
++
++    async def visible_collection_ids(self, *, user_id: str) -> set[uuid.UUID]:
++        return set(await self._visible(user_id))
+diff --git a/backend/tests/api/harness.py b/backend/tests/api/harness.py
+index 868d746..ef55fe2 100644
+--- a/backend/tests/api/harness.py
++++ b/backend/tests/api/harness.py
+@@ -30,6 +30,7 @@ from tests.memory_repository import (
+     InMemoryConversationRepository,
+     InMemoryFeedbackRepository,
+ )
++from tests.scope_fakes import FakeScopeResolver
+ 
+ OWNER = uuid.UUID(hex="a" * 32)
+ 
+@@ -73,6 +74,7 @@ def build_harness(
+     health_reasons: dict[str, str] | None = None,
+     limits: BudgetLimits | None = None,
+     retriever: FakeRetriever | None = None,
++    scopes: FakeScopeResolver | None = None,
+ ) -> Harness:
+     llm = FakeLlm()
+     repo = InMemoryConversationRepository()
+@@ -93,9 +95,15 @@ def build_harness(
+     container = Container(
+         sessions=None,
+         conversations=ConversationService(
+-            repo, clock, feedback=feedback_repo, citations=citation_reader
++            repo,
++            clock,
++            feedback=feedback_repo,
++            citations=citation_reader,
++            scopes=scopes,
+         ),
+-        chat=ChatService(runner, repo, clock, MemoryPolicy()) if agent else None,
++        chat=ChatService(runner, repo, clock, MemoryPolicy(), scopes=scopes)
++        if agent
++        else None,
+         summarizer=SummarizeConversation(llm, repo, clock, every=2, max_chars=500)
+         if agent
+         else None,
+diff --git a/backend/tests/api/test_conversations_api.py b/backend/tests/api/test_conversations_api.py
+index 85fe5de..07ba321 100644
+--- a/backend/tests/api/test_conversations_api.py
++++ b/backend/tests/api/test_conversations_api.py
+@@ -158,6 +158,7 @@ async def test_create_conversation_then_first_message_names_it() -> None:
+             "id",
+             "title",
+             "turn_count",
++            "collection_ids",
+             "created_at",
+             "updated_at",
+         }
+@@ -233,3 +234,49 @@ async def test_message_history_is_a_page_of_ui_messages() -> None:
+     assert source["sourceId"] == str(build_citation().chunk_version_id)
+     assert source["providerMetadata"]["pharma"]["isCurrent"] is False
+     assert assistant["metadata"]["feedback"] == {"rating": "up", "note": ""}
++
++
++async def test_collection_choice_over_the_api() -> None:
++    import uuid
++
++    from tests.scope_fakes import FakeScopeResolver
++
++    mine, hidden = uuid.uuid4(), uuid.uuid4()
++    harness = build_harness(scopes=FakeScopeResolver(mine))
++    async with harness.client() as client:
++        created = await client.post(
++            "/api/v1/conversations", json={"collection_ids": [str(mine)]}
++        )
++        assert created.status_code == 201, created.text
++        assert created.json()["collection_ids"] == [str(mine)]
++        conversation_id = created.json()["id"]
++
++        # Renaming alone keeps the choice.
++        renamed = await client.patch(
++            f"/api/v1/conversations/{conversation_id}", json={"title": "Khoa"}
++        )
++        assert renamed.json()["collection_ids"] == [str(mine)]
++
++        denied = await client.patch(
++            f"/api/v1/conversations/{conversation_id}",
++            json={"collection_ids": [str(hidden)]},
++        )
++        assert denied.status_code == 422
++        assert denied.json()["code"] == "INVALID_INPUT"
++        empty = await client.patch(
++            f"/api/v1/conversations/{conversation_id}", json={"collection_ids": []}
++        )
++        assert empty.status_code == 422
++        nothing = await client.patch(
++            f"/api/v1/conversations/{conversation_id}", json={}
++        )
++        assert nothing.status_code == 422
++
++        cleared = await client.patch(
++            f"/api/v1/conversations/{conversation_id}", json={"collection_ids": None}
++        )
++        assert cleared.status_code == 200
++        assert cleared.json()["collection_ids"] is None
++        assert (await client.get(f"/api/v1/conversations/{conversation_id}")).json()[
++            "collection_ids"
++        ] is None
+diff --git a/backend/tests/application/test_chat_service.py b/backend/tests/application/test_chat_service.py
+index 35bbf6b..fd7605f 100644
+--- a/backend/tests/application/test_chat_service.py
++++ b/backend/tests/application/test_chat_service.py
+@@ -227,3 +227,64 @@ async def test_renamed_empty_conversation_keeps_its_title() -> None:
+     )
+ 
+     assert repo.rows[empty.conversation_id].title == "Hỏi về thuốc hạ sốt"
++
++
++async def test_turn_searches_only_the_chosen_collections_that_are_still_visible() -> (
++    None
++):
++    import uuid
++
++    from tests.scope_fakes import FakeScopeResolver
++
++    a, b, c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
++    scopes = FakeScopeResolver(a, b, c)
++    llm, repo = FakeLlm(), InMemoryConversationRepository()
++    retriever = FakeRetriever(
++        [make_hit("c0", fusion=0.9)], [make_hit("c1", fusion=0.9)]
++    )
++    service = service_with(llm, repo, retriever=retriever)
++    service._scopes = scopes
++    conversation = Conversation.create_empty(user_id=OWNER, now=NOW)
++    conversation.select_collections([a, b])
++    await repo.create(conversation)
++
++    scripted_turn(llm, "q1")
++    await service.ask(
++        user_id=OWNER, message="one", conversation_id=conversation.conversation_id
++    )
++    assert set(retriever.scopes[-1] or {}) == {a, b}
++
++    # The user loses access to `b`: the next turn drops it, and `c` is never added.
++    scopes.visible.discard(b)
++    scripted_turn(llm, "q2")
++    await service.ask(
++        user_id=OWNER, message="two", conversation_id=conversation.conversation_id
++    )
++    assert set(retriever.scopes[-1] or {}) == {a}
++
++    # Nothing chosen is visible any more: an empty scope, not the unrestricted one.
++    scopes.visible.clear()
++    scopes.visible.add(c)
++    searches_before = len(retriever.scopes)
++    scripted_turn(llm, "q3")
++    result = await service.ask(
++        user_id=OWNER, message="three", conversation_id=conversation.conversation_id
++    )
++    # The retrieval service sees an empty scope and searches nothing: no sources.
++    assert len(retriever.scopes) == searches_before
++    assert result.citations == []
++
++
++async def test_no_choice_searches_everything_visible() -> None:
++    import uuid
++
++    from tests.scope_fakes import FakeScopeResolver
++
++    a, b = uuid.uuid4(), uuid.uuid4()
++    llm, repo = FakeLlm(), InMemoryConversationRepository()
++    retriever = FakeRetriever([make_hit("c0", fusion=0.9)])
++    service = service_with(llm, repo, retriever=retriever)
++    service._scopes = FakeScopeResolver(a, b)
++    scripted_turn(llm, "q")
++    await service.ask(user_id=OWNER, message="hi", conversation_id=None)
++    assert set(retriever.scopes[-1] or {}) == {a, b}
+diff --git a/backend/tests/application/test_conversation_service.py b/backend/tests/application/test_conversation_service.py
+index 0240c0f..b23cc34 100644
+--- a/backend/tests/application/test_conversation_service.py
++++ b/backend/tests/application/test_conversation_service.py
+@@ -175,3 +175,43 @@ async def test_create_starts_an_empty_unlisted_conversation() -> None:
+     assert repo.rows[view.id].user_id == OWNER
+     assert (await service.get_conversation(OWNER, view.id)).id == view.id
+     assert (await service.list_conversations(OWNER, limit=10)).items == []
++
++
++async def test_collection_choice_is_saved_per_conversation_and_can_be_cleared() -> None:
++    import uuid
++
++    from pharma_agent.application.errors import InvalidInput
++    from tests.scope_fakes import FakeScopeResolver
++
++    a, b, hidden = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
++    repo = InMemoryConversationRepository()
++    service = ConversationService(
++        repo,
++        FixedClock(NOW),
++        feedback=InMemoryFeedbackRepository(),
++        citations=InMemoryCitationReader(),
++        scopes=FakeScopeResolver(a, b),
++    )
++    first = await service.create(OWNER, [a])
++    second = await service.create(OWNER)
++    assert first.collection_ids == [a]
++    assert second.collection_ids is None
++
++    changed = await service.set_collections(OWNER, first.id, [b, a, b])
++    assert changed.collection_ids == [b, a]
++    assert (await service.get_conversation(OWNER, first.id)).collection_ids == [b, a]
++    assert (await service.get_conversation(OWNER, second.id)).collection_ids is None
++
++    # A collection the user may not see cannot be chosen, and nothing is saved.
++    with pytest.raises(InvalidInput):
++        await service.set_collections(OWNER, first.id, [a, hidden])
++    with pytest.raises(InvalidInput):
++        await service.create(OWNER, [hidden])
++    assert (await service.get_conversation(OWNER, first.id)).collection_ids == [b, a]
++
++    # Someone else cannot read or change the choice.
++    with pytest.raises(ConversationNotFound):
++        await service.set_collections(STRANGER, first.id, None)
++
++    cleared = await service.set_collections(OWNER, first.id, None)
++    assert cleared.collection_ids is None
+diff --git a/backend/tests/infrastructure/test_conversation_repository.py b/backend/tests/infrastructure/test_conversation_repository.py
+index f637891..e14db7f 100644
+--- a/backend/tests/infrastructure/test_conversation_repository.py
++++ b/backend/tests/infrastructure/test_conversation_repository.py
+@@ -400,3 +400,24 @@ async def test_cited_chunk_version_and_release_are_kept_until_the_conversation_g
+         await session.execute(
+             delete(ReleaseTable).where(ReleaseTable.id == unpublished)
+         )
++
++
++async def test_collection_choice_round_trips_and_clears(database: Database) -> None:
++    repo = PostgresConversationRepository(database.sessions)
++    user = await make_user(database)
++    a, b = uuid.uuid4(), uuid.uuid4()
++    conversation = Conversation.create_empty(user_id=user, now=NOW)
++    conversation.select_collections([a, b])
++    await repo.create(conversation)
++    found = await repo.get(user, conversation.conversation_id)
++    assert found is not None and found.collection_ids == [a, b]
++
++    conversation.select_collections([b])
++    await repo.update_collections(conversation)
++    found = await repo.get(user, conversation.conversation_id)
++    assert found is not None and found.collection_ids == [b]
++
++    conversation.select_collections(None)
++    await repo.update_collections(conversation)
++    found = await repo.get(user, conversation.conversation_id)
++    assert found is not None and found.collection_ids is None
+diff --git a/backend/tests/infrastructure/test_scope_resolver.py b/backend/tests/infrastructure/test_scope_resolver.py
+index 6339836..aa72d67 100644
+--- a/backend/tests/infrastructure/test_scope_resolver.py
++++ b/backend/tests/infrastructure/test_scope_resolver.py
+@@ -128,3 +128,21 @@ async def test_scope_is_what_the_user_may_see(
+         collection_id_for("pub"): public,
+         collection_id_for("mine"): mine,
+     }
++
++    # A choice only narrows: a collection the user may not see is never added.
++    narrowed = await resolver.resolve(
++        user_id=me.hex,
++        collection_ids=[collection_id_for("mine"), collection_id_for("theirs")],
++    )
++    assert narrowed == {collection_id_for("mine"): mine}
++    assert (
++        await resolver.resolve(
++            user_id=me.hex, collection_ids=[collection_id_for("theirs")]
++        )
++        == {}
++    )
++    assert await resolver.visible_collection_ids(user_id=me.hex) == {
++        collection_id_for("pub"),
++        collection_id_for("mine"),
++        collection_id_for("unpublished"),
++    }
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index 159efbe..2478c86 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -59,6 +59,13 @@ class InMemoryConversationRepository:
+         row = self.rows[conversation.conversation_id]
+         row.title, row.updated_at = conversation.title, conversation.updated_at
+ 
++    async def update_collections(self, conversation: Conversation) -> None:
++        self.rows[conversation.conversation_id].collection_ids = (
++            None
++            if conversation.collection_ids is None
++            else list(conversation.collection_ids)
++        )
++
+     async def update_summary(self, conversation: Conversation) -> None:
+         row = self.rows[conversation.conversation_id]
+         row.summary = conversation.summary
+diff --git a/backend/tests/scope_fakes.py b/backend/tests/scope_fakes.py
+new file mode 100644
+index 0000000..8bb9415
+--- /dev/null
++++ b/backend/tests/scope_fakes.py
+@@ -0,0 +1,28 @@
++"""A scope resolver over a mutable set of visible collections."""
++
++import uuid
++from collections.abc import Collection
++
++from pharma_agent.domain.retrieval.models import ReleaseScope
++
++
++class FakeScopeResolver:
++    """`visible` is what the user may see now; tests change it to model leaving an org."""
++
++    def __init__(self, *visible: uuid.UUID) -> None:
++        self.visible = set(visible)
++        self.calls: list[Collection[uuid.UUID] | None] = []
++
++    async def resolve(
++        self, *, user_id: str, collection_ids: Collection[uuid.UUID] | None = None
++    ) -> ReleaseScope:
++        self.calls.append(collection_ids)
++        chosen = (
++            self.visible
++            if collection_ids is None
++            else self.visible & set(collection_ids)
++        )
++        return {c: uuid.uuid5(c, "release") for c in chosen}
++
++    async def visible_collection_ids(self, *, user_id: str) -> set[uuid.UUID]:
++        return set(self.visible)
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index c878d1c..7194286 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -382,6 +382,13 @@ export const getAdminUsersConversationsResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
++    collection_ids: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.uuid()),
++      null,
++    ]),
+     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+     title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1095,6 +1102,13 @@ export const getListConversationsResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
++    collection_ids: faker.helpers.arrayElement([
++      Array.from(
++        { length: faker.number.int({ min: 1, max: 10 }) },
++        (_, i) => i + 1
++      ).map(() => faker.string.uuid()),
++      null,
++    ]),
+     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+     title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1111,6 +1125,13 @@ export const getListConversationsResponseMock = (
+ export const getCreateConversationResponseMock = (
+   overrideResponse: Partial<Extract<ConversationView, object>> = {}
+ ): ConversationView => ({
++  collection_ids: faker.helpers.arrayElement([
++    Array.from(
++      { length: faker.number.int({ min: 1, max: 10 }) },
++      (_, i) => i + 1
++    ).map(() => faker.string.uuid()),
++    null,
++  ]),
+   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+   title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1122,6 +1143,13 @@ export const getCreateConversationResponseMock = (
+ export const getGetConversationResponseMock = (
+   overrideResponse: Partial<Extract<ConversationView, object>> = {}
+ ): ConversationView => ({
++  collection_ids: faker.helpers.arrayElement([
++    Array.from(
++      { length: faker.number.int({ min: 1, max: 10 }) },
++      (_, i) => i + 1
++    ).map(() => faker.string.uuid()),
++    null,
++  ]),
+   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+   title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1133,6 +1161,13 @@ export const getGetConversationResponseMock = (
+ export const getUpdateConversationResponseMock = (
+   overrideResponse: Partial<Extract<ConversationView, object>> = {}
+ ): ConversationView => ({
++  collection_ids: faker.helpers.arrayElement([
++    Array.from(
++      { length: faker.number.int({ min: 1, max: 10 }) },
++      (_, i) => i + 1
++    ).map(() => faker.string.uuid()),
++    null,
++  ]),
+   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+   title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..d1f0143 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -52,6 +52,7 @@ import type {
+   ConversationPage,
+   ConversationView,
+   CreateCollection,
++  CreateConversationRequest,
+   DeleteOrganization,
+   DocumentDetail,
+   DocumentInput,
+@@ -9013,11 +9014,38 @@ export const getCreateConversationUrl = () => {
+  * @summary Create Conversation
+  */
+ export const createConversation = async (
++  createConversationRequestNull?: CreateConversationRequest | null,
+   options?: Parameters<typeof fetcher>[1]
+ ): Promise<ConversationView> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
+   return fetcher<ConversationView>(getCreateConversationUrl(), {
+     ...options,
+     method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(createConversationRequestNull),
+   })
+ }
+ 
+@@ -9031,14 +9059,14 @@ export const getCreateConversationMutationOptions = <
+   mutation?: UseMutationOptions<
+     Awaited<ReturnType<typeof createConversation>>,
+     TError,
+-    void,
++    CreateConversationMutationVariables,
+     TContext
+   >
+   request?: SecondParameter<typeof fetcher>
+ }): UseMutationOptions<
+   Awaited<ReturnType<typeof createConversation>>,
+   TError,
+-  void,
++  CreateConversationMutationVariables,
+   TContext
+ > => {
+   const mutationKey = getCreateConversationMutationKey()
+@@ -9052,9 +9080,11 @@ export const getCreateConversationMutationOptions = <
+ 
+   const mutationFn: MutationFunction<
+     Awaited<ReturnType<typeof createConversation>>,
+-    void
+-  > = () => {
+-    return createConversation(requestOptions)
++    CreateConversationMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return createConversation(data, requestOptions)
+   }
+ 
+   return { mutationFn, ...mutationOptions }
+@@ -9063,8 +9093,14 @@ export const getCreateConversationMutationOptions = <
+ export type CreateConversationMutationResult = NonNullable<
+   Awaited<ReturnType<typeof createConversation>>
+ >
+-
++export type CreateConversationMutationBody =
++  | CreateConversationRequest
++  | null
++  | undefined
+ export type CreateConversationMutationError = Problem
++export type CreateConversationMutationVariables = {
++  data?: CreateConversationRequest | null
++}
+ 
+ /**
+  * @summary Create Conversation
+@@ -9074,7 +9110,7 @@ export const useCreateConversation = <TError = Problem, TContext = unknown>(
+     mutation?: UseMutationOptions<
+       Awaited<ReturnType<typeof createConversation>>,
+       TError,
+-      void,
++      CreateConversationMutationVariables,
+       TContext
+     >
+     request?: SecondParameter<typeof fetcher>
+@@ -9083,7 +9119,7 @@ export const useCreateConversation = <TError = Problem, TContext = unknown>(
+ ): UseMutationResult<
+   Awaited<ReturnType<typeof createConversation>>,
+   TError,
+-  void,
++  CreateConversationMutationVariables,
+   TContext
+ > => {
+   return useMutation(getCreateConversationMutationOptions(options), queryClient)
+diff --git a/frontend/app/api/gen/schemas/conversationView.ts b/frontend/app/api/gen/schemas/conversationView.ts
+index cf79525..85f4053 100644
+--- a/frontend/app/api/gen/schemas/conversationView.ts
++++ b/frontend/app/api/gen/schemas/conversationView.ts
+@@ -9,6 +9,7 @@
+  * A conversation as returned to the client.
+  */
+ export interface ConversationView {
++  collection_ids: string[] | null
+   created_at: string
+   id: string
+   title: string
+diff --git a/frontend/app/api/gen/schemas/createConversationRequest.ts b/frontend/app/api/gen/schemas/createConversationRequest.ts
+new file mode 100644
+index 0000000..e173f91
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/createConversationRequest.ts
+@@ -0,0 +1,11 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++export interface CreateConversationRequest {
++  /** Search only these collections; omit or null for everything visible */
++  collection_ids?: string[] | null
++}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..8e1d7b1 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -38,6 +38,7 @@ export * from "./conversationData"
+ export * from "./conversationPage"
+ export * from "./conversationView"
+ export * from "./createCollection"
++export * from "./createConversationRequest"
+ export * from "./deleteOrganization"
+ export * from "./documentDetail"
+ export * from "./documentInput"
+diff --git a/frontend/app/api/gen/schemas/updateConversationRequest.ts b/frontend/app/api/gen/schemas/updateConversationRequest.ts
+index 5bde64c..6e8faac 100644
+--- a/frontend/app/api/gen/schemas/updateConversationRequest.ts
++++ b/frontend/app/api/gen/schemas/updateConversationRequest.ts
+@@ -6,12 +6,11 @@
+  */
+ 
+ /**
+- * The new title of a conversation.
++ * Send `title`, `collection_ids` or both; a field left out stays as it is.
++ *
++ * `collection_ids: null` clears the choice (search everything the user may see).
+  */
+ export interface UpdateConversationRequest {
+-  /**
+-   * @minLength 1
+-   * @maxLength 80
+-   */
+-  title: string
++  collection_ids?: string[] | null
++  title?: string | null
+ }
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 89edd1a..7b40b41 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -684,6 +684,7 @@ export const AdminUsersConversationsResponse = zod
+     items: zod.array(
+       zod
+         .object({
++          collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]),
+           created_at: zod.iso.datetime({ offset: true }),
+           id: zod.string(),
+           title: zod.string(),
+@@ -1838,6 +1839,7 @@ export const ListConversationsResponse = zod
+     items: zod.array(
+       zod
+         .object({
++          collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]),
+           created_at: zod.iso.datetime({ offset: true }),
+           id: zod.string(),
+           title: zod.string(),
+@@ -1853,8 +1855,26 @@ export const ListConversationsResponse = zod
+ /**
+  * @summary Create Conversation
+  */
++export const createConversationBodyOneCollectionIdsOneMax = 100
++
++export const CreateConversationBody = zod.union([
++  zod.object({
++    collection_ids: zod
++      .union([
++        zod.array(zod.uuid()).max(createConversationBodyOneCollectionIdsOneMax),
++        zod.null(),
++      ])
++      .optional()
++      .describe(
++        "Search only these collections; omit or null for everything visible"
++      ),
++  }),
++  zod.null(),
++])
++
+ export const CreateConversationResponse = zod
+   .object({
++    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]),
+     created_at: zod.iso.datetime({ offset: true }),
+     id: zod.string(),
+     title: zod.string(),
+@@ -1891,6 +1911,7 @@ export const GetConversationParams = zod.object({
+ 
+ export const GetConversationResponse = zod
+   .object({
++    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]),
+     created_at: zod.iso.datetime({ offset: true }),
+     id: zod.string(),
+     title: zod.string(),
+@@ -1912,16 +1933,35 @@ export const UpdateConversationParams = zod.object({
+     .regex(updateConversationPathConversationIdRegExp),
+ })
+ 
+-export const updateConversationBodyTitleMax = 80
++export const updateConversationBodyCollectionIdsOneMax = 100
++
++export const updateConversationBodyTitleOneMax = 80
+ 
+ export const UpdateConversationBody = zod
+   .object({
+-    title: zod.string().min(1).max(updateConversationBodyTitleMax),
++    collection_ids: zod
++      .union([
++        zod
++          .array(zod.uuid())
++          .min(1)
++          .max(updateConversationBodyCollectionIdsOneMax),
++        zod.null(),
++      ])
++      .optional(),
++    title: zod
++      .union([
++        zod.string().min(1).max(updateConversationBodyTitleOneMax),
++        zod.null(),
++      ])
++      .optional(),
+   })
+-  .describe("The new title of a conversation.")
++  .describe(
++    "Send `title`, `collection_ids` or both; a field left out stays as it is.\n\n`collection_ids: null` clears the choice (search everything the user may see)."
++  )
+ 
+ export const UpdateConversationResponse = zod
+   .object({
++    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]),
+     created_at: zod.iso.datetime({ offset: true }),
+     id: zod.string(),
+     title: zod.string(),
+diff --git a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+index f7ad9a9..a0f7370 100644
+--- a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
++++ b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+@@ -35,6 +35,7 @@ function conversation(id: string, title: string): ConversationView {
+     turn_count: 2,
+     created_at: "2026-10-11T09:00:00Z",
+     updated_at: "2026-10-11T09:30:00Z",
++    collection_ids: null,
+   }
+ }
+ 
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index 13062fe..3a47fb8 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useRef, useState } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import type { MessagePage } from "~/api/gen/schemas"
++import { Button } from "~/components/ui/button"
+ import {
+   MessageScroller,
+   MessageScrollerButton,
+@@ -17,9 +18,11 @@ import { useChatSession } from "../hooks/use-chat-session"
+ import { useContentFits } from "../hooks/use-history-sync"
+ import type { PharmaUIMessage } from "../lib/message-schema"
+ import type { MessageView } from "../lib/message-view"
++import { useConversationSources } from "../lib/use-conversation-sources"
+ 
+ import { AgentUnavailableBanner } from "./AgentUnavailableBanner"
+ import { Composer } from "./Composer"
++import { SourcePicker } from "./SourcePicker"
+ import { ErrorState } from "./elements/error-state"
+ import { MessageActions } from "./MessageActions"
+ import { MessageParts } from "./MessageParts"
+@@ -135,8 +138,10 @@ export function ChatSession({
+   onLoadOlder,
+   ...options
+ }: ChatSessionProps) {
++  const { t } = useTranslation("chat")
+   const session = useChatSession(options)
+   const { conversationId } = options
++  const sources = useConversationSources(conversationId)
+   const { changeFeedback, setDraft, setComposerError, ask, stop } = session
+ 
+   const renderActions = useCallback(
+@@ -167,7 +172,30 @@ export function ChatSession({
+           setComposerError(null)
+         }}
+         busy={session.busy}
+-        error={session.composerError}
++        disabled={sources.blocking}
++        error={
++          sources.failed ? t("sources.saveFailedInline") : session.composerError
++        }
++        leading={
++          <>
++            <SourcePicker
++              value={sources.value}
++              onChange={sources.change}
++              disabled={sources.saving}
++              failed={sources.failed}
++            />
++            {sources.failed ? (
++              <Button
++                type="button"
++                variant="ghost"
++                size="xs"
++                onClick={sources.retry}
++              >
++                {t("error.retry")}
++              </Button>
++            ) : null}
++          </>
++        }
+         onSubmit={(question) => {
+           setDraft("")
+           ask(question)
+diff --git a/frontend/app/features/chat/components/Composer.tsx b/frontend/app/features/chat/components/Composer.tsx
+index 64e7010..d5ddbbb 100644
+--- a/frontend/app/features/chat/components/Composer.tsx
++++ b/frontend/app/features/chat/components/Composer.tsx
+@@ -1,5 +1,10 @@
+ import { ArrowUpIcon, SquareIcon } from "lucide-react"
+-import { type FormEvent, type KeyboardEvent, useId } from "react"
++import {
++  type FormEvent,
++  type KeyboardEvent,
++  type ReactNode,
++  useId,
++} from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import { chatStreamBodyMessageMax } from "~/api/gen/zod"
+@@ -20,6 +25,8 @@ export type ComposerProps = {
+   onSubmit: (text: string) => void
+   onStop: () => void
+   disabled?: boolean
++  /** Controls shown beside the input, e.g. the source picker. */
++  leading?: ReactNode
+ }
+ 
+ /**
+@@ -34,6 +41,7 @@ export function Composer({
+   onSubmit,
+   onStop,
+   disabled = false,
++  leading,
+ }: ComposerProps) {
+   const { t } = useTranslation("chat")
+   const feedbackId = useId()
+@@ -86,6 +94,7 @@ export function Composer({
+           onKeyDown={handleKeyDown}
+         />
+         <InputGroupAddon align="block-end">
++          {leading}
+           <span
+             id={feedbackId}
+             className={cn("text-xs", message !== null && "text-destructive")}
+diff --git a/frontend/app/features/chat/components/NewChat.tsx b/frontend/app/features/chat/components/NewChat.tsx
+index 8f82b3e..3d79927 100644
+--- a/frontend/app/features/chat/components/NewChat.tsx
++++ b/frontend/app/features/chat/components/NewChat.tsx
+@@ -16,6 +16,7 @@ import { toast } from "~/components/ui/toast"
+ import type { ChatLocationState } from "../lib/location-state"
+ 
+ import { Composer } from "./Composer"
++import { SourcePicker } from "./SourcePicker"
+ 
+ /**
+  * The empty chat page with the composer. The first question creates a conversation, then
+@@ -25,12 +26,17 @@ export function NewChat() {
+   const { t } = useTranslation("chat")
+   const navigate = useNavigate()
+   const [draft, setDraft] = useState("")
++  const [sources, setSources] = useState<string[] | null>(null)
+   const createConversation = useCreateConversation()
+ 
+   async function start(question: string) {
+     let conversationId: string
+     try {
+-      conversationId = (await createConversation.mutateAsync(undefined)).id
++      conversationId = (
++        await createConversation.mutateAsync({
++          data: { collection_ids: sources },
++        })
++      ).id
+     } catch {
+       toast.add({ title: t("newChat.createFailed"), type: "error" })
+       return
+@@ -55,6 +61,7 @@ export function NewChat() {
+         onValueChange={setDraft}
+         busy={false}
+         disabled={createConversation.isPending}
++        leading={<SourcePicker value={sources} onChange={setSources} />}
+         error={null}
+         onSubmit={(question) => void start(question)}
+         onStop={() => undefined}
+diff --git a/frontend/app/features/chat/components/SourcePicker.browser.test.tsx b/frontend/app/features/chat/components/SourcePicker.browser.test.tsx
+new file mode 100644
+index 0000000..25cdffe
+--- /dev/null
++++ b/frontend/app/features/chat/components/SourcePicker.browser.test.tsx
+@@ -0,0 +1,238 @@
++import { http, HttpResponse } from "msw"
++import { useParams } from "react-router"
++import { describe, expect, test } from "vitest"
++import { page, userEvent } from "vitest/browser"
++import { z } from "zod"
++
++import {
++  getCollectionsListMockHandler,
++  getGetConversationMockHandler,
++  getListMessagesMockHandler,
++} from "~/api/gen/endpoints.msw"
++import type { CollectionGroups, CollectionView } from "~/api/gen/schemas"
++
++import {
++  apiAssistantMessage,
++  apiUserMessage,
++  conversationView,
++  messagePage,
++} from "../../../../tests/chat/fixtures"
++import { renderRoutes } from "../../../../tests/chat/render"
++import {
++  answerChat,
++  chatStreamHandler,
++  type StreamRequest,
++} from "../../../../tests/chat/stream-handler"
++import { worker } from "../../../../tests/msw/browser"
++
++import { ChatThread } from "./ChatThread"
++
++const updateConversationBody = z.object({
++  collection_ids: z.array(z.string()).nullable(),
++})
++
++const QUESTION = "Liều paracetamol cho người lớn?"
++
++function collection(id: string, title: string): CollectionView {
++  return {
++    id,
++    title,
++    key: id,
++    can_edit: false,
++    can_set_public: false,
++    current_release_id: null,
++    current_release_number: null,
++    is_system: false,
++    owner_name: "x",
++    owner_organization_id: null,
++    owner_user_id: null,
++    visibility: "private",
++  }
++}
++
++const GROUPS: CollectionGroups = {
++  mine: [],
++  organizations: [
++    {
++      organization_id: "o1",
++      name: "Khoa Dược",
++      role: null,
++      items: [collection("k1", "Phác đồ khoa")],
++    },
++  ],
++  others: [],
++  public: [collection("p1", "Dược thư quốc gia")],
++}
++
++function ChatPage() {
++  const { conversationId } = useParams()
++  return (
++    <div className="h-[640px]">
++      <ChatThread conversationId={conversationId} />
++    </div>
++  )
++}
++
++function ask() {
++  return userEvent
++    .fill(page.getByRole("textbox", { name: "Tin nhắn" }), QUESTION)
++    .then(() => page.getByRole("button", { name: "Gửi" }).click())
++}
++
++const picker = () => page.getByRole("button", { name: "Chọn nguồn tài liệu" })
++
++describe("new conversation", () => {
++  test("creates the conversation with the chosen sources before the first question", async () => {
++    const created: unknown[] = []
++    const requests: StreamRequest[] = []
++    worker.use(
++      getCollectionsListMockHandler(GROUPS),
++      http.post("*/api/v1/conversations", async ({ request }) => {
++        created.push(await request.json())
++        return HttpResponse.json(
++          conversationView("c-new", "Cuộc trò chuyện mới", {
++            turn_count: 0,
++            collection_ids: ["k1"],
++          }),
++          { status: 201 }
++        )
++      }),
++      getListMessagesMockHandler(messagePage([])),
++      chatStreamHandler(
++        [answerChat(QUESTION, { conversationId: "c-new" })],
++        requests
++      )
++    )
++    await renderRoutes(ChatPage, { initialEntry: "/chat" })
++    await expect.element(picker()).toHaveTextContent("Tất cả nguồn")
++    await picker().click()
++    await page.getByRole("menuitemcheckbox", { name: "Phác đồ khoa" }).click()
++    await expect.element(picker()).toHaveTextContent("1 nguồn đã chọn")
++    await userEvent.keyboard("{Escape}")
++    await ask()
++
++    await expect
++      .element(page.getByTestId("location"))
++      .toMatchTextContent(/^\/chat\/c-new$/)
++    expect(created).toEqual([{ collection_ids: ["k1"] }])
++    await expect
++      .poll(() => requests)
++      .toEqual([{ conversation_id: "c-new", message: QUESTION }])
++  })
++
++  test("does not ask anything when the conversation with its sources cannot be created", async () => {
++    const requests: StreamRequest[] = []
++    worker.use(
++      getCollectionsListMockHandler(GROUPS),
++      http.post("*/api/v1/conversations", () =>
++        HttpResponse.json(
++          { title: "Boom", status: 500, code: "INTERNAL" },
++          {
++            status: 500,
++            headers: { "Content-Type": "application/problem+json" },
++          }
++        )
++      ),
++      chatStreamHandler([answerChat(QUESTION)], requests)
++    )
++    await renderRoutes(ChatPage, { initialEntry: "/chat" })
++    await picker().click()
++    await page
++      .getByRole("menuitemcheckbox", { name: "Dược thư quốc gia" })
++      .click()
++    await userEvent.keyboard("{Escape}")
++    await ask()
++    await expect
++      .element(page.getByText("Không tạo được cuộc trò chuyện"))
++      .toBeVisible()
++    expect(requests).toEqual([])
++  })
++})
++
++describe("existing conversation", () => {
++  function open(collectionIds: string[] | null) {
++    worker.use(
++      getCollectionsListMockHandler(GROUPS),
++      getGetConversationMockHandler(
++        conversationView("c1", "Khoa", { collection_ids: collectionIds })
++      ),
++      getListMessagesMockHandler(
++        messagePage([
++          apiUserMessage("u0", "Xin chào"),
++          apiAssistantMessage("a0", "Chào bạn."),
++        ])
++      )
++    )
++    return renderRoutes(ChatPage, { initialEntry: "/chat/c1" })
++  }
++
++  test("shows the saved choice, including after a reload", async () => {
++    await open(["k1"])
++    await expect.element(picker()).toHaveTextContent("1 nguồn đã chọn")
++    await picker().click()
++    await expect
++      .element(page.getByRole("menuitemcheckbox", { name: "Phác đồ khoa" }))
++      .toBeChecked()
++    await expect
++      .element(
++        page.getByRole("menuitemcheckbox", { name: "Dược thư quốc gia" })
++      )
++      .not.toBeChecked()
++  })
++
++  test("a choice whose sources are no longer visible does not read as everything", async () => {
++    await open(["gone"])
++    await expect.element(picker()).toHaveTextContent("Không còn nguồn khả dụng")
++  })
++
++  test("saves a change, and clearing goes back to every source", async () => {
++    const patches: unknown[] = []
++    await open(null)
++    worker.use(
++      http.patch("*/api/v1/conversations/c1", async ({ request }) => {
++        const body = updateConversationBody.parse(await request.json())
++        patches.push(body)
++        return HttpResponse.json(
++          conversationView("c1", "Khoa", {
++            collection_ids: body.collection_ids ?? null,
++          })
++        )
++      })
++    )
++    await expect.element(picker()).toHaveTextContent("Tất cả nguồn")
++    await picker().click()
++    await page.getByRole("menuitemcheckbox", { name: "Phác đồ khoa" }).click()
++    await expect.element(picker()).toHaveTextContent("1 nguồn đã chọn")
++    await page
++      .getByRole("menuitem", { name: "Tìm trong tất cả nguồn tôi được xem" })
++      .click()
++    await expect.element(picker()).toHaveTextContent("Tất cả nguồn")
++    expect(patches).toEqual([
++      { collection_ids: ["k1"] },
++      { collection_ids: null },
++    ])
++  })
++
++  test("tells the user when the choice is not saved and holds the question back", async () => {
++    const requests: StreamRequest[] = []
++    await open(null)
++    worker.use(
++      http.patch("*/api/v1/conversations/c1", () => HttpResponse.error()),
++      chatStreamHandler([answerChat(QUESTION)], requests)
++    )
++    await picker().click()
++    await page.getByRole("menuitemcheckbox", { name: "Phác đồ khoa" }).click()
++    await expect
++      .element(page.getByText("Không lưu được lựa chọn nguồn tài liệu"))
++      .toBeVisible()
++    await userEvent.keyboard("{Escape}")
++    await userEvent.fill(
++      page.getByRole("textbox", { name: "Tin nhắn" }),
++      QUESTION
++    )
++    await expect
++      .element(page.getByRole("button", { name: "Gửi" }))
++      .toBeDisabled()
++    expect(requests).toEqual([])
++  })
++})
+diff --git a/frontend/app/features/chat/components/SourcePicker.tsx b/frontend/app/features/chat/components/SourcePicker.tsx
+new file mode 100644
+index 0000000..8ed2bc0
+--- /dev/null
++++ b/frontend/app/features/chat/components/SourcePicker.tsx
+@@ -0,0 +1,115 @@
++import { LibraryIcon } from "lucide-react"
++import { Fragment, useMemo } from "react"
++import { useTranslation } from "react-i18next"
++
++import { useCollectionsList } from "~/api/gen/endpoints"
++import { InputGroupButton } from "~/components/ui/input-group"
++import {
++  DropdownMenu,
++  DropdownMenuCheckboxItem,
++  DropdownMenuContent,
++  DropdownMenuGroup,
++  DropdownMenuItem,
++  DropdownMenuLabel,
++  DropdownMenuSeparator,
++  DropdownMenuTrigger,
++} from "~/components/ui/dropdown-menu"
++
++import {
++  sourceOptions,
++  toggleChoice,
++  visibleChoice,
++} from "../lib/source-choice"
++
++export type SourcePickerProps = {
++  /** Chosen collection ids; null searches everything the user may see. */
++  value: readonly string[] | null
++  onChange: (next: string[] | null) => void
++  disabled?: boolean
++  /** The choice could not be saved: shown until a save succeeds. */
++  failed?: boolean
++}
++
++export function SourcePicker({
++  value,
++  onChange,
++  disabled = false,
++  failed = false,
++}: SourcePickerProps) {
++  const { t } = useTranslation("chat")
++  const collections = useCollectionsList()
++  const options = useMemo(
++    () =>
++      collections.data === undefined
++        ? []
++        : sourceOptions(collections.data, {
++            mine: t("sources.picker.mine"),
++            public: t("sources.picker.public"),
++            others: t("sources.picker.others"),
++          }),
++    [collections.data, t]
++  )
++  const shown = visibleChoice(value, options)
++  const loaded = collections.data !== undefined
++  let label = t("sources.picker.all")
++  if (!loaded && value !== null) {
++    label = t("sources.picker.count", { count: value.length })
++  } else if (shown !== null) {
++    // A choice with nothing left to see finds no sources; it is not "all".
++    label =
++      shown.length === 0
++        ? t("sources.picker.none")
++        : t("sources.picker.count", { count: shown.length })
++  }
++  const groups = [...new Set(options.map((option) => option.group))]
++
++  return (
++    <DropdownMenu>
++      <DropdownMenuTrigger
++        disabled={disabled || !loaded}
++        render={
++          <InputGroupButton
++            type="button"
++            variant="outline"
++            size="sm"
++            aria-label={t("sources.picker.label")}
++            aria-invalid={failed || undefined}
++          />
++        }
++      >
++        <LibraryIcon aria-hidden />
++        {label}
++      </DropdownMenuTrigger>
++      <DropdownMenuContent side="top" className="w-72">
++        <DropdownMenuItem
++          disabled={value === null}
++          onClick={() => onChange(null)}
++        >
++          {t("sources.picker.clear")}
++        </DropdownMenuItem>
++        {groups.map((group) => (
++          <Fragment key={group}>
++            <DropdownMenuSeparator />
++            <DropdownMenuGroup>
++              <DropdownMenuLabel>{group}</DropdownMenuLabel>
++              {options
++                .filter((option) => option.group === group)
++                .map((option) => (
++                  <DropdownMenuCheckboxItem
++                    key={option.id}
++                    closeOnClick={false}
++                    checked={shown?.includes(option.id) ?? false}
++                    onCheckedChange={(checked) =>
++                      onChange(toggleChoice(value, options, option.id, checked))
++                    }
++                  >
++                    {option.title}
++                  </DropdownMenuCheckboxItem>
++                ))}
++            </DropdownMenuGroup>
++          </Fragment>
++        ))}
++      </DropdownMenuContent>
++    </DropdownMenu>
++  )
++}
+diff --git a/frontend/app/features/chat/lib/source-choice.test.ts b/frontend/app/features/chat/lib/source-choice.test.ts
+new file mode 100644
+index 0000000..19dfc13
+--- /dev/null
++++ b/frontend/app/features/chat/lib/source-choice.test.ts
+@@ -0,0 +1,78 @@
++import { describe, expect, test } from "vitest"
++
++import type { CollectionGroups, CollectionView } from "~/api/gen/schemas"
++
++import { sourceOptions, toggleChoice, visibleChoice } from "./source-choice"
++
++function view(id: string, title: string): CollectionView {
++  return {
++    id,
++    title,
++    key: id,
++    can_edit: false,
++    can_set_public: false,
++    current_release_id: null,
++    current_release_number: null,
++    is_system: false,
++    owner_name: "x",
++    owner_organization_id: null,
++    owner_user_id: null,
++    visibility: "private",
++  }
++}
++
++const groups: CollectionGroups = {
++  mine: [view("m", "Của tôi 1")],
++  organizations: [
++    {
++      organization_id: "o",
++      name: "Khoa Dược",
++      role: null,
++      items: [view("k", "Phác đồ khoa")],
++    },
++  ],
++  others: [],
++  public: [view("p", "Dược thư"), view("m", "Của tôi 1")],
++}
++const labels = { mine: "Của tôi", public: "Công khai", others: "Khác" }
++const options = sourceOptions(groups, labels)
++
++describe("sourceOptions", () => {
++  test("lists every visible collection once, labelled by group", () => {
++    expect(options.map((o) => [o.id, o.group])).toEqual([
++      ["m", "Của tôi"],
++      ["k", "Khoa Dược"],
++      ["p", "Công khai"],
++    ])
++  })
++})
++
++describe("visibleChoice", () => {
++  test("null stays null: everything", () => {
++    expect(visibleChoice(null, options)).toBeNull()
++  })
++
++  test("drops collections the user can no longer see", () => {
++    expect(visibleChoice(["k", "gone"], options)).toEqual(["k"])
++  })
++
++  test("a choice with nothing visible is empty, not null", () => {
++    expect(visibleChoice(["gone"], options)).toEqual([])
++  })
++})
++
++describe("toggleChoice", () => {
++  test("adds and removes a source", () => {
++    expect(toggleChoice(null, options, "k", true)).toEqual(["k"])
++    expect(toggleChoice(["k"], options, "p", true)).toEqual(["k", "p"])
++    expect(toggleChoice(["k", "p"], options, "k", false)).toEqual(["p"])
++  })
++
++  test("unchecking the last source goes back to everything", () => {
++    expect(toggleChoice(["k"], options, "k", false)).toBeNull()
++  })
++
++  test("never carries over a collection that is no longer visible", () => {
++    expect(toggleChoice(["gone"], options, "k", true)).toEqual(["k"])
++  })
++})
+diff --git a/frontend/app/features/chat/lib/source-choice.ts b/frontend/app/features/chat/lib/source-choice.ts
+new file mode 100644
+index 0000000..a88c2e0
+--- /dev/null
++++ b/frontend/app/features/chat/lib/source-choice.ts
+@@ -0,0 +1,56 @@
++import type { CollectionGroups, CollectionView } from "~/api/gen/schemas"
++
++export type SourceOption = {
++  id: string
++  title: string
++  group: string
++}
++
++/** Flatten the collections the user may see, labelled by where they come from. */
++export function sourceOptions(
++  groups: CollectionGroups,
++  labels: { mine: string; public: string; others: string }
++): SourceOption[] {
++  const of = (items: CollectionView[], group: string): SourceOption[] =>
++    items.map((item) => ({ id: item.id, title: item.title, group }))
++  const seen = new Set<string>()
++  const all = [
++    ...of(groups.mine, labels.mine),
++    ...groups.organizations.flatMap((org) => of(org.items, org.name)),
++    ...of(groups.others, labels.others),
++    ...of(groups.public, labels.public),
++  ]
++  return all.filter((option) => {
++    if (seen.has(option.id)) {
++      return false
++    }
++    seen.add(option.id)
++    return true
++  })
++}
++
++/** The chosen ids the user can still see. A choice is never wider than the visible set. */
++export function visibleChoice(
++  choice: readonly string[] | null,
++  options: readonly SourceOption[]
++): string[] | null {
++  if (choice === null) {
++    return null
++  }
++  const visible = new Set(options.map((option) => option.id))
++  return choice.filter((id) => visible.has(id))
++}
++
++/** The choice after toggling one source; null (everything) when none stay checked. */
++export function toggleChoice(
++  choice: readonly string[] | null,
++  options: readonly SourceOption[],
++  id: string,
++  checked: boolean
++): string[] | null {
++  const current = visibleChoice(choice, options) ?? []
++  const next = checked
++    ? [...current.filter((existing) => existing !== id), id]
++    : current.filter((existing) => existing !== id)
++  return next.length === 0 ? null : next
++}
+diff --git a/frontend/app/features/chat/lib/use-conversation-sources.ts b/frontend/app/features/chat/lib/use-conversation-sources.ts
+new file mode 100644
+index 0000000..bcdd110
+--- /dev/null
++++ b/frontend/app/features/chat/lib/use-conversation-sources.ts
+@@ -0,0 +1,77 @@
++import { useQueryClient } from "@tanstack/react-query"
++import { useCallback, useState } from "react"
++import { useTranslation } from "react-i18next"
++
++import {
++  getGetConversationQueryKey,
++  useGetConversation,
++  useUpdateConversation,
++} from "~/api/gen/endpoints"
++import { toast } from "~/components/ui/toast"
++
++export type SourceChoiceState = {
++  value: readonly string[] | null
++  /** Saving, or the last save failed: questions must wait so they never use a wider scope. */
++  blocking: boolean
++  saving: boolean
++  failed: boolean
++  ready: boolean
++  change: (next: string[] | null) => void
++  retry: () => void
++}
++
++/** The conversation's saved source choice, read from and written to the server. */
++export function useConversationSources(
++  conversationId: string
++): SourceChoiceState {
++  const { t } = useTranslation("chat")
++  const queryClient = useQueryClient()
++  const conversation = useGetConversation(conversationId, {
++    query: { staleTime: 0, refetchOnWindowFocus: false },
++  })
++  const update = useUpdateConversation()
++  // What the user asked for while it is not yet saved.
++  const [wanted, setWanted] = useState<{ ids: string[] | null } | null>(null)
++  const [failed, setFailed] = useState(false)
++
++  const save = useCallback(
++    (ids: string[] | null) => {
++      setWanted({ ids })
++      setFailed(false)
++      update.mutate(
++        { conversationId, data: { collection_ids: ids } },
++        {
++          onSuccess: (view) => {
++            queryClient.setQueryData(
++              getGetConversationQueryKey(conversationId),
++              view
++            )
++            setWanted(null)
++          },
++          onError: () => {
++            setFailed(true)
++            toast.add({ title: t("sources.saveFailed"), type: "error" })
++          },
++        }
++      )
++    },
++    [conversationId, queryClient, t, update]
++  )
++
++  const retry = useCallback(() => {
++    if (wanted !== null) {
++      save(wanted.ids)
++    }
++  }, [wanted, save])
++
++  const saved = conversation.data?.collection_ids ?? null
++  return {
++    value: wanted === null ? saved : wanted.ids,
++    blocking: wanted !== null,
++    saving: update.isPending,
++    failed,
++    ready: conversation.data !== undefined,
++    change: save,
++    retry,
++  }
++}
+diff --git a/frontend/app/features/conversations/components/RenameConversationDialog.tsx b/frontend/app/features/conversations/components/RenameConversationDialog.tsx
+index 40e9e82..d524e6b 100644
+--- a/frontend/app/features/conversations/components/RenameConversationDialog.tsx
++++ b/frontend/app/features/conversations/components/RenameConversationDialog.tsx
+@@ -7,7 +7,7 @@ import { z } from "zod"
+ 
+ import { useUpdateConversation } from "~/api/gen/endpoints"
+ import type { ConversationView } from "~/api/gen/schemas"
+-import { updateConversationBodyTitleMax } from "~/api/gen/zod"
++import { updateConversationBodyTitleOneMax } from "~/api/gen/zod"
+ import { Button } from "~/components/ui/button"
+ import {
+   Dialog,
+@@ -23,7 +23,7 @@ import { toast } from "~/components/ui/toast"
+ import { replaceConversationInCache } from "../lib/conversation-cache"
+ 
+ const RenameSchema = z.object({
+-  title: z.string().trim().min(1).max(updateConversationBodyTitleMax),
++  title: z.string().trim().min(1).max(updateConversationBodyTitleOneMax),
+ })
+ 
+ type RenameValues = z.infer<typeof RenameSchema>
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 94a1b4c..21d1be1 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -39,7 +39,19 @@
+   "sources": {
+     "trigger_one": "{{count}} source",
+     "trigger_other": "{{count}} sources",
+-    "stale": "A newer version of this source exists"
++    "stale": "A newer version of this source exists",
++    "saveFailed": "Could not save the source selection",
++    "saveFailedInline": "The source selection was not saved. Retry before asking.",
++    "picker": {
++      "label": "Choose sources",
++      "all": "All sources",
++      "count": "{{count}} selected",
++      "none": "No sources available",
++      "clear": "Search all sources I can see",
++      "mine": "Mine",
++      "public": "Public",
++      "others": "Other"
++    }
+   },
+   "citation": {
+     "excerpt": "From {{title}} › {{section}}"
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index 8d07960..4c79041 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -39,7 +39,19 @@
+   "sources": {
+     "trigger_one": "{{count}} nguồn",
+     "trigger_other": "{{count}} nguồn",
+-    "stale": "Nguồn đã có phiên bản mới hơn"
++    "stale": "Nguồn đã có phiên bản mới hơn",
++    "saveFailed": "Không lưu được lựa chọn nguồn tài liệu",
++    "saveFailedInline": "Chưa lưu được lựa chọn nguồn. Thử lại trước khi hỏi.",
++    "picker": {
++      "label": "Chọn nguồn tài liệu",
++      "all": "Tất cả nguồn",
++      "count": "{{count}} nguồn đã chọn",
++      "none": "Không còn nguồn khả dụng",
++      "clear": "Tìm trong tất cả nguồn tôi được xem",
++      "mine": "Của tôi",
++      "public": "Công khai",
++      "others": "Khác"
++    }
+   },
+   "citation": {
+     "excerpt": "Trích từ mục {{title}} › {{section}}"
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 73737f8..679f436 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1022,6 +1022,21 @@
+       "ConversationView": {
+         "description": "A conversation as returned to the client.",
+         "properties": {
++          "collection_ids": {
++            "anyOf": [
++              {
++                "items": {
++                  "format": "uuid",
++                  "type": "string"
++                },
++                "type": "array"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Collection Ids"
++          },
+           "created_at": {
+             "format": "date-time",
+             "title": "Created At",
+@@ -1049,6 +1064,7 @@
+           "id",
+           "title",
+           "turn_count",
++          "collection_ids",
+           "created_at",
+           "updated_at"
+         ],
+@@ -1083,6 +1099,29 @@
+         "title": "CreateCollection",
+         "type": "object"
+       },
++      "CreateConversationRequest": {
++        "properties": {
++          "collection_ids": {
++            "anyOf": [
++              {
++                "items": {
++                  "format": "uuid",
++                  "type": "string"
++                },
++                "maxItems": 100,
++                "type": "array"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "description": "Search only these collections; omit or null for everything visible",
++            "title": "Collection Ids"
++          }
++        },
++        "title": "CreateConversationRequest",
++        "type": "object"
++      },
+       "DeleteOrganization": {
+         "description": "Confirmation for deleting an organization: its name typed again.",
+         "properties": {
+@@ -2814,18 +2853,39 @@
+         "type": "object"
+       },
+       "UpdateConversationRequest": {
+-        "description": "The new title of a conversation.",
++        "description": "Send `title`, `collection_ids` or both; a field left out stays as it is.\n\n`collection_ids: null` clears the choice (search everything the user may see).",
+         "properties": {
++          "collection_ids": {
++            "anyOf": [
++              {
++                "items": {
++                  "format": "uuid",
++                  "type": "string"
++                },
++                "maxItems": 100,
++                "minItems": 1,
++                "type": "array"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Collection Ids"
++          },
+           "title": {
+-            "maxLength": 80,
+-            "minLength": 1,
+-            "title": "Title",
+-            "type": "string"
++            "anyOf": [
++              {
++                "maxLength": 80,
++                "minLength": 1,
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Title"
+           }
+         },
+-        "required": [
+-          "title"
+-        ],
+         "title": "UpdateConversationRequest",
+         "type": "object"
+       },
+@@ -7143,6 +7203,23 @@
+       },
+       "post": {
+         "operationId": "create_conversation",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "anyOf": [
++                  {
++                    "$ref": "#/components/schemas/CreateConversationRequest"
++                  },
++                  {
++                    "type": "null"
++                  }
++                ],
++                "title": "Body"
++              }
++            }
++          }
++        },
+         "responses": {
+           "201": {
+             "content": {
+diff --git a/frontend/tests/chat/fixtures.ts b/frontend/tests/chat/fixtures.ts
+index 328dd0d..165bd87 100644
+--- a/frontend/tests/chat/fixtures.ts
++++ b/frontend/tests/chat/fixtures.ts
+@@ -99,6 +99,7 @@ export function conversationView(
+     id,
+     title,
+     turn_count: 1,
++    collection_ids: null,
+     created_at: CREATED_AT,
+     updated_at: CREATED_AT,
+     ...overrides,
+diff --git a/frontend/tests/setup/msw-browser.ts b/frontend/tests/setup/msw-browser.ts
+index 38a3b0d..8cb6acd 100644
+--- a/frontend/tests/setup/msw-browser.ts
++++ b/frontend/tests/setup/msw-browser.ts
+@@ -1,4 +1,9 @@
+-import { afterAll, afterEach, beforeAll } from "vitest"
++import { afterAll, afterEach, beforeAll, beforeEach } from "vitest"
++
++import {
++  getCollectionsListMockHandler,
++  getGetConversationMockHandler,
++} from "~/api/gen/endpoints.msw"
+ 
+ import { worker } from "../msw/browser"
+ 
+@@ -13,6 +18,27 @@ beforeAll(async () => {
+   })
+ })
+ 
++// Every chat reads its saved source choice and the collections it can pick from; tests
++// that care override these.
++beforeEach(() => {
++  worker.use(
++    getGetConversationMockHandler((info) => ({
++      id: String(info.params.conversationId),
++      title: "Cuộc trò chuyện",
++      turn_count: 1,
++      collection_ids: null,
++      created_at: "2026-11-26T00:00:00Z",
++      updated_at: "2026-11-26T00:00:00Z",
++    })),
++    getCollectionsListMockHandler({
++      mine: [],
++      organizations: [],
++      others: [],
++      public: [],
++    })
++  )
++})
++
+ afterEach(() => {
+   worker.resetHandlers()
+ })

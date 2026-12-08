@@ -1,0 +1,21 @@
+diff --git a/frontend/app/features/chat/hooks/use-chat-session.ts b/frontend/app/features/chat/hooks/use-chat-session.ts
+index 6c1ed7a..ebccde7 100644
+--- a/frontend/app/features/chat/hooks/use-chat-session.ts
++++ b/frontend/app/features/chat/hooks/use-chat-session.ts
+@@ -122,9 +122,13 @@ export function useChatSession(options: ChatSessionOptions) {
+     },
+     [setMessages]
+   )
+-  const openCitation = useCallback((messageId: string, index: number) => {
+-    setCitation({ messageId, index })
+-  }, [])
++  const lastMessageId = chat.messages.at(-1)?.id
++  const openCitation = useCallback(
++    (messageId: string, index: number) => {
++      setCitation({ messageId: lastMessageId ?? messageId, index })
++    },
++    [lastMessageId]
++  )
+ 
+   const retryActions = useRetryActions(chat, ask)
+   const threadStatus = useThreadStatus(chat)

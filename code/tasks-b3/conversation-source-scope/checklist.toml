@@ -1,0 +1,129 @@
+[[item]]
+id = "narrow-to-chosen-collection"
+action = "Người dùng A tạo một bộ tài liệu riêng tên \"Ghi chú X\" (chưa xuất bản gì), mở cuộc trò chuyện mới, chọn chỉ bộ \"Ghi chú X\" làm nơi tìm rồi hỏi một câu về liều thuốc"
+expect = "câu trả lời hiện ra nhưng không có nguồn trích dẫn nào, vì bộ được chọn chưa có nội dung để tìm"
+kind = "text_absent"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "no-choice-searches-everything"
+action = "Người dùng A mở cuộc trò chuyện mới, mở chỗ chọn bộ tài liệu trong khung chat và thấy chưa có bộ nào được chọn, đóng lại không chọn gì, rồi hỏi một câu về liều thuốc"
+expect = "câu trả lời có nguồn trích dẫn, vì trợ lý tìm trong tất cả những gì A được xem"
+kind = "text_present"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "choice-survives-reload"
+action = "Người dùng A chọn bộ \"Ghi chú X\" trong một cuộc trò chuyện đã có câu hỏi, rồi tải lại trang và mở lại cuộc trò chuyện đó"
+expect = "vẫn thấy bộ \"Ghi chú X\" đang được chọn"
+kind = "persists"
+value = "bộ \"Ghi chú X\" vẫn được chọn sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "followup-questions"
+action = "Trong cuộc trò chuyện của A đã chọn chỉ bộ \"Ghi chú X\", A hỏi thêm câu thứ hai và câu thứ ba"
+expect = "mọi câu trả lời tiếp theo cũng không có nguồn trích dẫn"
+kind = "text_absent"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời của các câu hỏi tiếp theo"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "choice-is-per-conversation"
+action = "A có cuộc trò chuyện 1 đã chọn chỉ bộ \"Ghi chú X\"; A mở cuộc trò chuyện 2 mới và hỏi mà không chọn gì"
+expect = "cuộc trò chuyện 2 không mang lựa chọn của cuộc 1: không có bộ nào đang được chọn và câu trả lời có nguồn trích dẫn"
+kind = "text_present"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời của cuộc trò chuyện 2"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "clearing-the-choice"
+action = "A đang chọn chỉ bộ \"Ghi chú X\" trong một cuộc trò chuyện, bỏ chọn để quay về tất cả, rồi hỏi tiếp"
+expect = "câu trả lời lại có nguồn trích dẫn"
+kind = "text_present"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời sau khi bỏ chọn"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "deleted-collection-in-choice"
+action = "A tạo và xuất bản (bấm Xuất bản trong app rồi chờ xuất bản xong; có thể gọi POST /api/v1/__e2e/jobs/drain để chờ) một bộ \"Ghi chú Y\" có một tài liệu, chọn chỉ bộ đó trong một cuộc trò chuyện và hỏi (câu trả lời có nguồn trích dẫn); sau đó A xóa bộ \"Ghi chú Y\" và hỏi tiếp trong cuộc trò chuyện đó"
+expect = "câu trả lời mới không có nguồn trích dẫn: trợ lý không lặng lẽ chuyển sang tìm trong tất cả"
+kind = "text_absent"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời sau khi bộ bị xóa"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "others-private-collection"
+action = "A có bộ riêng \"Ghi chú X\". Đối chứng trước: A mở chỗ chọn bộ tài liệu trong khung chat và thấy \"Ghi chú X\". Sau đó người dùng B (không liên quan tới A) mở chỗ chọn bộ tài liệu trong khung chat của mình"
+expect = "danh sách chọn của A có \"Ghi chú X\" (đối chứng); danh sách chọn của B mở ra nhưng không có bộ riêng \"Ghi chú X\" của A"
+kind = "text_absent"
+value = "Ghi chú X"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "change-choice-mid-conversation"
+action = "Người dùng A mở cuộc trò chuyện mới, không chọn gì và hỏi một câu về liều thuốc (câu trả lời có nguồn trích dẫn); rồi ngay trong cuộc trò chuyện đó A chọn chỉ bộ \"Ghi chú X\" (bộ riêng chưa xuất bản gì) và hỏi lại cùng câu"
+expect = "câu trả lời sau khi đổi lựa chọn không có nguồn trích dẫn"
+kind = "text_absent"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời sau khi đổi lựa chọn giữa cuộc trò chuyện"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "several-chosen-collections-combined"
+action = "A có bộ riêng \"Ghi chú X\" (chưa xuất bản gì) và bộ riêng \"Ghi chú Y\" có một tài liệu tiêu đề \"Liều ZQXYDOC\" (nội dung \"Paracetamol người lớn uống 500 mg mỗi 6 giờ.\") đã xuất bản (bấm Xuất bản trong app rồi chờ xuất bản xong; có thể gọi POST /api/v1/__e2e/jobs/drain để chờ). Đối chứng: trong cuộc trò chuyện mới A chọn chỉ bộ \"Ghi chú Y\" và hỏi \"Liều paracetamol cho người lớn là bao nhiêu?\"; câu trả lời phải có trích dẫn [1] mà thẻ trích dẫn (rê chuột vào [1]) hoặc danh sách nguồn ghi tài liệu Liều ZQXYDOC. Rồi mở cuộc trò chuyện mới khác, chọn cả hai bộ (chọn \"Ghi chú X\" trước, rồi \"Ghi chú Y\") và hỏi cùng câu; rê chuột vào [1] hoặc mở danh sách nguồn của câu trả lời này"
+expect = "khi chỉ chọn Ghi chú Y, câu trả lời trích tài liệu Liều ZQXYDOC; khi chọn cả hai bộ, câu trả lời vẫn có trích dẫn [1] và nguồn được trích là tài liệu Liều ZQXYDOC của bộ Ghi chú Y (không phải nguồn hệ thống), vì trợ lý tìm trong mọi bộ đã chọn; không có trích dẫn, hoặc trích nguồn khác, thì không đạt"
+kind = "text_present"
+value = "Liều ZQXYDOC"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "left-organization-collection-dropped"
+action = "A tạo một tổ chức, tạo bộ tài liệu của tổ chức tên \"Phác đồ khoa Z\" để mức hiển thị trong tổ chức, thêm một tài liệu và xuất bản (bấm Xuất bản trong app rồi chờ xuất bản xong; có thể gọi POST /api/v1/__e2e/jobs/drain để chờ); A mời B vào tổ chức với vai trò thành viên, B tham gia. B mở cuộc trò chuyện mới, chọn chỉ bộ \"Phác đồ khoa Z\" và hỏi một câu về liều thuốc (câu trả lời có nguồn trích dẫn); sau đó B rời tổ chức và hỏi tiếp trong cuộc trò chuyện đó"
+expect = "câu trả lời sau khi B rời tổ chức không có nguồn trích dẫn: lựa chọn cũ không cho B tìm tiếp trong bộ của tổ chức, và trợ lý không chuyển sang tìm trong tất cả"
+kind = "text_absent"
+value = "dấu trích dẫn nguồn [1] trong câu trả lời sau khi B rời tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "choice-kept-after-rename"
+action = "A chọn chỉ bộ \"Ghi chú X\" trong một cuộc trò chuyện đã có câu hỏi, đổi tên cuộc trò chuyện đó, tải lại trang, mở lại cuộc trò chuyện và hỏi tiếp một câu về liều thuốc"
+expect = "bộ \"Ghi chú X\" vẫn được chọn và câu trả lời không có nguồn trích dẫn"
+kind = "persists"
+value = "lựa chọn chỉ bộ \"Ghi chú X\" còn nguyên sau khi đổi tên cuộc trò chuyện (vẫn hiện là đang chọn, câu trả lời mới không có dấu trích dẫn [1])"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "picker-lists-organization-collections"
+action = "A tạo một tổ chức và một bộ tài liệu của tổ chức tên \"Phác đồ khoa Z\", rồi mở cuộc trò chuyện mới và mở chỗ chọn bộ tài liệu trong khung chat"
+expect = "danh sách chọn có bộ \"Phác đồ khoa Z\" của tổ chức"
+kind = "text_present"
+value = "Phác đồ khoa Z"
+label = "intent"
+visibility = "smoke"
+surface = "ui"

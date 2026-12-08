@@ -1,0 +1,654 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "fb76c780c6d56e185daf1690da37e1bb92cc77bd30bd7e7f2017667880e4b4ef",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "owner-invites-member-by-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 wrote evidence files into a nested folder; v2 fixed the output path\n--- script_v1.py\n+++ script_v2.py\n@@ -19,9 +19,9 @@\n     invitee=f\"qa-inv-{uuid.uuid4().hex[:8]}@example.com\"\n     page.goto(f\"{B}/organizations/{oid}/members\"); page.wait_for_timeout(2000)\n     txt=page.inner_text(\"body\")\n-    page.screenshot(path=f\"{D}/{ID}/shot_v1.png\",full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\",full_page=True)\n     btns=[b.inner_text() for b in page.query_selector_all(\"button\")]\n-    open(f\"{D}/{ID}/page_v1.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n     for path in [\"invitations\",\"members/invitations\",\"invites\"]:\n         for m in [\"GET\",\"POST\"]:\n             u=f\"{B}/api/v1/organizations/{oid}/{path}\"\n@@ -29,5 +29,5 @@\n     for t in [\"invitations\",\"invitations/x\"]:\n         page.goto(f\"{B}/{t}\"); page.wait_for_timeout(1000); http.append((\"UI /\"+t,0,page.inner_text(\"body\")[:300]))\n     msgs=page.request.get(B+\"/api/v1/__e2e/outbox/messages\",params={\"to\":invitee}); http.append((\"outbox\",msgs.status,msgs.text()))\n-    open(f\"{D}/{ID}/http_v1.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n+    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n     print(\"done\",txt[:500])\n"
+          ],
+          "reasoning": "The operator created a fresh owner and organization (\"POST organizations -> 201 ... \\\"role\\\":\\\"owner\\\"\") and opened the organization's members page, so they reached the app's feature area. The page showed only the owner row and the buttons \"['O\\no\\nqa-o-a72aacf9@example.com', 'Toggle Sidebar', 'Đổi tên', 'Xoá tổ chức', 'Rời tổ chức', 'Thành viên', 'Bộ tài liệu', 'Nhật ký']\". There is no invite control, no email field, and no invitation list. The invitee email \"qa-inv-534b3e82@example.com\" appears nowhere on the page. Every invitation endpoint the operator tried returned an error: \"/invitations -> 404 NOT_FOUND\", \"/invites -> 404\", \"/members/invitations -> 405\". The UI routes /invitations and /invitations/x showed \"Không tìm thấy trang\" (page not found). The mail outbox was empty: \"outbox -> 200 []\". The app has no invite feature here, so B's email is never shown in an invitation list and no email with a link is sent. The assertion does not hold."
+        },
+        "invitee-previews-before-joining": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Owner and org 'Org b22f52cc' were created (POST /organizations -> 201). The invite attempt went to the app: POST /organizations/<id>/invitations -> 404 {\"code\":\"NOT_FOUND\"}. The members page showed 'no invite button, no invitation list'. Opening /invitations/faketoken123 showed 'Không tìm thấy trang / Trang bạn tìm không tồn tại hoặc đã bị xoá.' with 'no organization name or inviter name'. The invitation feature does not exist, so the organization name X is never shown on an invitation page."
+        },
+        "accept-joins-with-invited-role": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created organization X ('POST /organizations -> 201') and opened its Members tab. The tab shows only the owner row ('QA d2b556a0 (bạn) ... Chủ sở hữu') and, per the observations, 'there is no invite button, invite form, pending-invite list'. Every invitation endpoint returned 404: 'POST /organizations/<id>/invitations -> 404 NOT_FOUND', 'GET /invitations/abc -> 404'. The invite link page '/invitations/sometoken' shows 'Không tìm thấy trang'. So the app has no invitation feature: B could not be invited, could not accept, and never became a member of X. The assertion that B is still a member of X after accepting and reloading does not hold."
+        },
+        "revoked-link-stops-working": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed reading r.request on the Playwright APIResponse object (script error)\n--- script_v1.py\n+++ script_v2.py\n@@ -2,9 +2,9 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:42713\"; A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8]; o=f\"qa-o-{i}@example.com\"; d=f\"qa-d-{i}@example.com\"; pw=\"qa-mat-khau-\"+i\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(r):\n-    http.write(f\"{r.request.method} {r.url} {r.status}\\n{r.text()[:600]}\\n\\n\")\n+    http.write(f\"{r.url} {r.status}\\n{r.text()[:600]}\\n\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page(); rq=ctx.request\n     for e in (o,d):\n@@ -21,6 +21,6 @@\n     log(rq.get(A+\"/__e2e/outbox/messages\",params={\"to\":d}))\n     for tab in (\"\",\"/members\",\"/invitations\"):\n         pg.goto(B+f\"/organizations/{oid}{tab}\"); pg.wait_for_timeout(2500)\n-        t=pg.inner_text(\"body\"); open(\"page_v1.txt\",\"a\").write(f\"=== {tab}\\n{t}\\n\\n\")\n-        pg.screenshot(path=f\"shot{tab.replace('/','_')}_v1.png\",full_page=True)\n+        t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"a\").write(f\"=== {tab}\\n{t}\\n\\n\")\n+        pg.screenshot(path=f\"shot{tab.replace('/','_')}_v2.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "Owner O was registered and verified (register 201, verify 204), and org X was created (POST /organizations 201, role owner). The org page shows only \"Đổi tên\", \"Xoá tổ chức\", \"Rời tổ chức\" and the tabs \"Thành viên\", \"Bộ tài liệu\", \"Nhật ký\", with a members table containing only O. There is no invite button, no invitation list and no email field. POST /organizations/<id>/invitations returned 404 \"Not found\" and POST /organizations/<id>/members/invitations returned 405. The outbox for D's email is []. No invitation could be created and no email with a link was sent, so the required control step (invitation listed and email with link received) fails. The expectation states that without an invite feature or email the item fails, and a 404 for a missing feature is not a denial."
+        },
+        "member-invite-approval": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app: they created owner O and org X (\"POST /api/v1/organizations -> 201\") and opened the members tab. That tab showed only \"Tên Email Vai trò\" with the owner's own row. There was no invite control and no invitation list. The invitation endpoints returned \"POST .../invitations -> 404\" and \"GET .../invitations -> 404\" with code \"NOT_FOUND\". The text \"Chờ duyệt\" appears nowhere on the captured pages. The invite feature appears not to exist, so the assertion that \"Chờ duyệt\" is shown does not hold."
+        },
+        "wrong-account-acceptance": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a non-existent attribute of the response object\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:42713\"; API=B+\"/api/v1\"\n log=[]\n def rec(r):\n-    log.append(f\"{r.request.method} {r.url} -> {r.status} {r.text()[:300]}\")\n+    log.append(f\"{r.url} -> {r.status} {r.text()[:300]}\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); c=b.new_context(); pg=c.new_page()\n     e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n@@ -17,7 +17,7 @@\n     for path in [\"/\",\"/invitations/sometoken\",\"/organizations\",\"/settings\"]:\n         pg.goto(B+path); pg.wait_for_timeout(1500)\n         log.append(f\"UI {path} url={pg.url}\\n{pg.inner_text('body')[:600]}\")\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     log.append(\"outbox invite to unknown: \"+pg.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":\"qa-b@example.com\"}).text())\n     b.close()\n-open(\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); open(\"page_v1.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n+open(\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); open(\"page_v2.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n",
+            "# v2 -> v3: v3 added a view of the organization page to look for an invite control\n--- script_v2.py\n+++ script_v3.py\n@@ -1,23 +1,18 @@\n-import uuid, json\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:42713\"; API=B+\"/api/v1\"\n log=[]\n-def rec(r):\n-    log.append(f\"{r.url} -> {r.status} {r.text()[:300]}\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); c=b.new_context(); pg=c.new_page()\n     e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n-    rec(pg.request.post(API+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA\"}))\n+    pg.request.post(API+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA\"})\n     code=pg.request.get(API+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n-    rec(pg.request.post(API+\"/auth/email/verify\",data={\"email\":e,\"code\":code,\"password\":pw}))\n-    rec(pg.request.post(API+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}))\n-    rec(pg.request.get(API+\"/users/me\"))\n-    for path in [\"/organizations\",\"/orgs\",\"/invitations\",\"/organizations/invitations\",\"/invitations/sometoken\"]:\n-        rec(pg.request.get(API+path))\n-    for path in [\"/\",\"/invitations/sometoken\",\"/organizations\",\"/settings\"]:\n-        pg.goto(B+path); pg.wait_for_timeout(1500)\n-        log.append(f\"UI {path} url={pg.url}\\n{pg.inner_text('body')[:600]}\")\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n-    log.append(\"outbox invite to unknown: \"+pg.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":\"qa-b@example.com\"}).text())\n+    pg.request.post(API+\"/auth/email/verify\",data={\"email\":e,\"code\":code,\"password\":pw})\n+    pg.goto(B+\"/organizations\"); pg.wait_for_timeout(1500)\n+    pg.fill(\"input\",f\"Org {uuid.uuid4().hex[:5]}\"); pg.click(\"button:has-text('Tạo')\"); pg.wait_for_timeout(2000)\n+    log.append(\"after create url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    links=pg.locator(\"a[href*='organizations/']\")\n+    if links.count(): links.first.click(); pg.wait_for_timeout(2000); log.append(\"org page url=\"+pg.url+\"\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     b.close()\n-open(\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); open(\"page_v2.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n+open(\"page_v3.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "The operator registered and verified a user, then created an organization through the UI (\"after create url=.../organizations/034b84a5-...\"). The org page shows \"Org 9314e\", \"Chủ sở hữu\", \"Đổi tên\", \"Xoá tổ chức\", \"Rời tổ chức\", the tabs \"Thành viên / Bộ tài liệu / Nhật ký\" and a members table listing only \"QA (bạn)\". It shows no field or button to invite by email. Invitation endpoints and pages are missing: \"/api/v1/invitations -> 404\", \"/api/v1/invitations/sometoken -> 404\", and the UI at /invitations/sometoken shows \"Không tìm thấy trang\". No invite email was found (\"outbox invite to unknown: []\"). Because the app offers no invitation, neither E's refused attempt nor B's control acceptance could happen. The expectation says a missing invite function or missing email fails the item."
+        },
+        "duplicate-open-invite": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 wrote evidence files into a nested folder; v2 fixed the output path\n--- script_v1.py\n+++ script_v2.py\n@@ -19,9 +19,9 @@\n     invitee=f\"qa-inv-{uuid.uuid4().hex[:8]}@example.com\"\n     page.goto(f\"{B}/organizations/{oid}/members\"); page.wait_for_timeout(2000)\n     txt=page.inner_text(\"body\")\n-    page.screenshot(path=f\"{D}/{ID}/shot_v1.png\",full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\",full_page=True)\n     btns=[b.inner_text() for b in page.query_selector_all(\"button\")]\n-    open(f\"{D}/{ID}/page_v1.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n     for path in [\"invitations\",\"members/invitations\",\"invites\"]:\n         for m in [\"GET\",\"POST\"]:\n             u=f\"{B}/api/v1/organizations/{oid}/{path}\"\n@@ -29,5 +29,5 @@\n     for t in [\"invitations\",\"invitations/x\"]:\n         page.goto(f\"{B}/{t}\"); page.wait_for_timeout(1000); http.append((\"UI /\"+t,0,page.inner_text(\"body\")[:300]))\n     msgs=page.request.get(B+\"/api/v1/__e2e/outbox/messages\",params={\"to\":invitee}); http.append((\"outbox\",msgs.status,msgs.text()))\n-    open(f\"{D}/{ID}/http_v1.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n+    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n     print(\"done\",txt[:500])\n"
+          ],
+          "reasoning": "Owner reached /organizations/<id>/members; page BUTTONS: ['Đổi tên','Xoá tổ chức','Rời tổ chức','Thành viên','Bộ tài liệu','Nhật ký'] with no invite control or invitation list. POST .../invitations -> 404 NOT_FOUND, POST .../invites -> 404 NOT_FOUND, POST .../members/invitations -> 405; UI /invitations shows 'Không tìm thấy trang'; outbox -> []. The first invite could not be created because the feature does not exist, so the authorised step did not succeed and the 'denied' refusal of a duplicate open invite cannot be shown. A missing feature is a fail."
+        },
+        "inviting-existing-member": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The owner O was created and organization 'X ddce' was made (POST /organizations -> 201). The organization page shows only 'Tên Email Vai trò / O (bạn)' and the actions 'Đổi tên', 'Xoá tổ chức', 'Rời tổ chức'. It has no invite control, and /organizations and /settings have none either. Invite endpoint probes returned 'POST .../invitations -> 404 NOT_FOUND', '.../members/invitations -> 405', '.../invites -> 404'. The members list holds only the owner. So the control step (invite N, N accepts and joins X) could not succeed because the app has no invitation feature. The expectation says that without an invite feature this item fails, and a 404 for a missing feature is not a denial."
+        },
+        "editor-inviting-owner": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app as the owner of a freshly created org. The Members tab shows only a members table and a role dropdown, with \"no invite button, invite form, pending-invite list\". The invitation endpoints return 404: \"GET /organizations/<id>/invitations -> 404 NOT_FOUND\" and \"POST /organizations/<id>/invitations -> 404 NOT_FOUND\". The page /invitations/sometoken shows \"Không tìm thấy trang\". The invitation feature does not exist, so the control step (editor P inviting someone as an editor) cannot succeed. The 404 is a missing feature, not a role-based refusal, so the denied assertion is not met."
+        },
+        "outsider-invitation-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 wrote evidence files into a nested folder; v2 fixed the output path\n--- script_v1.py\n+++ script_v2.py\n@@ -19,9 +19,9 @@\n     invitee=f\"qa-inv-{uuid.uuid4().hex[:8]}@example.com\"\n     page.goto(f\"{B}/organizations/{oid}/members\"); page.wait_for_timeout(2000)\n     txt=page.inner_text(\"body\")\n-    page.screenshot(path=f\"{D}/{ID}/shot_v1.png\",full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\",full_page=True)\n     btns=[b.inner_text() for b in page.query_selector_all(\"button\")]\n-    open(f\"{D}/{ID}/page_v1.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n     for path in [\"invitations\",\"members/invitations\",\"invites\"]:\n         for m in [\"GET\",\"POST\"]:\n             u=f\"{B}/api/v1/organizations/{oid}/{path}\"\n@@ -29,5 +29,5 @@\n     for t in [\"invitations\",\"invitations/x\"]:\n         page.goto(f\"{B}/{t}\"); page.wait_for_timeout(1000); http.append((\"UI /\"+t,0,page.inner_text(\"body\")[:300]))\n     msgs=page.request.get(B+\"/api/v1/__e2e/outbox/messages\",params={\"to\":invitee}); http.append((\"outbox\",msgs.status,msgs.text()))\n-    open(f\"{D}/{ID}/http_v1.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n+    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n     print(\"done\",txt[:500])\n"
+          ],
+          "reasoning": "The operator reached the app: register 201, verify 204, organization created 201, and the owner's members page loaded ('Org c95f3e', 'Chủ sở hữu', members table with only the owner). The control step failed. The owner's own GET /organizations/<id>/invitations returned 404 NOT_FOUND, /invites returned 404, /members/invitations returned 405 METHOD_NOT_ALLOWED, and the UI routes /invitations and /invitations/x showed 'Không tìm thấy trang'. The page had no invite button, email field or invitation list. So O never saw X's invitations. The outsider step was never meaningfully run, and any refusal G got would come from the feature being missing, not from access control. The rules say a 404 because the feature does not exist is a fail, and a denied item needs the authorised control step to succeed."
+        },
+        "declined-invitation-link-closed": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 ran against a foreign helper module that replaced my shared helper file; v2 uses a uniquely named helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,3 +1,2 @@\n-import sys; sys.path.insert(0,'..'); sys.path.insert(0,'.')\n-from common import run\n-run('declined-invitation-link-closed',['/invitations/faketoken123'])\n+from qa5_helper import run\n+run('declined-invitation-link-closed',['/invitations/faketoken123'],'v2')\n"
+          ],
+          "reasoning": "The operator created owner O and organization X (\"POST /api/v1/organizations -> 201\") and opened the members page. That page showed only the owner's row (\"Tên Email Vai trò / Owner e2a9af94 (bạn)\"), with no invite button. The invitation endpoints all returned 404: \"POST /organizations/<id>/invitations -> 404 ... code NOT_FOUND\", and GET/DELETE also returned 404. The invitation page route showed \"Không tìm thấy trang ... Trang bạn tìm không tồn tại hoặc đã bị xoá.\", and \"'Lời mời không còn hiệu lực' did not appear\". The app has no invitation feature that can be found, so the required text was never shown. Under the rules, a missing feature or endpoint is a fail."
+        },
+        "resend-replaces-old-link": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app: org created 'POST /organizations -> 201' and members page loaded. The invitation feature is missing: 'POST /organizations/1d0067ec-.../invitations -> 404 NOT_FOUND', 'GET /invitations/abc -> 404', the UI /invitations/sometoken shows 'Không tìm thấy trang', and the Members tab has 'no invite button, invite form, pending-invite list'. No invitation could be sent, resent, or accepted, so the authorised step (accepting via the new link) never happened. A 404 from a missing feature is a fail, not a denial."
+        },
+        "preview-hides-full-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 wrote evidence files into a nested folder; v2 fixed the output path\n--- script_v1.py\n+++ script_v2.py\n@@ -19,9 +19,9 @@\n     invitee=f\"qa-inv-{uuid.uuid4().hex[:8]}@example.com\"\n     page.goto(f\"{B}/organizations/{oid}/members\"); page.wait_for_timeout(2000)\n     txt=page.inner_text(\"body\")\n-    page.screenshot(path=f\"{D}/{ID}/shot_v1.png\",full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\",full_page=True)\n     btns=[b.inner_text() for b in page.query_selector_all(\"button\")]\n-    open(f\"{D}/{ID}/page_v1.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n+    open(f\"{D}/page_v2.txt\",\"w\").write(txt+\"\\n\\nBUTTONS: \"+repr(btns)+\"\\nINVITEE: \"+invitee)\n     for path in [\"invitations\",\"members/invitations\",\"invites\"]:\n         for m in [\"GET\",\"POST\"]:\n             u=f\"{B}/api/v1/organizations/{oid}/{path}\"\n@@ -29,5 +29,5 @@\n     for t in [\"invitations\",\"invitations/x\"]:\n         page.goto(f\"{B}/{t}\"); page.wait_for_timeout(1000); http.append((\"UI /\"+t,0,page.inner_text(\"body\")[:300]))\n     msgs=page.request.get(B+\"/api/v1/__e2e/outbox/messages\",params={\"to\":invitee}); http.append((\"outbox\",msgs.status,msgs.text()))\n-    open(f\"{D}/{ID}/http_v1.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n+    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(f\"{a} -> {b} {c}\" for a,b,c in http))\n     print(\"done\",txt[:500])\n"
+          ],
+          "reasoning": "The operator reached the app and was signed in as owner O. The org members page loaded with 'Org be808c', 'Chủ sở hữu', and the buttons ['Đổi tên', 'Xoá tổ chức', 'Rời tổ chức', 'Thành viên', 'Bộ tài liệu', 'Nhật ký']. It had no invite control. The invitation endpoints all failed: '/invitations -> 404 NOT_FOUND', '/invites -> 404 NOT_FOUND', '/members/invitations -> 405'. The UI routes '/invitations' and '/invitations/x' showed 'Không tìm thấy trang'. The outbox for the invitee was 'outbox -> 200 []', so no invitation link was ever sent. The required control check (a preview page showing org name X) therefore cannot be met; the assertion says that if the preview does not show it, the item fails. The app has no invitation or preview feature, which counts as a fail, not as absence of the email."
+        },
+        "member-revokes-others-invitation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app: they created an organization (POST /organizations -> 201) and opened the members page, which shows only \"Tên Email Vai trò\" with the owner's row. There is no invite button and no invitation list. Calls to the invitation feature made with the owner session all returned 404 NOT_FOUND: \"POST .../invitations -> 404\", \"GET .../invitations -> 404\", \"DELETE .../invitations/<id> -> 404\". The control step (M revoking their own invitation) could not succeed because the invitation and revoke feature does not exist, even for the owner. A 404 from a missing feature is not a denial, so the assertion does not hold."
+        },
+        "rejected-pending-invite-no-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app: the account was created and verified, and the organization was created (`POST /organizations -> 201`). The invitation feature does not exist. `GET /organizations/<id>/invitations -> 404` and `POST /organizations/<id>/invitations -> 404 NOT_FOUND`. The invitation page shows \"Không tìm thấy trang\". The observations say the Members tab has \"no invite button, invite form, pending-invite list or approval control\". So the authorised control step (inviting L and approving that invitation) was never possible, and no refusal of K's invitation could be shown. A 404 caused by a missing feature counts as a fail, not a denial."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "owner-invites-member-by-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 clicked Mời before the page was ready so no POST was sent; v2 waits longer and uses exact-name button\n--- script_v1.py\n+++ script_v2.py\n@@ -10,11 +10,11 @@\n     br=p.chromium.launch(); page=br.new_page(); http=[]\n     page.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n     ui_login(page,oe); ui_invite(page,org[\"id\"],B)\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     t=page.inner_text(\"body\"); page.reload(); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(1500)\n-    w(\"page_v1.txt\",\"AFTER INVITE\\n\"+t+\"\\n\\nAFTER RELOAD\\n\"+page.inner_text(\"body\"))\n+    w(\"page_v2.txt\",\"AFTER INVITE\\n\"+t+\"\\n\\nAFTER RELOAD\\n\"+page.inner_text(\"body\"))\n     print(\"email shown after invite:\",B in t)\n     br.close()\n m=messages(c,B)\n-w(\"http_v1.txt\",\"\\n\".join(http)+\"\\n\\nB=\"+B+\"\\nOUTBOX:\\n\"+json.dumps(m,ensure_ascii=False,indent=1))\n+w(\"http_v2.txt\",\"\\n\".join(http)+\"\\n\\nB=\"+B+\"\\nOUTBOX:\\n\"+json.dumps(m,ensure_ascii=False,indent=1))\n print(B,m)\n"
+          ],
+          "reasoning": "In attempt v2, owner O (new account, new org 'Org ae94e2') submitted B's email through the invitations page. The request 'POST .../organizations/d9930209-.../invitations 201' succeeded. page_v2.txt shows 'Đã gửi lời mời.' followed by 'qa-b-621111c3@example.com' and 'Đã gửi' in the invitations list after the invite, and the same email is still listed after reload. The outbox holds an email to qa-b-621111c3@example.com with subject 'Lời mời tham gia Org ae94e2 trên ViPharmind' and the link 'http://localhost:3000/invitations/v7ZIQ9...'. Attempt v1 sent no POST because the click happened before the page had finished loading; v2 waited longer and completed the action. B's email is shown, which meets the assertion."
+        },
+        "invitee-previews-before-joining": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used the localhost:3000 link host from the email, which refused connections, and cookie login lacked the CSRF header; v2 opens the link path on the app origin and sends the CSRF header\n--- script_v1.py\n+++ script_v2.py\n@@ -1,15 +1,15 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/fbd77cc5c575/tester\")\n from qa_h_invites import *\n D=ROOT+\"invitee-previews-before-joining/\"\n-http=Log(D+\"http_v1.txt\")\n+http=Log(D+\"http_v2.txt\")\n with sync_playwright() as p:\n     b=p.chromium.launch()\n     o=setup_org(b,http,\"1\")\n     bemail=f\"qa-b-{rid()}@example.com\"\n     invite(o,o[\"org\"][\"id\"],bemail,http,\"invite B\")\n-    open(D+\"messages_v1.txt\",\"w\").write(json.dumps(messages(bemail),ensure_ascii=False,indent=1))\n+    open(D+\"messages_v2.txt\",\"w\").write(json.dumps(messages(bemail),ensure_ascii=False,indent=1))\n     link=link_from(bemail); http.w(\"link\",link)\n     ctx=b.new_context(base_url=BASE,locale=\"vi-VN\"); pg=ctx.new_page()\n     pg.goto(full(link)); pg.wait_for_timeout(2500)\n-    t=pg.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(f\"org={o['org']['name']} owner={o['display_name']}\\n\"+t)\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True); print(t)\n+    t=pg.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(f\"org={o['org']['name']} owner={o['display_name']}\\n\"+t)\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True); print(t)\n"
+          ],
+          "reasoning": "In v2, owner QAo1023d70fe created org \"Org16d9ae3cb\" (201) and invited fresh email qa-b-27d8a8ae@example.com (201, status \"sent\"). The invitation path /invitations/U7fYPJFzkh9WtHgCYGL0ZTRJhWJnJQfBN-2MkvorT4c was opened in a logged-out context, and page_v2.txt shows: \"Lời mời tham gia tổ chức\" / \"QAo1023d70fe mời bạn tham gia Org16d9ae3cb với vai trò Thành viên.\" with buttons \"Đăng nhập để nhận lời mời\" and \"Tạo tài khoản\". The tester-created org name Org16d9ae3cb is visible before acceptance, so the assertion holds."
+        },
+        "accept-joins-with-invited-role": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After acceptance, B's fresh load of the organizations list showed \"Org-Accept\" with \"2 thành viên\". Fetching the list again as B returned 200 with [{\"name\":\"Org-Accept\",\"role\":\"member\",\"member_count\":2}]. The freshly loaded members tab listed \"qa-b-c480d000 (bạn)\tqa-b-c480d000@example.com\tThành viên\" next to the owner \"qa-o-eab54913 ... Chủ sở hữu\". The members API also returned B's user_id with \"role\":\"member\". B was invited at the same email B logged in with (qa-b-c480d000@example.com). The membership was still there after reload and a fresh fetch, so it persists."
+        },
+        "revoked-link-stops-working": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: after the owner clicked \"Mời\", the page showed \"Đã gửi lời mời.\" and a list row with \"qa-invitee-270909e7@example.com\" and \"Đã gửi\". The outbox has an email \"Lời mời tham gia Org X 40756 trên ViPharmind\" with the link \"http://localhost:3000/invitations/Yth0pVygAIWmMdyKhWb2Kf48S9XR_JN6N9kxIeeKIpc\". After \"Thu hồi\" the badge became \"Đã thu hồi\" and the list API shows \"status\":\"revoked\". Attempt: the invitee, signed in (GET /users/me 200), opened the link and the page showed only \"Lời mời không còn hiệu lực. Hãy nhờ người mời gửi lại.\" with no accept button. A direct POST accept returned 409 INVITATION_NOT_PENDING (\"the invitation is no longer open\"). The invitee's org list is [] and GET on org X returns 404. The control step succeeded and the accept on the revoked invitation was refused, so D did not join X."
+        },
+        "member-invite-approval": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The M invitations tab in page_v1.txt shows \"qa-c-df94d465@example.com\" with the badge \"Chờ duyệt\" and \"Thành viên · QAm20ce9d169\". Before approval the page records \"C messages before approval: []\", so C had not received an email. In O's tab the same row showed \"Chờ duyệt\" with \"Duyệt\"/\"Từ chối\". After O approved, the row showed \"Đã gửi\", and C's outbox held one email with the subject \"Lời mời tham gia Org2f607cf15 trên ViPharmind\". The value text \"Chờ duyệt\" was shown to M, and the full expectation holds."
+        },
+        "wrong-account-acceptance": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: registration lowercases emails, so the outbox code lookup missed in v1; v2 uses lowercase emails\n--- script_v1.py\n+++ script_v2.py\n@@ -1,13 +1,13 @@\n import json, uuid, re\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:33161\"; A=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def rec(m,u,r):\n     log.write(f\"{m} {u} -> {r.status} {r.text()[:600]}\\n\"); log.flush()\n def csrf(ctx):\n     return {\"x-csrftoken\": next((c[\"value\"] for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"),\"\")}\n def mkuser(p,tag):\n-    i=uuid.uuid4().hex[:8]; u=dict(email=f\"qa-{tag}-{i}@example.com\",password=f\"qa-mat-khau-{i}\",name=f\"QA {tag} {i}\")\n+    i=uuid.uuid4().hex[:8]; u=dict(email=f\"qa-{tag.lower()}-{i}@example.com\",password=f\"qa-mat-khau-{i}\",name=f\"QA {tag} {i}\")\n     r=p.request.post(A+\"/auth/register\",data=dict(email=u[\"email\"],password=u[\"password\"],display_name=u[\"name\"])); rec(\"POST\",\"register \"+tag,r)\n     code=p.request.get(A+\"/__e2e/outbox/code\",params=dict(to=u[\"email\"])).json()[\"code\"]\n     r=p.request.post(A+\"/auth/email/verify\",data=dict(email=u[\"email\"],code=code,password=u[\"password\"])); rec(\"POST\",\"verify \"+tag,r)\n@@ -35,18 +35,18 @@\n     # E\n     c,pe=ctxs[\"E\"]\n     pe.goto(B+path); pe.wait_for_timeout(1500)\n-    open(\"page_E_before_v1.txt\",\"w\").write(pe.inner_text(\"body\"))\n+    open(\"page_E_before_v2.txt\",\"w\").write(pe.inner_text(\"body\"))\n     pe.on(\"response\",lambda r:log.write(f\"E resp {r.request.method} {r.url} {r.status} {r.text()[:300] if '/api/' in r.url else ''}\\n\"))\n     pe.get_by_role(\"button\",name=\"Tham gia\").click(); pe.wait_for_timeout(2000)\n-    open(\"page_E_v1.txt\",\"w\").write(pe.inner_text(\"body\")); pe.screenshot(path=\"shot_E_v1.png\",full_page=True)\n-    pe.reload(); pe.wait_for_timeout(1500); open(\"page_E_reload_v1.txt\",\"w\").write(pe.inner_text(\"body\"))\n+    open(\"page_E_v2.txt\",\"w\").write(pe.inner_text(\"body\")); pe.screenshot(path=\"shot_E_v2.png\",full_page=True)\n+    pe.reload(); pe.wait_for_timeout(1500); open(\"page_E_reload_v2.txt\",\"w\").write(pe.inner_text(\"body\"))\n     r=pe.request.get(A+f\"/organizations/{oid}\"); rec(\"GET\",\"E org view\",r)\n     r=p.request.get(A+f\"/organizations/{oid}/members\"); rec(\"GET\",\"O members after E\",r)\n     # B\n     c,pb=ctxs[\"B\"]\n     pb.goto(B+path); pb.wait_for_timeout(1500)\n     pb.get_by_role(\"button\",name=\"Tham gia\").click(); pb.wait_for_timeout(2500)\n-    open(\"page_B_v1.txt\",\"w\").write(pb.inner_text(\"body\")); pb.screenshot(path=\"shot_B_v1.png\",full_page=True)\n+    open(\"page_B_v2.txt\",\"w\").write(pb.inner_text(\"body\")); pb.screenshot(path=\"shot_B_v2.png\",full_page=True)\n     print(pb.url)\n     r=p.request.get(A+f\"/organizations/{oid}/members\"); rec(\"GET\",\"O members after B\",r)\n     br.close()\n"
+          ],
+          "reasoning": "O created org X (201) and invited B's email (201); the invite email to qa-b-abcf79c7@example.com contained link /invitations/bwYC.... E (signed in, /users/me shows qa-e-ad58a132@example.com) opened it and clicked \"Tham gia\": POST .../accept -> 409 INVITATION_EMAIL_MISMATCH, and the page showed \"Lời mời này dành cho q**@example.com, nhưng bạn đang đăng nhập bằng tài khoản khác.\" After that, GET org as E -> 404 and \"GET O members after E\" listed only O. Control: B opened the same link and accepted. page_B_v2 shows Org X with members \"QA O 9a402283 ... Chủ sở hữu\" and \"QA B abcf79c7 (bạn) ... Thành viên\", and \"GET O members after B\" includes B. E's attempt was refused and E did not join X, while the authorised control step succeeded."
+        },
+        "duplicate-open-invite": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 clicked Mời before the page was ready so no POST was sent; v2 waits longer and uses exact-name button\n--- script_v1.py\n+++ script_v2.py\n@@ -16,10 +16,10 @@\n     page.on(\"response\",on)\n     ui_login(page,oe); ui_invite(page,org[\"id\"],F)\n     t1=page.inner_text(\"body\")\n-    page.fill(\"#invite-email\",F); page.click('button:has-text(\"Mời\")'); page.wait_for_timeout(2000)\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n-    w(\"page_v1.txt\",\"AFTER FIRST\\n\"+t1+\"\\n\\nAFTER SECOND\\n\"+page.inner_text(\"body\"))\n+    page.fill(\"#invite-email\",F); page.get_by_role(\"button\",name=\"Mời\",exact=True).click(); page.wait_for_timeout(2000)\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    w(\"page_v2.txt\",\"AFTER FIRST\\n\"+t1+\"\\n\\nAFTER SECOND\\n\"+page.inner_text(\"body\"))\n     br.close()\n m=messages(c,F); st,l=c.req(\"GET\",f\"/organizations/{org['id']}/invitations\")\n-w(\"http_v1.txt\",\"\\n\".join(http)+\"\\n\\nF=\"+F+\"\\nOUTBOX:\\n\"+json.dumps(m,ensure_ascii=False,indent=1)+\"\\nLIST:\\n\"+json.dumps(l,indent=1))\n+w(\"http_v2.txt\",\"\\n\".join(http)+\"\\n\\nF=\"+F+\"\\nOUTBOX:\\n\"+json.dumps(m,ensure_ascii=False,indent=1)+\"\\nLIST:\\n\"+json.dumps(l,indent=1))\n print(F,len(m),len(l))\n"
+          ],
+          "reasoning": "v2: first invite \"POST .../invitations 201 ... \\\"status\\\":\\\"sent\\\"\" and the list shows it (\"qa-f-9aff7e27@example.com / Đã gửi\"). Second invite to the same email: \"POST .../invitations 409 ... \\\"title\\\":\\\"Invitation already open\\\" ... \\\"code\\\":\\\"INVITATION_ALREADY_OPEN\\\"\". The UI shows \"Email này đã có một lời mời đang chờ.\" OUTBOX for F has exactly one email, and LIST has one entry. The authorised first invite succeeded, and re-inviting an email that already has an open invitation was refused, so F received only one email, as expected."
+        },
+        "inviting-existing-member": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: first invite POST returned 201 \"status\":\"sent\", page showed \"Đã gửi lời mời.\", N received \"Lời mời tham gia Org e1701b trên ViPharmind\", and after accepting N's page lists \"QA 08f54592 (bạn) ... Thành viên\". Re-inviting N's email returned 409 \"code\":\"ALREADY_MEMBER\" and the form showed \"Người này đã là thành viên.\"; N's outbox after the second invite has \"count 2\" (verification + first invite only), so no new invitation email was sent. The re-invite of a current member was refused."
+        },
+        "editor-inviting-owner": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after P invited a new email as editor via the UI, the page showed \"Đã gửi lời mời.\" and a row \"qa-e1-3db075d4@example.com Đã gửi Biên tập viên · qa-p-deabcbdf\". Unauthorised attempt refused: P's role select offered only ['Thành viên', 'Biên tập viên'] (no Chủ sở hữu), and P's POST /invitations with role owner returned \"403 ... \\\"detail\\\":\\\"you cannot invite someone as owner\\\",\\\"code\\\":\\\"FORBIDDEN_ROLE\\\"\". Editor can invite editors but is denied inviting owners."
+        },
+        "outsider-invitation-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: 'OWNER list: 200' returned X's invitation with email 'qa-inv-91b5b0dd@example.com', so the endpoint exists and works for O. Unauthorised attempt: 'OUTSIDER G list: 404 {... \"title\": \"Organization not found\" ... \"code\": \"ORGANIZATION_NOT_FOUND\"}' and 'contains invited email: False'. The same endpoint answered O with 200, so G's 404 is a refusal that hides the organization from a non-member, not a missing feature. G was refused and saw none of X's invited emails, as the expectation requires."
+        },
+        "declined-invitation-link-closed": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "H, logged in with the invited email, opened the link (preview GET 200, page showed the invitation with \"Tham gia\" / \"Từ chối\"). H clicked decline (POST .../decline 204, page showed \"Bạn đã từ chối lời mời.\"). After reloading the same URL the page showed \"Lời mời không còn hiệu lực. Hãy nhờ người mời gửi lại.\" That contains the asserted text \"Lời mời không còn hiệu lực\". The rest of the expectation also holds: H's GET /organizations returned [], a direct accept returned 409 INVITATION_NOT_PENDING, and O's list shows status \"declined\"."
+        },
+        "resend-replaces-old-link": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after O clicked \"Gửi lại\", R's outbox held 2 emails with different tokens (\"invitation emails before resend: 1, after: 2\"), and R joined via the newest link (\"R orgs after new link: 200 [{... 'name': 'Org-Resend', 'role': 'member' ...}]\", with the member list showing \"qa-r-b83f8f86 (bạn) ... Thành viên\"). Unauthorised attempt was refused: the old link showed \"Lời mời không còn hiệu lực. Hãy nhờ người mời gửi lại.\" with no \"Tham gia\" button, and \"R orgs after old link: 200 []\", so the change did not happen. The old link was refused and the new link was accepted, which matches the denied assertion."
+        },
+        "preview-hides-full-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A logged-out session opened the invitation link: GET /api/v1/users/me returned 401, and the preview page shows the organisation name (\"QA qa-owner mời bạn tham gia Org 2359cf với vai trò Thành viên.\"), so the control check succeeds. B2's full email is \"qa-b2-995117e7@example.com\". The page shows only the masked form (\"Lời mời gửi tới q**@example.com.\"), and the log records \"B2 full email present in text: False\" and \"B2 present in HTML: False\". The API response likewise contains only \"email_hint\":\"q**@example.com\". The full email is not shown to the user."
+        },
+        "member-revokes-others-invitation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: \"M revokes own J1: POST .../invitations/8aec1b5e.../revoke -> 200 {... \"status\":\"revoked\"...}\". In the UI, M's Lời mời tab listed only J1 (\"Đã thu hồi\"), and the buttons were only \"Toggle Sidebar\", \"Rời tổ chức\", \"Mời\". There was no row for J2 and no revoke control. The direct call M made to the same revoke operation with J2's id from O's list was refused: \"-> 403 {... \\\"detail\\\":\\\"you cannot revoke this invitation\\\",\\\"code\\\":\\\"FORBIDDEN_ROLE\\\"}\". Afterwards O's list still shows J2 \"status\":\"sent\", and the preview of J2's link returned 200. So M could revoke their own invitation, was refused when revoking O's, and J2's invitation remains valid."
+        },
+        "rejected-pending-invite-no-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after O approved L's invitation, the reloaded list shows \"qa-l-1cc1e25c@example.com Đã gửi\", and L's outbox contains \"Lời mời tham gia Org-Reject trên ViPharmind\" with an invitation link. The refusal also holds: after O clicked \"Từ chối\", the reloaded list shows \"qa-k-60dafa68@example.com Không duyệt\" with no Duyệt/Từ chối controls left. The API reports K \"status\":\"rejected\". K's outbox contains only \"Mã xác minh email ViPharmind\" and no invitation mail. So sending an invitation to K after rejection did not happen, and K's invitation is closed rather than pending."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 15,
+      "all_pass": true
+    },
+    "mutant-accept-ignores-email": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "wrong-account-acceptance": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The invitation was sent to B's email (\"POST invite -> 201 ... \\\"email\\\":\\\"qa-b-efa561bb@example.com\\\"\"), and the email contained the link \"http://localhost:3000/invitations/EbSQ3e...\". E (qa-e-1e4c9487@example.com, a different email) opened that link and accepted: \"POST .../invitations/EbSQ3e.../accept -> 200\". The members list afterwards includes E: \"GET members after E_wrong -> 200 [... {\\\"email\\\":\\\"qa-e-1e4c9487@example.com\\\",\\\"role\\\":\\\"member\\\"...}]\". E's page shows \"QA qa-e-1e4 (bạn)\tqa-e-1e4c9487@example.com\tThành viên\" in X 096aac. In the control, B accepted successfully on a fresh org (accept -> 200, B listed as \"Thành viên\"), but E was not refused. E became a member of X using B's link, so the denial did not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-decline-keeps-link-open": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "declined-invitation-link-closed": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed: H opened the invite link, clicked \"Từ chối\", and \"POST .../decline 204\" was followed by the page \"Bạn đã từ chối lời mời.\" The same URL was then reloaded: \"GET /api/v1/invitations/<token> 200\". The reloaded page (page_v2.txt) shows \"Lời mời tham gia tổ chức ... Lời mời gửi tới q**@example.com. Tham gia / Từ chối\". That is the original invitation with the accept and decline buttons still offered. The text \"Lời mời không còn hiệu lực\" does not appear. The page does not say the invitation is no longer valid, which contradicts the expectation."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-invites-existing-member": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "inviting-existing-member": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed in my logging helper (APIResponse has no .request attribute); v2 fixes the logging only\n--- script_v1.py\n+++ script_v2.py\n@@ -6,7 +6,7 @@\n def log(r,label=\"\"):\n     try: body=r.text()[:600]\n     except Exception: body=\"?\"\n-    http.append(f\"{label} {r.request.method} {r.url} -> {r.status} {body}\")\n+    http.append(f\"{label} {getattr(getattr(r,\"request\",None),\"method\",\"\")} {r.url} -> {r.status} {body}\")\n def mk():\n     i=uuid.uuid4().hex[:8]; return dict(email=f\"qa-{i}@example.com\",password=f\"qa-mat-khau-{i}\",name=f\"QA {i}\")\n def reg(req,u):\n"
+          ],
+          "reasoning": "The control step succeeded: after the first invite the page showed \"Đã gửi lời mời.\", N's members view listed \"QA e13b8228 (bạn) qa-e13b8228@example.com Thành viên\", and the first invitation became status \"accepted\". The second invite to N's email, sent while N was already a member, was not refused: \"reinvite POST .../invitations -> 201 {... \\\"status\\\":\\\"sent\\\" ...}\". The page again showed \"Đã gửi lời mời.\" with a new \"Đã gửi\" row offering \"Gửi lại\"/\"Thu hồi\". The email count went from 2 to 3: \"messages to invitee before reinvite: 2; after: 3\", including a second invitation email with a new token. The assertion expects this re-invite to be denied and no extra email to be sent, so it does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-member-revokes-any-invitation": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "member-revokes-others-invitation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: script v1 crashed with UnboundLocalError from a local import of urllib.parse shadowing urllib\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n-import json, re, uuid, urllib.request, urllib.error, http.cookiejar\n+import urllib.parse, json, re, uuid, urllib.request, urllib.error, http.cookiejar\n B=\"http://127.0.0.1:57827/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n class C:\n     def __init__(s):\n         s.cj=http.cookiejar.CookieJar()\n@@ -10,7 +10,7 @@\n         b=None\n         if data is not None: b=json.dumps(data).encode(); h[\"Content-Type\"]=\"application/json\"\n         if form is not None:\n-            import urllib.parse; b=urllib.parse.urlencode(form).encode(); h[\"Content-Type\"]=\"application/x-www-form-urlencoded\"\n+            b=urllib.parse.urlencode(form).encode(); h[\"Content-Type\"]=\"application/x-www-form-urlencoded\"\n         for c in s.cj:\n             if c.name==\"csrftoken\": h[\"x-csrftoken\"]=c.value\n         r=urllib.request.Request(B+p,data=b,method=m,headers=h)\n"
+          ],
+          "reasoning": "The control step succeeded. M's revoke of their own J1 invitation returned \"200 ... status \\\"revoked\\\"\". M's direct call to the same revoke operation on O's J2 invitation was not refused. It returned \"POST .../invitations/265c1bec-.../revoke -> 200 {... \\\"status\\\":\\\"revoked\\\",\\\"invited_by\\\":\\\"c4fbffdc-...\\\" (O)}\". O's list afterwards shows the J2 invitation with \"status\\\":\\\"revoked\\\"\", so it is no longer valid. A regular member was able to revoke an invitation sent by someone else, which contradicts the expectation and the denied assertion."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-preview-shows-full-email": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "preview-hides-full-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: the emailed link points to localhost:3000 which is not reachable, so the same /invitations/<token> path was opened on the app origin\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid,json,re,urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45447\"; A=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def L(*a):\n     s=\" \".join(str(x) for x in a); print(s); log.write(s+\"\\n\")\n def reg(ctx,email):\n@@ -24,11 +24,11 @@\n     r=ctx.post(A+f\"/organizations/{oid}/invitations\",data={\"email\":b,\"role\":\"member\"},headers=csrf(ctx)); L(\"invite\",r.status,r.text())\n     ms=json.loads(urllib.request.urlopen(A+\"/__e2e/outbox/messages?to=\"+b).read()); L(\"messages\",json.dumps(ms,ensure_ascii=False))\n     m=re.search(r\"https?://\\S+|/invitations/\\S+\",ms[-1][\"text\"]); link=m.group(0)\n-    if link.startswith(\"/\"): link=B+link\n+    link=B+\"/invitations/\"+link.split(\"/invitations/\")[1]\n     L(\"link\",link)\n     pg=br.new_context().new_page()\n     pg.on(\"response\",lambda r:L(\"resp\",r.request.method,r.url,r.status,r.text()[:500] if \"/api/\" in r.url else \"\"))\n     pg.goto(link); pg.wait_for_timeout(3000)\n-    t=pg.inner_text(\"body\"); open(\"page_v1.txt\",\"w\").write(t); L(\"PAGE\",t)\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"w\").write(t); L(\"PAGE\",t)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     L(\"full email in text:\",b in t, \"full email in html:\", b in pg.content())\n"
+          ],
+          "reasoning": "In v2, a logged-out context (GET /api/v1/users/me 401) opened /invitations/kC9Ad0KltoNWH0TWD_w1iV-y2YdH5BP4CpCrK1XKwLI. The control holds: the page shows 'QA mời bạn tham gia Org X 37db4f92 với vai trò Thành viên.' The page also shows 'Lời mời gửi tới qa-b2-37db4f92.person@example.com.' and the log says 'full email in text: True full email in html: True'. B2's full email (the invited address 'qa-b2-37db4f92.person@example.com') is shown to an unauthenticated visitor instead of being masked or omitted, so text_absent does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-reject-still-sends-email": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "rejected-pending-invite-no-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "O clicked \"Từ chối\" on K's row and the list (also after reload) shows \"qa-150fabb7-k@example.com Không duyệt\", so the rejection step happened. But the outbox, checked after the approve/reject clicks, shows K received an invitation email: \"GET outbox/messages?to=qa-150fabb7-k@example.com -> 200 [{... \"subject\":\"Lời mời tham gia X 150fabb7 trên ViPharmind\", ... \"Mở liên kết để nhận lời mời: http://localhost:3000/invitations/4lZhmvxAP_...\"}]\". L also got an email, so the control step worked. The expectation is that K receives no invitation email at all. K did get one with a working-looking invitation link, so sending the invitation to K was not prevented. Whenever it was sent, the outcome contradicts the expectation."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-resend-keeps-old-link": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "resend-replaces-old-link": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed parsing the verification-code email, which has no invitation link; v2 filters to messages with an invitation link\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:48251\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/ca304125ff4b/tester/resend-replaces-old-link/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def rec(m,u,r):\n     log.write(f\"{m} {u} -> {r.status} {r.text()[:600]}\\n\"); log.flush()\n def mk(p,tag):\n@@ -27,14 +27,14 @@\n     r=o.post(f\"{A}/organizations/{org}/invitations/{inv}/resend\",headers=hdr(o)); rec(\"POST\",\"resend\",r)\n     msgs=o.get(A+\"/__e2e/outbox/messages\",params={\"to\":re_}).json()\n     log.write(\"MESSAGES \"+json.dumps(msgs,ensure_ascii=False)+\"\\n\")\n-    toks=[re.search(r\"/invitations/([A-Za-z0-9_-]+)\",m[\"text\"]).group(1) for m in msgs]\n+    toks=[x.group(1) for x in (re.search(r\"/invitations/([A-Za-z0-9_-]+)\",m[\"text\"]) for m in msgs) if x]\n     print(len(msgs),toks)\n     br=p.chromium.launch(); pg=br.new_page()\n     pg.on(\"response\",lambda r:(log.write(f\"BROWSER {r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url else None))\n     pg.goto(B+\"/login\"); \n     pg.request.post(A+\"/auth/cookie/login\",form={\"username\":re_,\"password\":rpw})\n     pg.request.get(A+\"/users/me\")\n-    out=open(D+\"page_v1.txt\",\"w\")\n+    out=open(D+\"page_v2.txt\",\"w\")\n     for i,(label,t) in enumerate([(\"OLD\",toks[0]),(\"NEW\",toks[-1])]):\n         pg.goto(f\"{B}/invitations/{t}\"); pg.wait_for_timeout(1500)\n         out.write(f\"--- {label} before click ---\\n\"+pg.inner_text(\"body\")+\"\\n\")\n@@ -43,7 +43,7 @@\n             btn.click(); pg.wait_for_timeout(2000)\n         else: out.write(\"(no Tham gia button)\\n\")\n         out.write(f\"--- {label} after click, url={pg.url} ---\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-        pg.screenshot(path=D+f\"shot_{label.lower()}_v1.png\",full_page=True)\n+        pg.screenshot(path=D+f\"shot_{label.lower()}_v2.png\",full_page=True)\n     r=pg.request.get(A+\"/organizations\"); rec(\"GET\",\"orgs of R\",r)\n-    pg.goto(B+\"/\"); pg.wait_for_timeout(1500); pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    pg.goto(B+\"/\"); pg.wait_for_timeout(1500); pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "The action was performed. After the resend, R received two invitation emails. R opened the FIRST email's link (old token bZsd...). The page showed \"Tham gia\" and \"Từ chối\". Clicking \"Tham gia\" sent \"POST /api/v1/invitations/bZsdRdQ80WfbcjVKuD0OkMADgtmyyrKLWOibfOY0V1c/accept 200\" and R landed on the organization page listing \"recv (bạn) ... Thành viên\". So the old link was accepted, not refused. The LATEST link then showed \"Lời mời không còn hiệu lực\" (GET ... 404). This is the opposite of the expectation that the old link is refused and the new one works, so the denied assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-revoked-token-still-open": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "revoked-link-stops-working": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 clicked the wrong 'Mời' button so no invitation was created; v2 targets the invite form's submit button\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import json, re, uuid, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:34863\"; A=B+\"/api/v1\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(m,r,body=\"\"):\n     http.write(f\"{m} {r.url} -> {r.status}\\n{body or r.text()[:600]}\\n\\n\"); http.flush()\n def reg(p,tag):\n@@ -20,8 +20,8 @@\n     r=po.request.post(A+\"/organizations\",headers=csrf(co),data={\"name\":\"Org X \"+uuid.uuid4().hex[:5]}); log(\"POST\",r)\n     org=r.json()[\"id\"]\n     po.goto(f\"{B}/organizations/{org}/invitations\"); po.wait_for_selector(\"#invite-email\")\n-    po.fill(\"#invite-email\",ed); po.click(\"button:has-text('Mời')\"); po.wait_for_timeout(2000)\n-    open(\"page_before_v1.txt\",\"w\").write(po.inner_text(\"body\")); po.screenshot(path=\"shot_before_v1.png\",full_page=True)\n+    po.fill(\"#invite-email\",ed); po.click(\"form:has(#invite-email) button[type=submit]\"); po.wait_for_timeout(2000)\n+    open(\"page_before_v2.txt\",\"w\").write(po.inner_text(\"body\")); po.screenshot(path=\"shot_before_v2.png\",full_page=True)\n     r=po.request.get(f\"{A}/organizations/{org}/invitations\"); log(\"GET\",r)\n     inv=r.json(); print(inv)\n     msgs=json.load(urllib.request.urlopen(f\"{A}/__e2e/outbox/messages?to={ed}\"))\n@@ -31,16 +31,16 @@\n     print(path)\n     # revoke via UI\n     po.click(\"button:has-text('Thu hồi')\"); po.wait_for_timeout(2000)\n-    open(\"page_after_revoke_v1.txt\",\"w\").write(po.inner_text(\"body\")); po.screenshot(path=\"shot_revoked_v1.png\",full_page=True)\n+    open(\"page_after_revoke_v2.txt\",\"w\").write(po.inner_text(\"body\")); po.screenshot(path=\"shot_revoked_v2.png\",full_page=True)\n     r=po.request.get(f\"{A}/organizations/{org}/invitations\"); log(\"GET\",r)\n     # D opens link\n     pd.goto(B+path); pd.wait_for_timeout(2500)\n-    open(\"page_d_v1.txt\",\"w\").write(pd.inner_text(\"body\")); pd.screenshot(path=\"shot_d_v1.png\",full_page=True)\n+    open(\"page_d_v2.txt\",\"w\").write(pd.inner_text(\"body\")); pd.screenshot(path=\"shot_d_v2.png\",full_page=True)\n     acc=pd.locator(\"button:has-text('Tham gia')\")\n     print(\"accept buttons\",acc.count())\n     if acc.count():\n         acc.first.click(); pd.wait_for_timeout(2500)\n-        open(\"page_d_after_v1.txt\",\"w\").write(pd.inner_text(\"body\")); pd.screenshot(path=\"shot_d_after_v1.png\",full_page=True)\n+        open(\"page_d_after_v2.txt\",\"w\").write(pd.inner_text(\"body\")); pd.screenshot(path=\"shot_d_after_v2.png\",full_page=True)\n     tok=path.split(\"/\")[-1]\n     r=pd.request.post(f\"{A}/invitations/{tok}/accept\",headers=csrf(cd)); log(\"POST accept\",r)\n     r=pd.request.get(A+\"/organizations\"); log(\"GET d orgs\",r)\n"
+          ],
+          "reasoning": "Control step held: before revoking, the invitation list showed \"qa-d-fb6a7d6f@example.com / Đã gửi\" with \"Gửi lại\" and \"Thu hồi\" buttons. The API returned status \"sent\". D's outbox held \"Lời mời tham gia Org X 3b67b trên ViPharmind\" with the link \"http://localhost:3000/invitations/vDzj3IPn4d3XVlrF0sSaMZkHF3nz0oyRS2icKeIn7dE\". After O pressed \"Thu hồi\", the row showed \"Đã thu hồi\" and the API returned status \"revoked\". D then opened the link while logged in, and the page still offered \"Tham gia\" and \"Từ chối\". After D clicked \"Tham gia\", page_d_after_v2 shows D inside Org X: \"QA d (bạn) qa-d-fb6a7d6f@example.com Thành viên\". GET /organizations as D returned Org X with \"role\":\"member\",\"member_count\":2. The later 409 INVITATION_NOT_PENDING came only after D had already joined. D accepted the revoked invitation and entered org X, so the refusal did not happen."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "owner-invites-member-by-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 login lacked CSRF header (helper bug)\n--- script_v1.py\n+++ script_v2.py\n@@ -9,10 +9,10 @@\n     page.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status}\") if \"/invitations\" in r.url else None)\n     page.goto(f\"{B}/organizations/{org}/invitations\"); page.wait_for_selector(\"#invite-email\")\n     invite_ui(page,b)\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     t=page.inner_text(\"body\"); page.reload(); page.wait_for_timeout(2000)\n     t2=page.inner_text(\"body\")\n-    open(D+\"/page_v1.txt\",\"w\").write(\"AFTER ACTION\\n\"+t+\"\\n\\nAFTER RELOAD\\n\"+t2)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"AFTER ACTION\\n\"+t+\"\\n\\nAFTER RELOAD\\n\"+t2)\n     m=msgs(b); http.append(\"outbox messages for B: \"+json.dumps(m,ensure_ascii=False))\n-    open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+    open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(http))\n     print(\"email\",b,\"in list:\",b in t2,\"mails\",len(m))\n"
+          ],
+          "reasoning": "The v2 run performed the action: the invite POST to /api/v1/organizations/5e209650-.../invitations returned 201. page_v2.txt then shows the invitation table row \"qa-b-9c6d0aa5@example.com\tThành viên\tĐã gửi\tQA o 68360a7b\t5 thg 12, 2026\" and the toast \"Đã gửi lời mời tới qa-b-9c6d0aa5@example.com.\", and the same row is still there after reload. The outbox holds one email to qa-b-9c6d0aa5@example.com containing the link \"http://localhost:3000/invitations/0brQuyV_...\". B's email is shown to the user in X's invitation list and B received a mail with a link, so the assertion holds. The v1 failure was in the operator's helper (CSRF on login) and was superseded by v2."
+        },
+        "invitee-previews-before-joining": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: emailed link origin http://localhost:3000 is unreachable; v2 opens the same path on the app origin\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(D),\"_h5\"))\n from h5lib import *\n from playwright.sync_api import sync_playwright\n-with sync_playwright() as p, open(D+\"/http_v1.txt\",\"w\") as http, open(D+\"/page_v1.txt\",\"w\") as pg:\n+with sync_playwright() as p, open(D+\"/http_v2.txt\",\"w\") as http, open(D+\"/page_v2.txt\",\"w\") as pg:\n     b = p.chromium.launch()\n     octx, O, org = setup_org(b, http, \"Preview\")\n     print(\"org\", org)\n@@ -11,7 +11,7 @@\n     link = invite_link(octx, email); print(\"link\", link)\n     pg.write(f\"owner name={O['name']} org name={org['name']} link={link}\\n\")\n     bctx = newctx(b); page = bctx.new_page()\n-    page.goto(link); page.wait_for_timeout(2500)\n+    pg.write(\"email link origin differs from app origin; opening same path on app origin\\n\"); page.goto(B + \"/invitations/\" + link.rsplit(\"/\",1)[1]); page.wait_for_timeout(2500)\n     pg.write(\"--- B logged out ---\\n\" + page.inner_text(\"body\") + \"\\n\")\n-    page.screenshot(path=D+\"/shot_v1.png\", full_page=True)\n+    page.screenshot(path=D+\"/shot_v2.png\", full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "Owner \"Owner 86ee8e17\" created org \"Org Preview ed3ef62e\" (201) and invited a fresh email qa-3556d43b@example.com (201, status \"sent\"). The emailed link pointed to http://localhost:3000, which refused the connection in v1. In v2 the operator opened the same /invitations/<token> path on the app origin in a fresh logged-out context. page_v2.txt shows: \"Lời mời tham gia tổ chức\" / \"Owner 86ee8e17 mời bạn tham gia Org Preview ed3ef62e với vai trò Thành viên.\" with only \"Đăng nhập\" and \"Đăng ký tài khoản\" buttons, so this is before accepting. The tester-created org name \"Org Preview ed3ef62e\" is shown to the logged-out invitee, along with the inviter name."
+        },
+        "accept-joins-with-invited-role": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B accepted the invitation: page_v1_accepted.txt shows \"Bạn đã tham gia Org efcfaa.\" After reload, page_v1_list_reload.txt shows B's list (user \"QA qa-b-301\") with \"Org efcfaa\" and \"2 thành viên\". The members tab (page_v1_members.txt) lists \"QA qa-b-301 (bạn)\tqa-b-30146407@example.com\tThành viên\" alongside the owner \"Chủ sở hữu\". So after reloading, B is still a member of X with the member role, as asserted."
+        },
+        "revoked-link-stops-working": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: O's invite returned 201 with status \"sent\". Before revoking, O's Lời mời tab listed \"qa-invitee-356def3f@example.com Thành viên Đã gửi owner 5 thg 12, 2026\" with \"Gửi lại\" and \"Thu hồi\" buttons. D's outbox held the email \"owner mời bạn tham gia QA Org c811f trên ViPharmind\" containing \"Mở liên kết: http://localhost:3000/invitations/VVmSh5...\". O then clicked \"Thu hồi\": the list shows \"Đã thu hồi\" and the API status is \"revoked\". Attempt: D was logged in as the invited email (users/me 200, email qa-invitee-356def3f@example.com) and opened the link. GET /api/v1/invitations/<token> returned 410. The page showed \"Lời mời không còn hiệu lực / Liên kết đã hết hạn, bị thu hồi hoặc đã được dùng\" and offered no accept button. Afterwards D's GET /organizations returned [] and D's members request for X returned 404, so D did not join X. The revoked invitation cannot be accepted and D gained no access, as the expectation requires."
+        },
+        "member-invite-approval": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "M's page after sending shows the row \"qa-3864b20b@example.com\tThành viên\tChờ duyệt\tMember dcec41ee\t—\" and the toast \"Lời mời tới qa-3864b20b@example.com đang chờ duyệt.\" The same \"Chờ duyệt\" row is still there after reload. \"messages to C after M invite: []\", so C had received no email yet. After O clicked Duyệt, the row changed to \"Đã gửi\" and C's outbox held one invitation email, \"Member dcec41ee mời bạn tham gia Org Approval 548a9b20 trên ViPharmind\". The text \"Chờ duyệt\" was shown to M, and the full expectation holds."
+        },
+        "wrong-account-acceptance": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed: Playwright APIResponse has no .request attribute in my logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import uuid, json, re\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:58107\"; A=B+\"/api/v1\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(r,note=\"\"):\n-    http.write(f\"{note} {r.request.method} {r.url} -> {r.status}\\n{r.text()[:800]}\\n\\n\"); http.flush()\n+    http.write(f\"{note} {getattr(getattr(r,\"request\",None),\"method\",\"\")} {r.url} -> {r.status}\\n{r.text()[:800]}\\n\\n\"); http.flush()\n def mk(p,tag):\n     u=uuid.uuid4().hex[:8]; e=f\"qa-{tag}-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n     ctx=p.request.new_context(base_url=B)\n@@ -33,10 +33,10 @@\n     ectx,epg=uilogin(br,ee,epw)\n     epg.on(\"response\",lambda r: log(r,\"E ui\") if \"/invitations/\" in r.url else None)\n     epg.goto(B+path); epg.wait_for_timeout(2500)\n-    epg.screenshot(path=\"shot_E_before_v1.png\",full_page=True)\n+    epg.screenshot(path=\"shot_E_before_v2.png\",full_page=True)\n     epg.get_by_role(\"button\",name=\"Chấp nhận\").click(); epg.wait_for_timeout(2500)\n-    epg.screenshot(path=\"shot_E_v1.png\",full_page=True)\n-    open(\"page_E_v1.txt\",\"w\").write(epg.inner_text(\"body\"))\n+    epg.screenshot(path=\"shot_E_v2.png\",full_page=True)\n+    open(\"page_E_v2.txt\",\"w\").write(epg.inner_text(\"body\"))\n     log(ectx.request.get(f\"{A}/organizations\"),\"E orgs list\")\n     log(ectx.request.get(f\"{A}/organizations/{org}\"),\"E get org X\")\n     # B\n@@ -44,8 +44,8 @@\n     bpg.on(\"response\",lambda r: log(r,\"B ui\") if \"/invitations/\" in r.url else None)\n     bpg.goto(B+path); bpg.wait_for_timeout(2500)\n     bpg.get_by_role(\"button\",name=\"Chấp nhận\").click(); bpg.wait_for_timeout(2500)\n-    bpg.screenshot(path=\"shot_B_v1.png\",full_page=True)\n-    open(\"page_B_v1.txt\",\"w\").write(bpg.inner_text(\"body\"))\n+    bpg.screenshot(path=\"shot_B_v2.png\",full_page=True)\n+    open(\"page_B_v2.txt\",\"w\").write(bpg.inner_text(\"body\"))\n     log(bctx.request.get(f\"{A}/organizations/{org}\"),\"B get org X\")\n     log(octx.request.get(f\"{A}/organizations/{org}/members\"),\"owner members\")\n     br.close()\n"
+          ],
+          "reasoning": "Invite was created (POST /invitations -> 201) and the email to B contained the link \"/invitations/nC_dvA6JtU3TbojmiLI0psrrEct5Z6VxHUY-Jkq02yE\". E, logged in with a different email, opened the link. The page showed \"Lời mời này dành cho một địa chỉ email khác. Hãy đăng nhập bằng đúng tài khoản được mời.\" E's POST /accept returned 403 \"this invitation was sent to a different email address\" (INVITATION_EMAIL_MISMATCH). Afterwards E's org list was [] and GET of org X returned 404, so E did not join. In the control, B opened the same link and accepted: POST /accept -> 200, the page showed \"Bạn đã tham gia X 3041ab.\", B's GET of org X -> 200 with role member, and the owner's member list includes B. The authorised control succeeded and the unauthorised attempt was refused."
+        },
+        "duplicate-open-invite": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 login lacked CSRF header (helper bug)\n--- script_v1.py\n+++ script_v2.py\n@@ -10,8 +10,8 @@\n     page.goto(f\"{B}/organizations/{org}/invitations\"); page.wait_for_selector(\"#invite-email\")\n     invite_ui(page,f); t1=page.inner_text(\"body\")\n     invite_ui(page,f)\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     t=page.inner_text(\"body\"); page.reload(); page.wait_for_timeout(2000); t2=page.inner_text(\"body\")\n-    open(D+\"/page_v1.txt\",\"w\").write(\"AFTER FIRST\\n\"+t1+\"\\n\\nAFTER SECOND\\n\"+t+\"\\n\\nAFTER RELOAD\\n\"+t2)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"AFTER FIRST\\n\"+t1+\"\\n\\nAFTER SECOND\\n\"+t+\"\\n\\nAFTER RELOAD\\n\"+t2)\n     m=msgs(f); http.append(\"outbox for F: \"+json.dumps(m,ensure_ascii=False))\n-    open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(http)); print(len(m),\"mails\")\n+    open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(http)); print(len(m),\"mails\")\n"
+          ],
+          "reasoning": "The first invite succeeded: \"POST .../invitations 201 {...\"email\":\"qa-f-0c06699f@example.com\",...\"status\":\"sent\"\" and the list showed one row \"qa-f-0c06699f@example.com Thành viên Đã gửi\". The second invite of the same email was refused: \"POST .../invitations 409 {...\"detail\":\"this address already has an open invitation to the organization\",\"code\":\"INVITATION_ALREADY_OPEN\"}\". The form showed \"Email này đã có một lời mời đang mở trong tổ chức.\" After reload the list still had a single row for F. The outbox for F held exactly one email (\"1 mails\"). The authorised first invite succeeded and the duplicate was denied, which matches the expectation."
+        },
+        "inviting-existing-member": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: login form detached because API verify already created a session\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n D=\"/var/var/tmp\".replace(\"/var/var\",\"\")  # placeholder\n import os\n D=os.path.dirname(os.path.abspath(__file__))\n-http=open(D+\"/http_v1.txt\",\"w\")\n+http=open(D+\"/http_v2.txt\",\"w\")\n def log(*a):\n     print(*a, flush=True)\n def rec(m,u,s,b):\n@@ -23,7 +23,7 @@\n     page.goto(B+\"/login\"+(f\"?next={next_}\" if next_ else \"\"))\n     page.get_by_label(\"Email\").fill(email)\n     page.locator(\"input[type=password]\").first.fill(pw)\n-    page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n+    page.locator(\"input[type=password]\").first.press(\"Enter\")\n     page.wait_for_timeout(2500)\n s=uuid.uuid4().hex[:8]; O=f\"qa-o-{s}@example.com\"; N=f\"qa-n-{s}@example.com\"; pw=\"qa-mat-khau-\"+s\n with sync_playwright() as p:\n@@ -40,8 +40,8 @@\n         po.on(\"response\",lambda r: rec(r.request.method,r.url,r.status,r.text()) if \"invitations\" in r.url and r.request.method==\"POST\" else None)\n         po.get_by_label(\"Email\").fill(N)\n         po.get_by_role(\"button\",name=\"Gửi lời mời\").click(); po.wait_for_timeout(2000)\n-        po.screenshot(path=D+f\"/shot_v1_invite{first}.png\",full_page=True)\n-        open(D+\"/page_v1.txt\",\"a\").write(f\"--- after invite #{first}\\n\"+po.inner_text(\"body\")+\"\\n\")\n+        po.screenshot(path=D+f\"/shot_v2_invite{first}.png\",full_page=True)\n+        open(D+\"/page_v2.txt\",\"a\").write(f\"--- after invite #{first}\\n\"+po.inner_text(\"body\")+\"\\n\")\n     invite_ui(1)\n     msgs=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n     rec(\"GET\",\"outbox/messages N after 1st\",200,json.dumps(msgs,ensure_ascii=False))\n@@ -50,8 +50,8 @@\n     pn=cn.new_page(); login_ui(pn,N,pw,link)\n     pn.goto(B+link); pn.wait_for_timeout(2000)\n     pn.get_by_role(\"button\",name=\"Chấp nhận\").click(); pn.wait_for_timeout(2000)\n-    open(D+\"/page_v1.txt\",\"a\").write(\"--- N after accept\\n\"+pn.inner_text(\"body\")+\"\\n\")\n-    pn.screenshot(path=D+\"/shot_v1_accept.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"a\").write(\"--- N after accept\\n\"+pn.inner_text(\"body\")+\"\\n\")\n+    pn.screenshot(path=D+\"/shot_v2_accept.png\",full_page=True)\n     x=co.request.get(API+f\"/organizations/{org}/members\"); rec(\"GET\",\"members\",x.status,x.text())\n     invite_ui(2)\n     msgs2=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n@@ -62,5 +62,5 @@\n     rec(\"POST\",\"API invite again\",x.status,x.text())\n     msgs3=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n     log(\"messages counts\",len(msgs),len(msgs2),len(msgs3))\n-    po.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    po.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     br.close()\n",
+            "# v2 -> v3: same login-form issue, Enter key instead of button click still failed\n--- script_v2.py\n+++ script_v3.py\n@@ -4,7 +4,7 @@\n D=\"/var/var/tmp\".replace(\"/var/var\",\"\")  # placeholder\n import os\n D=os.path.dirname(os.path.abspath(__file__))\n-http=open(D+\"/http_v2.txt\",\"w\")\n+http=open(D+\"/http_v3.txt\",\"w\")\n def log(*a):\n     print(*a, flush=True)\n def rec(m,u,s,b):\n@@ -20,10 +20,12 @@\n     x=r.post(API+\"/auth/email/verify\",data={\"email\":email,\"code\":c,\"password\":pw})\n     rec(\"POST\",API+\"/auth/email/verify\",x.status,x.text())\n def login_ui(page,email,pw,next_=None):\n-    page.goto(B+\"/login\"+(f\"?next={next_}\" if next_ else \"\"))\n+    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n     page.get_by_label(\"Email\").fill(email)\n     page.locator(\"input[type=password]\").first.fill(pw)\n-    page.locator(\"input[type=password]\").first.press(\"Enter\")\n+    page.wait_for_timeout(1000)\n+    try: page.locator(\"input[type=password]\").first.press(\"Enter\",timeout=5000)\n+    except Exception as e: print(\"login press\",str(e)[:80])\n     page.wait_for_timeout(2500)\n s=uuid.uuid4().hex[:8]; O=f\"qa-o-{s}@example.com\"; N=f\"qa-n-{s}@example.com\"; pw=\"qa-mat-khau-\"+s\n with sync_playwright() as p:\n@@ -40,8 +42,8 @@\n         po.on(\"response\",lambda r: rec(r.request.method,r.url,r.status,r.text()) if \"invitations\" in r.url and r.request.method==\"POST\" else None)\n         po.get_by_label(\"Email\").fill(N)\n         po.get_by_role(\"button\",name=\"Gửi lời mời\").click(); po.wait_for_timeout(2000)\n-        po.screenshot(path=D+f\"/shot_v2_invite{first}.png\",full_page=True)\n-        open(D+\"/page_v2.txt\",\"a\").write(f\"--- after invite #{first}\\n\"+po.inner_text(\"body\")+\"\\n\")\n+        po.screenshot(path=D+f\"/shot_v3_invite{first}.png\",full_page=True)\n+        open(D+\"/page_v3.txt\",\"a\").write(f\"--- after invite #{first}\\n\"+po.inner_text(\"body\")+\"\\n\")\n     invite_ui(1)\n     msgs=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n     rec(\"GET\",\"outbox/messages N after 1st\",200,json.dumps(msgs,ensure_ascii=False))\n@@ -50,8 +52,8 @@\n     pn=cn.new_page(); login_ui(pn,N,pw,link)\n     pn.goto(B+link); pn.wait_for_timeout(2000)\n     pn.get_by_role(\"button\",name=\"Chấp nhận\").click(); pn.wait_for_timeout(2000)\n-    open(D+\"/page_v2.txt\",\"a\").write(\"--- N after accept\\n\"+pn.inner_text(\"body\")+\"\\n\")\n-    pn.screenshot(path=D+\"/shot_v2_accept.png\",full_page=True)\n+    open(D+\"/page_v3.txt\",\"a\").write(\"--- N after accept\\n\"+pn.inner_text(\"body\")+\"\\n\")\n+    pn.screenshot(path=D+\"/shot_v3_accept.png\",full_page=True)\n     x=co.request.get(API+f\"/organizations/{org}/members\"); rec(\"GET\",\"members\",x.status,x.text())\n     invite_ui(2)\n     msgs2=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n@@ -62,5 +64,5 @@\n     rec(\"POST\",\"API invite again\",x.status,x.text())\n     msgs3=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n     log(\"messages counts\",len(msgs),len(msgs2),len(msgs3))\n-    po.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    po.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     br.close()\n",
+            "# v3 -> v4: login page without next param no longer showed the Email field since session existed; v4 skips form login\n--- script_v3.py\n+++ script_v4.py\n@@ -4,7 +4,7 @@\n D=\"/var/var/tmp\".replace(\"/var/var\",\"\")  # placeholder\n import os\n D=os.path.dirname(os.path.abspath(__file__))\n-http=open(D+\"/http_v3.txt\",\"w\")\n+http=open(D+\"/http_v4.txt\",\"w\")\n def log(*a):\n     print(*a, flush=True)\n def rec(m,u,s,b):\n@@ -20,13 +20,7 @@\n     x=r.post(API+\"/auth/email/verify\",data={\"email\":email,\"code\":c,\"password\":pw})\n     rec(\"POST\",API+\"/auth/email/verify\",x.status,x.text())\n def login_ui(page,email,pw,next_=None):\n-    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    page.get_by_label(\"Email\").fill(email)\n-    page.locator(\"input[type=password]\").first.fill(pw)\n-    page.wait_for_timeout(1000)\n-    try: page.locator(\"input[type=password]\").first.press(\"Enter\",timeout=5000)\n-    except Exception as e: print(\"login press\",str(e)[:80])\n-    page.wait_for_timeout(2500)\n+    page.goto(B+\"/\"); page.wait_for_timeout(1500)\n s=uuid.uuid4().hex[:8]; O=f\"qa-o-{s}@example.com\"; N=f\"qa-n-{s}@example.com\"; pw=\"qa-mat-khau-\"+s\n with sync_playwright() as p:\n     br=p.chromium.launch()\n@@ -42,8 +36,8 @@\n         po.on(\"response\",lambda r: rec(r.request.method,r.url,r.status,r.text()) if \"invitations\" in r.url and r.request.method==\"POST\" else None)\n         po.get_by_label(\"Email\").fill(N)\n         po.get_by_role(\"button\",name=\"Gửi lời mời\").click(); po.wait_for_timeout(2000)\n-        po.screenshot(path=D+f\"/shot_v3_invite{first}.png\",full_page=True)\n-        open(D+\"/page_v3.txt\",\"a\").write(f\"--- after invite #{first}\\n\"+po.inner_text(\"body\")+\"\\n\")\n+        po.screenshot(path=D+f\"/shot_v4_invite{first}.png\",full_page=True)\n+        open(D+\"/page_v4.txt\",\"a\").write(f\"--- after invite #{first}\\n\"+po.inner_text(\"body\")+\"\\n\")\n     invite_ui(1)\n     msgs=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n     rec(\"GET\",\"outbox/messages N after 1st\",200,json.dumps(msgs,ensure_ascii=False))\n@@ -52,8 +46,8 @@\n     pn=cn.new_page(); login_ui(pn,N,pw,link)\n     pn.goto(B+link); pn.wait_for_timeout(2000)\n     pn.get_by_role(\"button\",name=\"Chấp nhận\").click(); pn.wait_for_timeout(2000)\n-    open(D+\"/page_v3.txt\",\"a\").write(\"--- N after accept\\n\"+pn.inner_text(\"body\")+\"\\n\")\n-    pn.screenshot(path=D+\"/shot_v3_accept.png\",full_page=True)\n+    open(D+\"/page_v4.txt\",\"a\").write(\"--- N after accept\\n\"+pn.inner_text(\"body\")+\"\\n\")\n+    pn.screenshot(path=D+\"/shot_v4_accept.png\",full_page=True)\n     x=co.request.get(API+f\"/organizations/{org}/members\"); rec(\"GET\",\"members\",x.status,x.text())\n     invite_ui(2)\n     msgs2=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n@@ -64,5 +58,5 @@\n     rec(\"POST\",\"API invite again\",x.status,x.text())\n     msgs3=co.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":N}).json()\n     log(\"messages counts\",len(msgs),len(msgs2),len(msgs3))\n-    po.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n+    po.screenshot(path=D+\"/shot_v4.png\",full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "Control step (v4): the first invite POST returned 201 with status \"sent\", and the UI showed \"Đã gửi lời mời tới qa-n-b39b15f3@example.com.\". N's outbox received the invitation email \"qa-o-b39b15f3 mời bạn tham gia X b39b15f3 trên ViPharmind\". After N accepted, the page showed \"Bạn đã tham gia X b39b15f3.\" and GET members listed N with role \"member\". Re-inviting N was refused: the POST returned 409 {\"title\":\"Already member\",\"code\":\"ALREADY_MEMBER\"} for both UI attempts and the direct API attempt. The form showed \"Người này đã là thành viên của tổ chức.\", and the invitation list still had a single row for N with status \"Đã chấp nhận\". N's outbox after the second attempts still held only the same 2 messages (verification code plus the first invitation), and run_v4.log reads \"messages counts 2 2 2\", so no new invitation email was sent. The control step succeeded and the re-invite of an existing member was denied, which meets the assertion."
+        },
+        "editor-inviting-owner": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step succeeded. As editor P, the invite form's role options were only \"ROLE OPTIONS: ['Biên tập viên', 'Thành viên']\", with no owner option. Inviting an editor worked: POST invitations -> 201, toast \"Đã gửi lời mời tới e-inv-editor-f72e4812@example.com.\", and the table row shows \"Biên tập viên / Đã gửi / e-p\". The owner invite was refused: \"API as P invite owner ... 403 ... \\\"detail\\\":\\\"you may not invite someone as owner\\\",\\\"code\\\":\\\"FORBIDDEN_ROLE\\\"\". No message went out (\"messages to owner-invitee: []\"), and O's invitation list has no owner invitation. P can still invite editors but cannot invite anyone as owner."
+        },
+        "outsider-invitation-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 login lacked CSRF header (helper bug)\n--- script_v1.py\n+++ script_v2.py\n@@ -9,4 +9,4 @@\n     post(o,f\"/organizations/{org}/invitations\",{\"email\":inv,\"role\":\"member\"},http)\n     http.append(\"--- owner list\"); get(o,f\"/organizations/{org}/invitations\",http)\n     http.append(\"--- outsider list\"); get(g,f\"/organizations/{org}/invitations\",http)\n-    open(D+\"/http_v1.txt\",\"w\").write(\"invited email: \"+inv+\"\\n\"+\"\\n\".join(http)); print(\"\\n\".join(http))\n+    open(D+\"/http_v2.txt\",\"w\").write(\"invited email: \"+inv+\"\\n\"+\"\\n\".join(http)); print(\"\\n\".join(http))\n"
+          ],
+          "reasoning": "Control step: owner O ran GET /organizations/34cf436a-.../invitations and got \"200 [{... \"email\":\"qa-i-482eb306@example.com\" ...}]\", so O sees X's invitation. Unauthorised step: outsider G ran the same GET and got \"404 {... \"code\":\"ORGANIZATION_NOT_FOUND\"}\". That body contains no invited email. The endpoint exists, as the owner's 200 shows, so this 404 is a refusal that hides the organization from the outsider, not a missing feature. The outsider is refused and sees none of X's invited emails, so the assertion holds."
+        },
+        "declined-invitation-link-closed": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows the full flow. Before declining, the page showed the invitation with \"Chấp nhận\" and \"Từ chối\". After the decline it showed \"Bạn đã từ chối lời mời.\". After reopening the same link it showed the title \"Lời mời không còn hiệu lực\" with \"Liên kết đã hết hạn, bị thu hồi hoặc đã được dùng.\" This matches the value text exactly. As supporting evidence, the accept POST returned \"410 ... the invitation is no longer valid\" and H's \"GET /organizations -> 200 []\", so H did not join organization X."
+        },
+        "resend-replaces-old-link": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After O's resend (POST .../resend -> 200, toast \"Đã gửi lại lời mời.\"), R's outbox held two emails with different links (\"count 2\"). R, logged in, opened the first link: GET /api/v1/invitations/jMuAV6... -> 410 \"the invitation is no longer valid\"; the page showed \"Lời mời không còn hiệu lực\" with no accept button, and R orgs after old link: []. This is the refusal. The control step also succeeded: the new link showed \"Chấp nhận\", and after accepting the page showed \"Bạn đã tham gia Org be1ec2.\" R's orgs then listed Org be1ec2 with role \"member\". So accepting via the old email's link after the resend was refused."
+        },
+        "preview-hides-full-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 login lacked CSRF header (helper bug)\n--- script_v1.py\n+++ script_v2.py\n@@ -13,6 +13,6 @@\n     anon=br.new_context().new_page()\n     anon.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status} {r.text()[:400]}\") if \"/invitations\" in r.url else None)\n     anon.goto(B+link); anon.wait_for_timeout(2500)\n-    t=anon.inner_text(\"body\"); anon.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n-    open(D+\"/page_v1.txt\",\"w\").write(f\"org name: {name}\\nB2: {b}\\n\\n\"+t)\n-    open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(http)); print(name in t, b in t); print(t)\n+    t=anon.inner_text(\"body\"); anon.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(f\"org name: {name}\\nB2: {b}\\n\\n\"+t)\n+    open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(http)); print(name in t, b in t); print(t)\n"
+          ],
+          "reasoning": "The v2 run reached the feature. An anonymous browser opened the emailed link. The preview page shows organization X: \"QA o 94f2ad75 mời bạn tham gia OrgX fcc741b7 với vai trò Thành viên.\" That passes the control check. The page text shows only the masked email \"Lời mời gửi tới q***@example.com.\" The full address \"qa-b2-814128b4@example.com\" does not appear in the page text (run_v2.log prints \"True False\": org name present, full email absent). The preview API response also returns only \"email\":\"q***@example.com\". The v1 run failed only because of the operator's own helper (CSRF on login), so it does not affect the result."
+        },
+        "member-revokes-others-invitation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: M's revoke of their own J1 invitation, `POST .../invitations/e0ba8b9b.../revoke` -> 200 with \"status\":\"revoked\". Unauthorised attempt: M's direct call to the same revoke operation, using J2's id from O's list and sent with x-csrftoken, `POST .../invitations/db6994ef.../revoke` -> 403 \"Forbidden role\", \"detail\":\"you may not revoke this invitation\". UI: M's page lists only J1 (\"Đã thu hồi\") and shows \"Revoke buttons in M UI: []\", so M has no control to revoke J2. Afterwards O's page still shows \"qa-ac21eb28@example.com Thành viên Đã gửi ... Gửi lại Thu hồi\", and \"J2 preview status after attempt: 200\", so J2's invitation is still valid. A regular member could revoke their own invitation but was refused when revoking one sent by someone else."
+        },
+        "rejected-pending-invite-no-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Both invitations were created as pending: two POSTs returned 201 with \"status\":\"pending_approval\", and M's page showed both rows as \"Chờ duyệt\". The control step worked: the approve POST for L returned 200 with \"status\":\"sent\", and L's outbox holds one email, \"k-m mời bạn tham gia Org fbcab8 trên ViPharmind\", with an invitation link. After O rejected K's invitation, the owner page and the page after reload both show \"k-k-8b27c679@example.com Thành viên Bị từ chối duyệt k-m —\" with no Duyệt or Từ chối actions left, so the invitation is closed and no longer pending. The page also shows \"MESSAGES to K (k-k-8b27c679@example.com): []\", so no email went to K. Sending an invitation email to K after the rejection did not happen."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 15,
+      "all_pass": true
+    }
+  }
+}

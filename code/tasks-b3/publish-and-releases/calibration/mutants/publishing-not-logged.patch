@@ -1,0 +1,56 @@
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..24aeff2 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -315,30 +315,6 @@ class PublishService:
+             finished_at=self._clock.now(),
+         )
+         await self._jobs.update(done)
+-        event = new_event(
+-            Actor(
+-                job.requested_by or uuid.UUID(int=0),
+-                is_superadmin=False,
+-                memberships={},
+-            ),
+-            AuditAction.COLLECTION_PUBLISHED,
+-            self._clock.now(),
+-            organization_id=collection.owner_organization_id,
+-            subject_user_id=collection.owner_user_id,
+-            collection_id=collection.id,
+-            title=collection.title,
+-            release=report.release.number,
+-            outcome=report.outcome.value,
+-        )
+-        if job.requested_by is None:
+-            # The requester's account is gone; the event keeps no actor.
+-            event = replace(event, actor_user_id=None)
+-        try:
+-            async with self._tx.begin() as tx:
+-                await self._audit.record(event, tx)
+-        except Exception:
+-            # The release is live; a lost log line must not turn the job back to a retry.
+-            logger.exception("could not record the publish of job %s", job.id)
+         return done
+ 
+     async def releases(
+@@ -376,20 +352,6 @@ class PublishService:
+             release = await self._releases.rollback(collection.key)
+         except NoEarlierRelease as exc:
+             raise InvalidInput("there is no earlier release to go back to") from exc
+-        async with self._tx.begin() as tx:
+-            await self._audit.record(
+-                new_event(
+-                    actor,
+-                    AuditAction.COLLECTION_ROLLED_BACK,
+-                    self._clock.now(),
+-                    organization_id=collection.owner_organization_id,
+-                    subject_user_id=collection.owner_user_id,
+-                    collection_id=collection.id,
+-                    title=collection.title,
+-                    release=release.number,
+-                ),
+-                tx,
+-            )
+         return ReleaseView(
+             id=release.id,
+             number=release.number,

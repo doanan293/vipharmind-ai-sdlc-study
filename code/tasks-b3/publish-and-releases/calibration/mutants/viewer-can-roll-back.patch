@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..bc448b4 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -371,7 +371,7 @@ class PublishService:
+             ForbiddenRole: If the actor's role cannot edit it.
+             InvalidInput: If there is no earlier release.
+         """
+-        collection = await self._writable(actor, collection_id)
++        collection = await self._visible(actor, collection_id)
+         try:
+             release = await self._releases.rollback(collection.key)
+         except NoEarlierRelease as exc:

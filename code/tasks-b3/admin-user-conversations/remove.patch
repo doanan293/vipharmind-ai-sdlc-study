@@ -1,0 +1,2349 @@
+diff --git a/backend/src/pharma_agent/api/routers/admin.py b/backend/src/pharma_agent/api/routers/admin.py
+index d4b114b..3749ea9 100644
+--- a/backend/src/pharma_agent/api/routers/admin.py
++++ b/backend/src/pharma_agent/api/routers/admin.py
+@@ -14,7 +14,6 @@ from pharma_agent.api.deps import (
+     require_publishing,
+ )
+ from pharma_agent.api.problems import problem_responses
+-from pharma_agent.api.schemas import CONVERSATION_ID_PATTERN
+ from pharma_agent.application.access.service import Actor
+ from pharma_agent.application.admin.service import (
+     AdminOrganizationPage,
+@@ -23,13 +22,11 @@ from pharma_agent.application.admin.service import (
+     AdminUserView,
+ )
+ from pharma_agent.application.audit.service import AuditPage
+-from pharma_agent.application.conversation.service import ConversationPage, MessagePage
+ from pharma_agent.application.corpus.collections import CollectionStats
+ from pharma_agent.application.corpus.jobs import JobView
+ 
+ PageSize = Annotated[int, Query(ge=1, le=100)]
+ Cursor = Annotated[str | None, Query(max_length=512)]
+-ConversationId = Annotated[str, Field(pattern=CONVERSATION_ID_PATTERN)]
+ 
+ 
+ class UpdateUser(BaseModel):
+@@ -48,14 +45,13 @@ class UpdateOrganization(BaseModel):
+ 
+ 
+ def build_admin_router(current_superadmin: ActorDependency) -> APIRouter:
+-    """Superadmin routes under `/admin`: users, organizations, collections, jobs and conversations."""
++    """Superadmin routes under `/admin`: users, organizations, collections, jobs and the audit log."""
+     router = APIRouter(
+         prefix="/admin", tags=["admin"], responses=problem_responses(401, 404, 422)
+     )
+     _add_user_routes(router, current_superadmin)
+     _add_organization_routes(router, current_superadmin)
+     _add_corpus_routes(router, current_superadmin)
+-    _add_conversation_routes(router, current_superadmin)
+     _add_audit_routes(router, current_superadmin)
+     return router
+ 
+@@ -163,51 +159,6 @@ def _add_corpus_routes(router: APIRouter, current_superadmin: ActorDependency) -
+         return await require_publishing(container).recent(actor, limit=limit)
+ 
+ 
+-def _add_conversation_routes(
+-    router: APIRouter, current_superadmin: ActorDependency
+-) -> None:
+-    """Register the routes that read a user's conversations and messages.
+-
+-    Args:
+-        router: The `/admin` router the handlers are registered on.
+-        current_superadmin: Dependency that resolves the superadmin actor.
+-    """
+-    # Superadmin only; the handlers do not need the actor itself.
+-    superadmin_only = [Depends(current_superadmin)]
+-
+-    @router.get(
+-        "/users/{user_id}/conversations",
+-        name="admin:users.conversations",
+-        dependencies=superadmin_only,
+-    )
+-    async def user_conversations(
+-        user_id: uuid.UUID,
+-        container: ContainerDep,
+-        limit: PageSize = 20,
+-        cursor: Cursor = None,
+-    ) -> ConversationPage:
+-        # Reading is not audited (spec §2); the privacy policy says so.
+-        return await container.conversations.list_conversations(
+-            user_id.hex, limit=limit, cursor=cursor
+-        )
+-
+-    @router.get(
+-        "/users/{user_id}/conversations/{conversation_id}/messages",
+-        name="admin:conversations.messages",
+-        dependencies=superadmin_only,
+-    )
+-    async def conversation_messages(
+-        user_id: uuid.UUID,
+-        conversation_id: ConversationId,
+-        container: ContainerDep,
+-        limit: PageSize = 30,
+-        cursor: Cursor = None,
+-    ) -> MessagePage:
+-        return await container.conversations.list_messages(
+-            user_id.hex, conversation_id, limit=limit, cursor=cursor
+-        )
+-
+-
+ def _add_audit_routes(router: APIRouter, current_superadmin: ActorDependency) -> None:
+     """Register the route that lists the whole audit log.
+ 
+diff --git a/backend/src/pharma_agent/application/admin/service.py b/backend/src/pharma_agent/application/admin/service.py
+index 4421104..8c86be8 100644
+--- a/backend/src/pharma_agent/application/admin/service.py
++++ b/backend/src/pharma_agent/application/admin/service.py
+@@ -1,7 +1,7 @@
+ """Account and quota administration for superadmins.
+ 
+-Reading conversations, collections and jobs goes through the services that own them; the
+-API checks the superadmin flag before calling those.
++Reading collections and jobs goes through the services that own them; the API checks
++the superadmin flag before calling those.
+ """
+ 
+ import uuid
+diff --git a/backend/tests/api/test_admin_api_postgres.py b/backend/tests/api/test_admin_api_postgres.py
+index 979abb4..fdabf5f 100644
+--- a/backend/tests/api/test_admin_api_postgres.py
++++ b/backend/tests/api/test_admin_api_postgres.py
+@@ -34,9 +34,6 @@ async def test_the_console_is_hidden_from_everyone_but_superadmins(
+     async with postgres_app(migrated_dsn) as (client, database, outbox):
+         admin, user = new_email(), new_email()
+         await verified_register(client, outbox, user)
+-        conversation = (
+-            await client.post("/api/v1/conversations", headers=csrf_header(client))
+-        ).json()
+         for path in ("/api/v1/admin/users", "/api/v1/admin/audit"):
+             assert (await client.get(path)).status_code == 404
+ 
+@@ -48,18 +45,6 @@ async def test_the_console_is_hidden_from_everyone_but_superadmins(
+         [row] = users["items"]
+         assert row["email"] == user and row["is_active"]
+ 
+-        before = len((await client.get("/api/v1/admin/audit")).json()["items"])
+-        listed = await client.get(f"/api/v1/admin/users/{row['id']}/conversations")
+-        # Like the user's own list, an empty conversation stays hidden until it has a turn.
+-        assert listed.status_code == 200 and listed.json()["items"] == []
+-        messages = await client.get(
+-            f"/api/v1/admin/users/{row['id']}/conversations/{conversation['id']}/messages"
+-        )
+-        assert messages.status_code == 200
+-        after = len((await client.get("/api/v1/admin/audit")).json()["items"])
+-        # Reading conversations leaves no audit event (spec §2).
+-        assert after == before
+-
+         disabled = await client.patch(
+             f"/api/v1/admin/users/{row['id']}",
+             json={"is_active": False},
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..6c122bf 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -92,8 +92,6 @@ EXPECTED_OPERATION_IDS = {
+     "admin:organizations.update",
+     "admin:collections.list",
+     "admin:ingest_jobs.list",
+-    "admin:users.conversations",
+-    "admin:conversations.messages",
+     "admin:audit",
+ }
+ 
+diff --git a/docs/engineering-guide.md b/docs/engineering-guide.md
+index b5a56bc..60db416 100644
+--- a/docs/engineering-guide.md
++++ b/docs/engineering-guide.md
+@@ -82,8 +82,8 @@ app/{api,components,hooks,i18n,lib}/  shared; app/api/gen/ is generated (orval)
+ 
+ - Shared code never imports features or routes; features never import routes.
+ - Feature → feature imports allowed only: `chat` → `conversations`; `shell` → `auth`,
+-  `conversations`; `organizations` → `audit`; `admin` → `auth`, `chat`, `audit`. A new
+-  direction goes in both `biome.json` and `app/architecture.test.ts`.
++  `conversations`; `organizations` → `audit`; `admin` → `auth`, `audit`. A new direction
++  goes in both `biome.json` and `app/architecture.test.ts`.
+ - Call the backend only through `app/api/gen/`; after an API change run `npm run api:openapi`
+   then `npx orval`.
+ - Every user-visible string through i18n (`vi` and `en`); error text from the problem+json
+diff --git a/frontend/README.md b/frontend/README.md
+index 4355fe3..4356127 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -12,7 +12,7 @@ The web frontend of ViPharmind: a React Router application with server rendering
+ Dependency rules:
+ 
+ - Shared code never imports features or routes, and features never import routes.
+-- A feature imports another feature only in these one-way directions: `chat` → `conversations`, `shell` → `auth`, `conversations`, `organizations` → `audit`, and `admin` → `auth`, `chat`, `audit`. Everything else is composed in routes.
++- A feature imports another feature only in these one-way directions: `chat` → `conversations`, `shell` → `auth`, `conversations`, `organizations` → `audit`, and `admin` → `auth`, `audit`. Everything else is composed in routes.
+ - No import cycles.
+ 
+ `npm run lint` (Biome) enforces the rules with `noImportCycles` and `noRestrictedImports` overrides in `biome.json`. `app/architecture.test.ts` resolves every import, relative ones included, and checks the same rules plus the folder layout. It also checks that the lint overrides match its table of allowed directions, so a new direction is added to both. It also checks that every test file sits in `app/` beside source code and that `tests/` holds no `*.test.*` file.
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..1745d37 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -375,140 +375,6 @@ export const getAdminUsersUpdateResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getAdminUsersConversationsResponseMock = (
+-  overrideResponse: Partial<Extract<ConversationPage, object>> = {}
+-): ConversationPage => ({
+-  items: Array.from(
+-    { length: faker.number.int({ min: 1, max: 10 }) },
+-    (_, i) => i + 1
+-  ).map(() => ({
+-    collection_ids: faker.helpers.arrayElement([
+-      faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.uuid()),
+-        null,
+-      ]),
+-      undefined,
+-    ]),
+-    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    turn_count: faker.number.int(),
+-    updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+-  })),
+-  next_cursor: faker.helpers.arrayElement([
+-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    null,
+-  ]),
+-  ...overrideResponse,
+-})
+-
+-export const getAdminConversationsMessagesResponseTextUIPartMock = (
+-  overrideResponse: Partial<TextUIPart> = {}
+-): TextUIPart => ({
+-  ...{
+-    text: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    type: "text",
+-  },
+-  ...overrideResponse,
+-})
+-
+-export const getAdminConversationsMessagesResponseSourceDocumentUIPartMock = (
+-  overrideResponse: Partial<SourceDocumentUIPart> = {}
+-): SourceDocumentUIPart => ({
+-  ...{
+-    mediaType: "text/markdown",
+-    providerMetadata: {
+-      pharma: {
+-        endPage: faker.helpers.arrayElement([faker.number.int(), null]),
+-        index: faker.number.int(),
+-        isCurrent: faker.datatype.boolean(),
+-        section: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-        snippet: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-        source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-        startPage: faker.helpers.arrayElement([faker.number.int(), null]),
+-        title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-      },
+-    },
+-    sourceId: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    type: "source-document",
+-  },
+-  ...overrideResponse,
+-})
+-
+-export const getAdminConversationsMessagesResponseMock = (
+-  overrideResponse: Partial<Extract<MessagePage, object>> = {}
+-): MessagePage => ({
+-  items: Array.from(
+-    { length: faker.number.int({ min: 1, max: 10 }) },
+-    (_, i) => i + 1
+-  ).map(() => ({
+-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    metadata: {
+-      createdAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+-      errorCode: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([
+-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+-          null,
+-        ]),
+-        undefined,
+-      ]),
+-      feedback: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([
+-          {
+-            note: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-            rating: faker.helpers.arrayElement(Object.values(Rating)),
+-          },
+-          null,
+-        ]),
+-        undefined,
+-      ]),
+-      persisted: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([faker.datatype.boolean(), null]),
+-        undefined,
+-      ]),
+-      runId: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([
+-          faker.string.alpha({ length: { min: 10, max: 20 } }),
+-          null,
+-        ]),
+-        undefined,
+-      ]),
+-      status: faker.helpers.arrayElement(Object.values(MessageStatus)),
+-      usage: faker.helpers.arrayElement([
+-        faker.helpers.arrayElement([
+-          {
+-            completionTokens: faker.number.int(),
+-            llmCalls: faker.number.int(),
+-            promptTokens: faker.number.int(),
+-            searchRounds: faker.number.int(),
+-          },
+-          null,
+-        ]),
+-        undefined,
+-      ]),
+-    },
+-    parts: Array.from(
+-      { length: faker.number.int({ min: 1, max: 10 }) },
+-      (_, i) => i + 1
+-    ).map(() =>
+-      faker.helpers.arrayElement([
+-        { ...getAdminConversationsMessagesResponseTextUIPartMock() },
+-        { ...getAdminConversationsMessagesResponseSourceDocumentUIPartMock() },
+-      ])
+-    ),
+-    role: faker.helpers.arrayElement(["user", "assistant"] as const),
+-  })),
+-  next_cursor: faker.helpers.arrayElement([
+-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    null,
+-  ]),
+-  ...overrideResponse,
+-})
+-
+ export const getOauthAssociateGoogleAuthorizeResponseMock = (
+   overrideResponse: Partial<Extract<OAuth2AuthorizeResponse, object>> = {}
+ ): OAuth2AuthorizeResponse => ({
+@@ -2056,54 +1922,6 @@ export const getAdminUsersUpdateMockHandler = (
+   )
+ }
+ 
+-export const getAdminUsersConversationsMockHandler = (
+-  overrideResponse?:
+-    | ConversationPage
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<ConversationPage> | ConversationPage),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/admin/users/:userId/conversations",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getAdminUsersConversationsResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+-export const getAdminConversationsMessagesMockHandler = (
+-  overrideResponse?:
+-    | MessagePage
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<MessagePage> | MessagePage),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/admin/users/:userId/conversations/:conversationId/messages",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getAdminConversationsMessagesResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getAuthCookieLoginMockHandler = (
+   overrideResponse?:
+     | unknown
+@@ -3656,8 +3474,6 @@ export const getViPharmindAPIMock = () => [
+   getAdminOrganizationsUpdateMockHandler(),
+   getAdminUsersListMockHandler(),
+   getAdminUsersUpdateMockHandler(),
+-  getAdminUsersConversationsMockHandler(),
+-  getAdminConversationsMessagesMockHandler(),
+   getAuthCookieLoginMockHandler(),
+   getAuthCookieLogoutMockHandler(),
+   getAuthEmailVerifyMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..81827eb 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -27,14 +27,12 @@ import type {
+ import type {
+   AccountView,
+   AdminAuditParams,
+-  AdminConversationsMessagesParams,
+   AdminIngestJobsListParams,
+   AdminOrganizationPage,
+   AdminOrganizationView,
+   AdminOrganizationsListParams,
+   AdminUserPage,
+   AdminUserView,
+-  AdminUsersConversationsParams,
+   AdminUsersListParams,
+   AuditMineParams,
+   AuditOrganizationParams,
+@@ -3116,861 +3114,6 @@ export const useAdminUsersUpdate = <TError = Problem, TContext = unknown>(
+   return useMutation(getAdminUsersUpdateMutationOptions(options), queryClient)
+ }
+ 
+-export const getAdminUsersConversationsUrl = (
+-  userId: string,
+-  params?: AdminUsersConversationsParams
+-) => {
+-  const normalizedParams = new URLSearchParams()
+-
+-  Object.entries(params || {}).forEach(([key, value]) => {
+-    if (value !== undefined) {
+-      normalizedParams.append(key, value === null ? "null" : String(value))
+-    }
+-  })
+-
+-  const stringifiedParams = normalizedParams.toString()
+-
+-  return stringifiedParams.length > 0
+-    ? `/api/v1/admin/users/${userId}/conversations?${stringifiedParams}`
+-    : `/api/v1/admin/users/${userId}/conversations`
+-}
+-
+-/**
+- * @summary Admin:Users.Conversations
+- */
+-export const adminUsersConversations = async (
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<ConversationPage> => {
+-  return fetcher<ConversationPage>(
+-    getAdminUsersConversationsUrl(userId, params),
+-    {
+-      ...options,
+-      method: "GET",
+-    }
+-  )
+-}
+-
+-export const getAdminUsersConversationsInfiniteQueryKey = (
+-  userId: string,
+-  params?: AdminUsersConversationsParams
+-) => {
+-  return [
+-    "infinite",
+-    `/api/v1/admin/users/${userId}/conversations`,
+-    ...(params ? [params] : []),
+-  ] as const
+-}
+-
+-export const getAdminUsersConversationsQueryKey = (
+-  userId: string,
+-  params?: AdminUsersConversationsParams
+-) => {
+-  return [
+-    `/api/v1/admin/users/${userId}/conversations`,
+-    ...(params ? [params] : []),
+-  ] as const
+-}
+-
+-export const getAdminUsersConversationsInfiniteQueryOptions = <
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    AdminUsersConversationsParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminUsersConversationsParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ??
+-    getAdminUsersConversationsInfiniteQueryKey(userId, params)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    QueryKey,
+-    AdminUsersConversationsParams["cursor"]
+-  > = ({ signal, pageParam }) =>
+-    adminUsersConversations(
+-      userId,
+-      { ...params, cursor: pageParam ?? params?.["cursor"] },
+-      { signal, ...requestOptions }
+-    )
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled: userId !== null && userId !== undefined,
+-    ...queryOptions,
+-  } as UseInfiniteQueryOptions<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    TError,
+-    TData,
+-    QueryKey,
+-    AdminUsersConversationsParams["cursor"]
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type AdminUsersConversationsInfiniteQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof adminUsersConversations>>
+->
+-export type AdminUsersConversationsInfiniteQueryError = Problem
+-
+-export function useAdminUsersConversationsInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    AdminUsersConversationsParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params: undefined | AdminUsersConversationsParams,
+-  options: {
+-    query: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminUsersConversationsParams["cursor"]
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminUsersConversations>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminUsersConversations>>,
+-          QueryKey
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminUsersConversationsInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    AdminUsersConversationsParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminUsersConversationsParams["cursor"]
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminUsersConversations>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminUsersConversations>>,
+-          QueryKey
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminUsersConversationsInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    AdminUsersConversationsParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminUsersConversationsParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Admin:Users.Conversations
+- */
+-
+-export function useAdminUsersConversationsInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    AdminUsersConversationsParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminUsersConversationsParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getAdminUsersConversationsInfiniteQueryOptions(
+-    userId,
+-    params,
+-    options
+-  )
+-
+-  const query = useInfiniteQuery(
+-    queryOptions,
+-    queryClient
+-  ) as UseInfiniteQueryResult<TData, TError> & {
+-    queryKey: DataTag<QueryKey, TData, TError>
+-  }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+-export const getAdminUsersConversationsQueryOptions = <
+-  TData = Awaited<ReturnType<typeof adminUsersConversations>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ?? getAdminUsersConversationsQueryKey(userId, params)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof adminUsersConversations>>
+-  > = ({ signal }) =>
+-    adminUsersConversations(userId, params, { signal, ...requestOptions })
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled: userId !== null && userId !== undefined,
+-    ...queryOptions,
+-  } as UseQueryOptions<
+-    Awaited<ReturnType<typeof adminUsersConversations>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type AdminUsersConversationsQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof adminUsersConversations>>
+->
+-export type AdminUsersConversationsQueryError = Problem
+-
+-export function useAdminUsersConversations<
+-  TData = Awaited<ReturnType<typeof adminUsersConversations>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params: undefined | AdminUsersConversationsParams,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminUsersConversations>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminUsersConversations>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminUsersConversations<
+-  TData = Awaited<ReturnType<typeof adminUsersConversations>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminUsersConversations>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminUsersConversations>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminUsersConversations<
+-  TData = Awaited<ReturnType<typeof adminUsersConversations>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Admin:Users.Conversations
+- */
+-
+-export function useAdminUsersConversations<
+-  TData = Awaited<ReturnType<typeof adminUsersConversations>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  params?: AdminUsersConversationsParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminUsersConversations>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getAdminUsersConversationsQueryOptions(
+-    userId,
+-    params,
+-    options
+-  )
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+-export const getAdminConversationsMessagesUrl = (
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams
+-) => {
+-  const normalizedParams = new URLSearchParams()
+-
+-  Object.entries(params || {}).forEach(([key, value]) => {
+-    if (value !== undefined) {
+-      normalizedParams.append(key, value === null ? "null" : String(value))
+-    }
+-  })
+-
+-  const stringifiedParams = normalizedParams.toString()
+-
+-  return stringifiedParams.length > 0
+-    ? `/api/v1/admin/users/${userId}/conversations/${conversationId}/messages?${stringifiedParams}`
+-    : `/api/v1/admin/users/${userId}/conversations/${conversationId}/messages`
+-}
+-
+-/**
+- * @summary Admin:Conversations.Messages
+- */
+-export const adminConversationsMessages = async (
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<MessagePage> => {
+-  return fetcher<MessagePage>(
+-    getAdminConversationsMessagesUrl(userId, conversationId, params),
+-    {
+-      ...options,
+-      method: "GET",
+-    }
+-  )
+-}
+-
+-export const getAdminConversationsMessagesInfiniteQueryKey = (
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams
+-) => {
+-  return [
+-    "infinite",
+-    `/api/v1/admin/users/${userId}/conversations/${conversationId}/messages`,
+-    ...(params ? [params] : []),
+-  ] as const
+-}
+-
+-export const getAdminConversationsMessagesQueryKey = (
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams
+-) => {
+-  return [
+-    `/api/v1/admin/users/${userId}/conversations/${conversationId}/messages`,
+-    ...(params ? [params] : []),
+-  ] as const
+-}
+-
+-export const getAdminConversationsMessagesInfiniteQueryOptions = <
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    AdminConversationsMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminConversationsMessagesParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ??
+-    getAdminConversationsMessagesInfiniteQueryKey(
+-      userId,
+-      conversationId,
+-      params
+-    )
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    QueryKey,
+-    AdminConversationsMessagesParams["cursor"]
+-  > = ({ signal, pageParam }) =>
+-    adminConversationsMessages(
+-      userId,
+-      conversationId,
+-      { ...params, cursor: pageParam ?? params?.["cursor"] },
+-      { signal, ...requestOptions }
+-    )
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled:
+-      userId !== null &&
+-      userId !== undefined &&
+-      conversationId !== null &&
+-      conversationId !== undefined,
+-    ...queryOptions,
+-  } as UseInfiniteQueryOptions<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    TError,
+-    TData,
+-    QueryKey,
+-    AdminConversationsMessagesParams["cursor"]
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type AdminConversationsMessagesInfiniteQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof adminConversationsMessages>>
+->
+-export type AdminConversationsMessagesInfiniteQueryError = Problem
+-
+-export function useAdminConversationsMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    AdminConversationsMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params: undefined | AdminConversationsMessagesParams,
+-  options: {
+-    query: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminConversationsMessagesParams["cursor"]
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminConversationsMessages>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminConversationsMessages>>,
+-          QueryKey
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminConversationsMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    AdminConversationsMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminConversationsMessagesParams["cursor"]
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminConversationsMessages>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminConversationsMessages>>,
+-          QueryKey
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminConversationsMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    AdminConversationsMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminConversationsMessagesParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Admin:Conversations.Messages
+- */
+-
+-export function useAdminConversationsMessagesInfinite<
+-  TData = InfiniteData<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    AdminConversationsMessagesParams["cursor"]
+-  >,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseInfiniteQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData,
+-        QueryKey,
+-        AdminConversationsMessagesParams["cursor"]
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseInfiniteQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getAdminConversationsMessagesInfiniteQueryOptions(
+-    userId,
+-    conversationId,
+-    params,
+-    options
+-  )
+-
+-  const query = useInfiniteQuery(
+-    queryOptions,
+-    queryClient
+-  ) as UseInfiniteQueryResult<TData, TError> & {
+-    queryKey: DataTag<QueryKey, TData, TError>
+-  }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+-export const getAdminConversationsMessagesQueryOptions = <
+-  TData = Awaited<ReturnType<typeof adminConversationsMessages>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ??
+-    getAdminConversationsMessagesQueryKey(userId, conversationId, params)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>
+-  > = ({ signal }) =>
+-    adminConversationsMessages(userId, conversationId, params, {
+-      signal,
+-      ...requestOptions,
+-    })
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled:
+-      userId !== null &&
+-      userId !== undefined &&
+-      conversationId !== null &&
+-      conversationId !== undefined,
+-    ...queryOptions,
+-  } as UseQueryOptions<
+-    Awaited<ReturnType<typeof adminConversationsMessages>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type AdminConversationsMessagesQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof adminConversationsMessages>>
+->
+-export type AdminConversationsMessagesQueryError = Problem
+-
+-export function useAdminConversationsMessages<
+-  TData = Awaited<ReturnType<typeof adminConversationsMessages>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params: undefined | AdminConversationsMessagesParams,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminConversationsMessages>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminConversationsMessages>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminConversationsMessages<
+-  TData = Awaited<ReturnType<typeof adminConversationsMessages>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof adminConversationsMessages>>,
+-          TError,
+-          Awaited<ReturnType<typeof adminConversationsMessages>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useAdminConversationsMessages<
+-  TData = Awaited<ReturnType<typeof adminConversationsMessages>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Admin:Conversations.Messages
+- */
+-
+-export function useAdminConversationsMessages<
+-  TData = Awaited<ReturnType<typeof adminConversationsMessages>>,
+-  TError = Problem,
+->(
+-  userId: string,
+-  conversationId: string,
+-  params?: AdminConversationsMessagesParams,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof adminConversationsMessages>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getAdminConversationsMessagesQueryOptions(
+-    userId,
+-    conversationId,
+-    params,
+-    options
+-  )
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+ export const getAuthCookieLoginUrl = () => {
+   return `/api/v1/auth/cookie/login`
+ }
+diff --git a/frontend/app/api/gen/schemas/adminConversationsMessagesParams.ts b/frontend/app/api/gen/schemas/adminConversationsMessagesParams.ts
+deleted file mode 100644
+index abd1626..0000000
+--- a/frontend/app/api/gen/schemas/adminConversationsMessagesParams.ts
++++ /dev/null
+@@ -1,15 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export type AdminConversationsMessagesParams = {
+-  /**
+-   * @minimum 1
+-   * @maximum 100
+-   */
+-  limit?: number
+-  cursor?: string | null
+-}
+diff --git a/frontend/app/api/gen/schemas/adminUsersConversationsParams.ts b/frontend/app/api/gen/schemas/adminUsersConversationsParams.ts
+deleted file mode 100644
+index 8d55c50..0000000
+--- a/frontend/app/api/gen/schemas/adminUsersConversationsParams.ts
++++ /dev/null
+@@ -1,15 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export type AdminUsersConversationsParams = {
+-  /**
+-   * @minimum 1
+-   * @maximum 100
+-   */
+-  limit?: number
+-  cursor?: string | null
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..deebd47 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -7,13 +7,11 @@
+ 
+ export * from "./accountView"
+ export * from "./adminAuditParams"
+-export * from "./adminConversationsMessagesParams"
+ export * from "./adminIngestJobsListParams"
+ export * from "./adminOrganizationPage"
+ export * from "./adminOrganizationsListParams"
+ export * from "./adminOrganizationView"
+ export * from "./adminUserPage"
+-export * from "./adminUsersConversationsParams"
+ export * from "./adminUsersListParams"
+ export * from "./adminUserView"
+ export * from "./auditAction"
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..4b4ea98 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -653,186 +653,6 @@ export const AdminUsersUpdateResponse = zod
+     "An account as the console shows it; a None quota uses the configured default."
+   )
+ 
+-/**
+- * @summary Admin:Users.Conversations
+- */
+-export const AdminUsersConversationsParams = zod.object({
+-  user_id: zod.uuid(),
+-})
+-
+-export const adminUsersConversationsQueryLimitDefault = 20
+-export const adminUsersConversationsQueryLimitMax = 100
+-
+-export const adminUsersConversationsQueryCursorOneMax = 512
+-
+-export const AdminUsersConversationsQueryParams = zod.object({
+-  limit: zod
+-    .int()
+-    .min(1)
+-    .max(adminUsersConversationsQueryLimitMax)
+-    .default(adminUsersConversationsQueryLimitDefault),
+-  cursor: zod
+-    .union([
+-      zod.string().max(adminUsersConversationsQueryCursorOneMax),
+-      zod.null(),
+-    ])
+-    .optional(),
+-})
+-
+-export const AdminUsersConversationsResponse = zod
+-  .object({
+-    items: zod.array(
+-      zod
+-        .object({
+-          collection_ids: zod
+-            .union([zod.array(zod.uuid()), zod.null()])
+-            .optional(),
+-          created_at: zod.iso.datetime({ offset: true }),
+-          id: zod.string(),
+-          title: zod.string(),
+-          turn_count: zod.int(),
+-          updated_at: zod.iso.datetime({ offset: true }),
+-        })
+-        .describe("A conversation as returned to the client.")
+-    ),
+-    next_cursor: zod.union([zod.string(), zod.null()]),
+-  })
+-  .describe("One page of conversations, most recently updated first.")
+-
+-/**
+- * @summary Admin:Conversations.Messages
+- */
+-export const adminConversationsMessagesPathConversationIdRegExp = new RegExp(
+-  "^[0-9a-f]{32}$"
+-)
+-
+-export const AdminConversationsMessagesParams = zod.object({
+-  user_id: zod.uuid(),
+-  conversation_id: zod
+-    .string()
+-    .regex(adminConversationsMessagesPathConversationIdRegExp),
+-})
+-
+-export const adminConversationsMessagesQueryLimitDefault = 30
+-export const adminConversationsMessagesQueryLimitMax = 100
+-
+-export const adminConversationsMessagesQueryCursorOneMax = 512
+-
+-export const AdminConversationsMessagesQueryParams = zod.object({
+-  limit: zod
+-    .int()
+-    .min(1)
+-    .max(adminConversationsMessagesQueryLimitMax)
+-    .default(adminConversationsMessagesQueryLimitDefault),
+-  cursor: zod
+-    .union([
+-      zod.string().max(adminConversationsMessagesQueryCursorOneMax),
+-      zod.null(),
+-    ])
+-    .optional(),
+-})
+-
+-export const AdminConversationsMessagesResponse = zod
+-  .object({
+-    items: zod.array(
+-      zod
+-        .object({
+-          id: zod.string(),
+-          metadata: zod
+-            .object({
+-              createdAt: zod.iso.datetime({ offset: true }),
+-              errorCode: zod.union([zod.string(), zod.null()]).optional(),
+-              feedback: zod
+-                .union([
+-                  zod
+-                    .object({
+-                      note: zod.string(),
+-                      rating: zod
+-                        .enum(["up", "down"])
+-                        .describe("Thumbs up or down."),
+-                    })
+-                    .describe("The user's rating of an assistant message."),
+-                  zod.null(),
+-                ])
+-                .optional(),
+-              persisted: zod.union([zod.boolean(), zod.null()]).optional(),
+-              runId: zod.union([zod.string(), zod.null()]).optional(),
+-              status: zod
+-                .enum([
+-                  "completed",
+-                  "partial",
+-                  "abstained",
+-                  "blocked",
+-                  "redirected",
+-                  "error",
+-                  "timeout",
+-                ])
+-                .describe("Final status of a message as shown to the client."),
+-              usage: zod
+-                .union([
+-                  zod
+-                    .object({
+-                      completionTokens: zod.int(),
+-                      llmCalls: zod.int(),
+-                      promptTokens: zod.int(),
+-                      searchRounds: zod.int(),
+-                    })
+-                    .describe("Token and call usage of an assistant turn."),
+-                  zod.null(),
+-                ])
+-                .optional(),
+-            })
+-            .describe("Status, timing, usage and feedback of a message."),
+-          parts: zod.array(
+-            zod.union([
+-              zod
+-                .object({
+-                  text: zod.string(),
+-                  type: zod.literal("text").meta({ title: "Type" }),
+-                })
+-                .describe("The text of a message."),
+-              zod
+-                .object({
+-                  mediaType: zod
+-                    .literal("text/markdown")
+-                    .meta({ title: "Mediatype" }),
+-                  providerMetadata: zod
+-                    .object({
+-                      pharma: zod
+-                        .object({
+-                          endPage: zod.union([zod.int(), zod.null()]),
+-                          index: zod.int(),
+-                          isCurrent: zod.boolean(),
+-                          section: zod.string(),
+-                          snippet: zod.string(),
+-                          source: zod.string(),
+-                          startPage: zod.union([zod.int(), zod.null()]),
+-                          title: zod.string(),
+-                        })
+-                        .describe(
+-                          "Pharma-specific metadata of a cited source; `is_current` says its release is current."
+-                        ),
+-                    })
+-                    .describe(
+-                      "Provider metadata of a source part, under the `pharma` key."
+-                    ),
+-                  sourceId: zod.string(),
+-                  title: zod.string(),
+-                  type: zod.literal("source-document").meta({ title: "Type" }),
+-                })
+-                .describe("One cited source of an assistant message."),
+-            ])
+-          ),
+-          role: zod.enum(["user", "assistant"]),
+-        })
+-        .describe("A chat message in AI SDK `UIMessage` shape.")
+-    ),
+-    next_cursor: zod.union([zod.string(), zod.null()]),
+-  })
+-  .describe(
+-    "One page of history: items oldest first, `next_cursor` points to older ones."
+-  )
+-
+ /**
+  * @summary Auth:Cookie.Login
+  */
+diff --git a/frontend/app/architecture.test.ts b/frontend/app/architecture.test.ts
+index ed23eae..e6744a9 100644
+--- a/frontend/app/architecture.test.ts
++++ b/frontend/app/architecture.test.ts
+@@ -12,7 +12,7 @@ const ALLOWED_FEATURE_IMPORTS: Record<string, string[]> = {
+   chat: ["conversations"],
+   shell: ["auth", "conversations"],
+   organizations: ["audit"],
+-  admin: ["auth", "chat", "audit"],
++  admin: ["auth", "audit"],
+ }
+ const IMPORT = /(?:from|import|import\(|vi\.mock\()\s*["']([^"']+)["']/g
+ const EXTENSIONS = [".ts", ".tsx", "/index.ts", "/index.tsx"]
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx b/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
+deleted file mode 100644
+index d5f2645..0000000
+--- a/frontend/app/features/admin/components/ReadOnlyThread.browser.test.tsx
++++ /dev/null
+@@ -1,40 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { describe, expect, test } from "vitest"
+-import { page } from "vitest/browser"
+-
+-import { ReadOnlyThread } from "~/features/admin/components/ReadOnlyThread"
+-
+-import {
+-  apiAssistantMessage,
+-  apiUserMessage,
+-  messagePage,
+-} from "../../../../tests/chat/fixtures"
+-import { renderWithProviders } from "../../../../tests/chat/render"
+-import { worker } from "../../../../tests/msw/browser"
+-
+-describe("ReadOnlyThread", () => {
+-  test("shows a user's conversation without feedback actions", async () => {
+-    worker.use(
+-      http.get("*/api/v1/admin/users/u1/conversations/c1/messages", () =>
+-        HttpResponse.json(
+-          messagePage([
+-            apiUserMessage("m1", "Liều paracetamol cho người lớn?"),
+-            apiAssistantMessage("m2", "Người lớn dùng 500 mg mỗi lần."),
+-          ])
+-        )
+-      )
+-    )
+-    await renderWithProviders(
+-      <ReadOnlyThread userId="u1" conversationId="c1" />
+-    )
+-    await expect
+-      .element(page.getByText("Liều paracetamol cho người lớn?"))
+-      .toBeVisible()
+-    await expect
+-      .element(page.getByText("Người lớn dùng 500 mg mỗi lần."))
+-      .toBeVisible()
+-    await expect
+-      .element(page.getByRole("button", { name: "Hữu ích" }))
+-      .not.toBeInTheDocument()
+-  })
+-})
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.tsx b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+deleted file mode 100644
+index 1cbb2d8..0000000
+--- a/frontend/app/features/admin/components/ReadOnlyThread.tsx
++++ /dev/null
+@@ -1,77 +0,0 @@
+-import { useTranslation } from "react-i18next"
+-
+-import { useAdminConversationsMessagesInfinite } from "~/api/gen/endpoints"
+-import { Alert, AlertDescription } from "~/components/ui/alert"
+-import { Button } from "~/components/ui/button"
+-import { Spinner } from "~/components/ui/spinner"
+-import { MessageParts } from "~/features/chat/components/MessageParts"
+-import { olderMessagesFrom } from "~/features/chat/lib/chat-messages"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-
+-import { loadedPages } from "../lib/pages"
+-
+-const noop = () => undefined
+-
+-/** A user's conversation as they saw it, without retry, feedback or citation actions. */
+-export function ReadOnlyThread({
+-  userId,
+-  conversationId,
+-}: {
+-  userId: string
+-  conversationId: string
+-}) {
+-  const { t } = useTranslation("admin")
+-  const { t: tErrors } = useTranslation("errors")
+-  const query = useAdminConversationsMessagesInfinite(
+-    userId,
+-    conversationId,
+-    { limit: 50 },
+-    {
+-      query: {
+-        initialPageParam: undefined,
+-        getNextPageParam: (page) => page.next_cursor ?? undefined,
+-      },
+-    }
+-  )
+-
+-  const pages = loadedPages(query.data)
+-  if (query.isError && pages === undefined) {
+-    return (
+-      <Alert variant="destructive">
+-        <AlertDescription>
+-          {apiErrorMessage(query.error, tErrors)}
+-        </AlertDescription>
+-      </Alert>
+-    )
+-  }
+-  if (pages === undefined) return <Spinner />
+-  // Pages run newest first; each page is in reading order.
+-  const messages = olderMessagesFrom(pages, 0)
+-  return (
+-    <div className="flex flex-col gap-4">
+-      {query.hasNextPage ? (
+-        <Button
+-          variant="outline"
+-          size="sm"
+-          className="self-center"
+-          disabled={query.isFetchingNextPage}
+-          onClick={() => void query.fetchNextPage()}
+-        >
+-          {t("users.more")}
+-        </Button>
+-      ) : null}
+-      {messages.map((message) => (
+-        <MessageParts
+-          key={message.id}
+-          message={message}
+-          streaming={false}
+-          stopped={false}
+-          failed={false}
+-          retrying={false}
+-          onRetry={noop}
+-          onOpenCitation={noop}
+-        />
+-      ))}
+-    </div>
+-  )
+-}
+diff --git a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+deleted file mode 100644
+index a0f7370..0000000
+--- a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
++++ /dev/null
+@@ -1,123 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { useState } from "react"
+-import { describe, expect, test } from "vitest"
+-import { page, userEvent } from "vitest/browser"
+-
+-import type { AdminUserView, ConversationView } from "~/api/gen/schemas"
+-import { UserConversationsSheet } from "~/features/admin/components/UserConversationsSheet"
+-
+-import {
+-  apiAssistantMessage,
+-  apiUserMessage,
+-  messagePage,
+-} from "../../../../tests/chat/fixtures"
+-import { renderWithProviders } from "../../../../tests/chat/render"
+-import { worker } from "../../../../tests/msw/browser"
+-
+-const USER = "99999999-9999-4999-8999-999999999999"
+-
+-const BINH: AdminUserView = {
+-  id: USER,
+-  display_name: "Bình",
+-  email: "binh@example.com",
+-  phone_number: null,
+-  is_active: true,
+-  is_superadmin: false,
+-  text_quota_bytes: null,
+-  collection_quota: null,
+-  created_at: "2026-10-11T09:00:00Z",
+-}
+-
+-function conversation(id: string, title: string): ConversationView {
+-  return {
+-    id,
+-    title,
+-    turn_count: 2,
+-    created_at: "2026-10-11T09:00:00Z",
+-    updated_at: "2026-10-11T09:30:00Z",
+-    collection_ids: null,
+-  }
+-}
+-
+-/** Opens the sheet for Bình; closing it shows a marker so tests can see `onClose` ran. */
+-function Harness() {
+-  const [user, setUser] = useState<AdminUserView | null>(BINH)
+-  return (
+-    <>
+-      {user === null ? <p>Đã đóng</p> : null}
+-      <UserConversationsSheet user={user} onClose={() => setUser(null)} />
+-    </>
+-  )
+-}
+-
+-describe("UserConversationsSheet", () => {
+-  test("lists the user's conversations and opens one read-only, then goes back", async () => {
+-    worker.use(
+-      http.get(`*/api/v1/admin/users/${USER}/conversations`, () =>
+-        HttpResponse.json({
+-          items: [conversation("c1", "Liều paracetamol")],
+-          next_cursor: null,
+-        })
+-      ),
+-      http.get(`*/api/v1/admin/users/${USER}/conversations/c1/messages`, () =>
+-        HttpResponse.json(
+-          messagePage([
+-            apiUserMessage("m1", "Liều paracetamol cho người lớn?"),
+-            apiAssistantMessage("m2", "Người lớn dùng 500 mg mỗi lần."),
+-          ])
+-        )
+-      )
+-    )
+-    await renderWithProviders(<Harness />)
+-    await expect
+-      .element(page.getByRole("dialog", { name: "Hội thoại của Bình" }))
+-      .toBeVisible()
+-    await expect.element(page.getByText("Chỉ xem")).toBeVisible()
+-    await expect.element(page.getByText(/2 lượt hỏi/)).toBeVisible()
+-
+-    await page.getByRole("button", { name: /Liều paracetamol/ }).click()
+-    await expect
+-      .element(page.getByText("Người lớn dùng 500 mg mỗi lần."))
+-      .toBeVisible()
+-
+-    await page.getByRole("button", { name: "Về danh sách" }).click()
+-    await expect
+-      .element(page.getByRole("button", { name: /Liều paracetamol/ }))
+-      .toBeVisible()
+-  })
+-
+-  test("says so when the user has no conversations, and closing calls onClose", async () => {
+-    worker.use(
+-      http.get(`*/api/v1/admin/users/${USER}/conversations`, () =>
+-        HttpResponse.json({ items: [], next_cursor: null })
+-      )
+-    )
+-    await renderWithProviders(<Harness />)
+-    await expect
+-      .element(page.getByText("Người dùng chưa có hội thoại nào."))
+-      .toBeVisible()
+-    await userEvent.keyboard("{Escape}")
+-    await expect.element(page.getByText("Đã đóng")).toBeVisible()
+-  })
+-
+-  test("loads more conversations on demand", async () => {
+-    worker.use(
+-      http.get(`*/api/v1/admin/users/${USER}/conversations`, ({ request }) =>
+-        new URL(request.url).searchParams.get("cursor") === null
+-          ? HttpResponse.json({
+-              items: [conversation("c1", "Hội thoại một")],
+-              next_cursor: "p2",
+-            })
+-          : HttpResponse.json({
+-              items: [conversation("c2", "Hội thoại hai")],
+-              next_cursor: null,
+-            })
+-      )
+-    )
+-    await renderWithProviders(<Harness />)
+-    await page.getByRole("button", { name: "Tải thêm" }).click()
+-    await expect
+-      .element(page.getByRole("button", { name: /Hội thoại hai/ }))
+-      .toBeVisible()
+-  })
+-})
+diff --git a/frontend/app/features/admin/components/UserConversationsSheet.tsx b/frontend/app/features/admin/components/UserConversationsSheet.tsx
+deleted file mode 100644
+index 524a3bd..0000000
+--- a/frontend/app/features/admin/components/UserConversationsSheet.tsx
++++ /dev/null
+@@ -1,152 +0,0 @@
+-import { Button as ButtonPrimitive } from "@base-ui/react/button"
+-import { ArrowLeftIcon } from "lucide-react"
+-import { useState } from "react"
+-import { useTranslation } from "react-i18next"
+-
+-import { useAdminUsersConversationsInfinite } from "~/api/gen/endpoints"
+-import type { AdminUserView } from "~/api/gen/schemas"
+-import { Badge } from "~/components/ui/badge"
+-import { Button } from "~/components/ui/button"
+-import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty"
+-import {
+-  Item,
+-  ItemContent,
+-  ItemDescription,
+-  ItemGroup,
+-  ItemTitle,
+-} from "~/components/ui/item"
+-import {
+-  Sheet,
+-  SheetContent,
+-  SheetDescription,
+-  SheetHeader,
+-  SheetTitle,
+-} from "~/components/ui/sheet"
+-import { Spinner } from "~/components/ui/spinner"
+-
+-import { loadedPages } from "../lib/pages"
+-import { ReadOnlyThread } from "./ReadOnlyThread"
+-
+-/** The user's conversations, newest first; choosing one opens it read-only. */
+-function ConversationList({
+-  userId,
+-  onOpen,
+-}: {
+-  userId: string
+-  onOpen: (conversationId: string) => void
+-}) {
+-  const { t, i18n } = useTranslation("admin")
+-  const format = new Intl.DateTimeFormat(i18n.language, {
+-    dateStyle: "medium",
+-    timeStyle: "short",
+-  })
+-  const query = useAdminUsersConversationsInfinite(
+-    userId,
+-    { limit: 30 },
+-    {
+-      query: {
+-        initialPageParam: undefined,
+-        getNextPageParam: (page) => page.next_cursor ?? undefined,
+-      },
+-    }
+-  )
+-  const pages = loadedPages(query.data)
+-  if (pages === undefined) return <Spinner />
+-  const items = pages.flatMap((page) => page.items)
+-  if (items.length === 0) {
+-    return (
+-      <Empty>
+-        <EmptyHeader>
+-          <EmptyDescription>{t("conversations.empty")}</EmptyDescription>
+-        </EmptyHeader>
+-      </Empty>
+-    )
+-  }
+-  return (
+-    <ItemGroup className="gap-2">
+-      {items.map((conversation) => (
+-        <Item
+-          key={conversation.id}
+-          variant="outline"
+-          size="sm"
+-          render={<ButtonPrimitive />}
+-          onClick={() => onOpen(conversation.id)}
+-          className="text-start"
+-        >
+-          <ItemContent>
+-            <ItemTitle>{conversation.title}</ItemTitle>
+-            <ItemDescription>
+-              {t("conversations.turns", { count: conversation.turn_count })} ·{" "}
+-              {format.format(new Date(conversation.updated_at))}
+-            </ItemDescription>
+-          </ItemContent>
+-        </Item>
+-      ))}
+-      {query.hasNextPage ? (
+-        <Button
+-          variant="outline"
+-          size="sm"
+-          disabled={query.isFetchingNextPage}
+-          onClick={() => void query.fetchNextPage()}
+-        >
+-          {t("users.more")}
+-        </Button>
+-      ) : null}
+-    </ItemGroup>
+-  )
+-}
+-
+-/** A user's conversations, opened one at a time in read-only form. */
+-export function UserConversationsSheet({
+-  user,
+-  onClose,
+-}: {
+-  user: AdminUserView | null
+-  onClose: () => void
+-}) {
+-  const { t } = useTranslation("admin")
+-  const [conversationId, setConversationId] = useState<string | null>(null)
+-  return (
+-    <Sheet
+-      open={user !== null}
+-      onOpenChange={(open) => {
+-        if (!open) {
+-          setConversationId(null)
+-          onClose()
+-        }
+-      }}
+-    >
+-      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+-        <SheetHeader>
+-          <SheetTitle>
+-            {t("conversations.title", { name: user?.display_name ?? "" })}
+-          </SheetTitle>
+-          <SheetDescription>
+-            <Badge variant="secondary">{t("conversations.readOnly")}</Badge>
+-          </SheetDescription>
+-        </SheetHeader>
+-        <div className="flex flex-col gap-4 px-4 pb-4">
+-          {user === null ? null : conversationId === null ? (
+-            <ConversationList userId={user.id} onOpen={setConversationId} />
+-          ) : (
+-            <>
+-              <Button
+-                variant="ghost"
+-                size="sm"
+-                className="self-start"
+-                onClick={() => setConversationId(null)}
+-              >
+-                <ArrowLeftIcon data-icon="inline-start" />
+-                {t("conversations.back")}
+-              </Button>
+-              <ReadOnlyThread
+-                userId={user.id}
+-                conversationId={conversationId}
+-              />
+-            </>
+-          )}
+-        </div>
+-      </SheetContent>
+-    </Sheet>
+-  )
+-}
+diff --git a/frontend/app/features/admin/components/UsersSection.browser.test.tsx b/frontend/app/features/admin/components/UsersSection.browser.test.tsx
+index 78ff21c..c258edb 100644
+--- a/frontend/app/features/admin/components/UsersSection.browser.test.tsx
++++ b/frontend/app/features/admin/components/UsersSection.browser.test.tsx
+@@ -93,23 +93,6 @@ describe("UsersSection list", () => {
+       { q: null, cursor: "page-2" },
+     ])
+   })
+-
+-  test("opens a user's conversations from the row", async () => {
+-    serveBinh()
+-    worker.use(
+-      http.get(`*/api/v1/admin/users/${BINH}/conversations`, () =>
+-        HttpResponse.json({ items: [], next_cursor: null })
+-      )
+-    )
+-    await renderWithProviders(<UsersSection />)
+-    await page.getByRole("button", { name: "Hội thoại" }).click()
+-    await expect
+-      .element(page.getByRole("dialog", { name: "Hội thoại của Bình" }))
+-      .toBeVisible()
+-    await expect
+-      .element(page.getByText("Người dùng chưa có hội thoại nào."))
+-      .toBeVisible()
+-  })
+ })
+ 
+ describe("UsersSection quota", () => {
+diff --git a/frontend/app/features/admin/components/UsersSection.tsx b/frontend/app/features/admin/components/UsersSection.tsx
+index 1072acc..0c087d3 100644
+--- a/frontend/app/features/admin/components/UsersSection.tsx
++++ b/frontend/app/features/admin/components/UsersSection.tsx
+@@ -42,12 +42,10 @@ import {
+ } from "./columns"
+ import { QuotaDialog } from "./QuotaDialog"
+ import { QuotaValue } from "./QuotaValue"
+-import { UserConversationsSheet } from "./UserConversationsSheet"
+ 
+ type Dialog =
+   | { kind: "toggle"; user: AdminUserView }
+   | { kind: "quota"; user: AdminUserView }
+-  | { kind: "conversations"; user: AdminUserView }
+   | null
+ 
+ const column = dataTableColumns<AdminUserView>()
+@@ -90,19 +88,12 @@ function StatusCell({ active }: { active: boolean }) {
+   )
+ }
+ 
+-/** Row buttons that open the conversations, quota or enable/disable dialog. */
++/** Row buttons that open the quota or enable/disable dialog. */
+ function ActionsCell({ user }: { user: AdminUserView }) {
+   const { t } = useTranslation("admin")
+   const open = useContext(OpenDialog)
+   return (
+     <div className="flex justify-end gap-1">
+-      <Button
+-        variant="ghost"
+-        size="sm"
+-        onClick={() => open({ kind: "conversations", user })}
+-      >
+-        {t("users.conversations")}
+-      </Button>
+       <Button
+         variant="ghost"
+         size="sm"
+@@ -330,7 +321,7 @@ function UsersTable() {
+   )
+ }
+ 
+-/** The admin user list: search, disable or enable, quotas, and read-only conversations. */
++/** The admin user list: search, disable or enable, and quotas. */
+ export function UsersSection() {
+   const [dialog, setDialog] = useState<Dialog>(null)
+   const close = () => setDialog(null)
+@@ -346,10 +337,6 @@ export function UsersSection() {
+         {dialog?.kind === "quota" ? (
+           <UserQuotaDialog user={dialog.user} onClose={close} />
+         ) : null}
+-        <UserConversationsSheet
+-          user={dialog?.kind === "conversations" ? dialog.user : null}
+-          onClose={close}
+-        />
+       </div>
+     </OpenDialog>
+   )
+diff --git a/frontend/app/features/legal/lib/content.ts b/frontend/app/features/legal/lib/content.ts
+index deba19d..0adc076 100644
+--- a/frontend/app/features/legal/lib/content.ts
++++ b/frontend/app/features/legal/lib/content.ts
+@@ -66,7 +66,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           heading: "Ai được đọc dữ liệu của bạn",
+           paragraphs: [
+             "Bạn đọc được hội thoại và nội dung của mình. Thành viên tổ chức đọc được các bộ tài liệu của tổ chức theo vai trò của họ. Bộ tài liệu công khai thì mọi người dùng đều tìm được.",
+-            "Quản trị viên hệ thống có thể đọc hội thoại, tài khoản và nội dung đã nạp để vận hành, xử lý sự cố và ngăn lạm dụng. Việc đọc này không được ghi vào nhật ký hoạt động.",
++            "Quản trị viên hệ thống có thể đọc tài khoản và nội dung đã nạp để vận hành, xử lý sự cố và ngăn lạm dụng. Việc đọc này không được ghi vào nhật ký hoạt động.",
+           ],
+         },
+         {
+@@ -115,7 +115,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           heading: "Who can read your data",
+           paragraphs: [
+             "You can read your own conversations and content. Organization members can read the organization's collections according to their role. Public collections are searchable by every user.",
+-            "System administrators can read conversations, accounts and uploaded content to operate the service, fix problems and prevent abuse. This reading is not recorded in the activity log.",
++            "System administrators can read accounts and uploaded content to operate the service, fix problems and prevent abuse. This reading is not recorded in the activity log.",
+           ],
+         },
+         {
+diff --git a/frontend/app/i18n/resources/en/admin.json b/frontend/app/i18n/resources/en/admin.json
+index 8933bcc..47aaf0c 100644
+--- a/frontend/app/i18n/resources/en/admin.json
++++ b/frontend/app/i18n/resources/en/admin.json
+@@ -22,7 +22,6 @@
+     "disableDescription": "The user is signed out everywhere and cannot sign in until enabled again.",
+     "enableTitle": "Enable {{name}}?",
+     "enableDescription": "The user can sign in again.",
+-    "conversations": "Conversations",
+     "empty": "No users.",
+     "more": "Load more",
+     "disabledToast": "{{name}} is disabled.",
+@@ -38,13 +37,6 @@
+     "default": "Default",
+     "value": "{{text}} characters · {{collections}} collections"
+   },
+-  "conversations": {
+-    "title": "Conversations of {{name}}",
+-    "empty": "This user has no conversations.",
+-    "back": "Back to the list",
+-    "readOnly": "Read only",
+-    "turns": "{{count}} questions"
+-  },
+   "organizations": {
+     "name": "Organization",
+     "members": "Members",
+diff --git a/frontend/app/i18n/resources/vi/admin.json b/frontend/app/i18n/resources/vi/admin.json
+index 9fa0cb8..68c5469 100644
+--- a/frontend/app/i18n/resources/vi/admin.json
++++ b/frontend/app/i18n/resources/vi/admin.json
+@@ -22,7 +22,6 @@
+     "disableDescription": "Người dùng bị đăng xuất khỏi mọi thiết bị và không đăng nhập lại được cho tới khi được mở khoá.",
+     "enableTitle": "Mở khoá tài khoản {{name}}?",
+     "enableDescription": "Người dùng đăng nhập lại được như bình thường.",
+-    "conversations": "Hội thoại",
+     "empty": "Không có người dùng nào.",
+     "more": "Tải thêm",
+     "disabledToast": "Đã khoá {{name}}.",
+@@ -38,13 +37,6 @@
+     "default": "Mặc định",
+     "value": "{{text}} ký tự · {{collections}} bộ"
+   },
+-  "conversations": {
+-    "title": "Hội thoại của {{name}}",
+-    "empty": "Người dùng chưa có hội thoại nào.",
+-    "back": "Về danh sách",
+-    "readOnly": "Chỉ xem",
+-    "turns": "{{count}} lượt hỏi"
+-  },
+   "organizations": {
+     "name": "Tổ chức",
+     "members": "Thành viên",
+diff --git a/frontend/biome.json b/frontend/biome.json
+index a16f4ed..d2da02a 100644
+--- a/frontend/biome.json
++++ b/frontend/biome.json
+@@ -147,6 +147,8 @@
+                   },
+                   {
+                     "group": [
++                      "~/features/chat",
++                      "~/features/chat/**",
+                       "~/features/collections",
+                       "~/features/collections/**",
+                       "~/features/conversations",
+@@ -162,7 +164,7 @@
+                       "~/features/shell",
+                       "~/features/shell/**"
+                     ],
+-                    "message": "features/admin may only import features/auth, features/chat, features/audit; compose features in routes instead."
++                    "message": "features/admin may only import features/auth, features/audit; compose features in routes instead."
+                   }
+                 ]
+               }
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..2f60bbf 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -4290,210 +4290,6 @@
+         ]
+       }
+     },
+-    "/api/v1/admin/users/{user_id}/conversations": {
+-      "get": {
+-        "operationId": "admin:users.conversations",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "user_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "User Id",
+-              "type": "string"
+-            }
+-          },
+-          {
+-            "in": "query",
+-            "name": "limit",
+-            "required": false,
+-            "schema": {
+-              "default": 20,
+-              "maximum": 100,
+-              "minimum": 1,
+-              "title": "Limit",
+-              "type": "integer"
+-            }
+-          },
+-          {
+-            "in": "query",
+-            "name": "cursor",
+-            "required": false,
+-            "schema": {
+-              "anyOf": [
+-                {
+-                  "maxLength": 512,
+-                  "type": "string"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ],
+-              "title": "Cursor"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/ConversationPage"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Admin:Users.Conversations",
+-        "tags": [
+-          "admin"
+-        ]
+-      }
+-    },
+-    "/api/v1/admin/users/{user_id}/conversations/{conversation_id}/messages": {
+-      "get": {
+-        "operationId": "admin:conversations.messages",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "user_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "User Id",
+-              "type": "string"
+-            }
+-          },
+-          {
+-            "in": "path",
+-            "name": "conversation_id",
+-            "required": true,
+-            "schema": {
+-              "pattern": "^[0-9a-f]{32}$",
+-              "title": "Conversation Id",
+-              "type": "string"
+-            }
+-          },
+-          {
+-            "in": "query",
+-            "name": "limit",
+-            "required": false,
+-            "schema": {
+-              "default": 30,
+-              "maximum": 100,
+-              "minimum": 1,
+-              "title": "Limit",
+-              "type": "integer"
+-            }
+-          },
+-          {
+-            "in": "query",
+-            "name": "cursor",
+-            "required": false,
+-            "schema": {
+-              "anyOf": [
+-                {
+-                  "maxLength": 512,
+-                  "type": "string"
+-                },
+-                {
+-                  "type": "null"
+-                }
+-              ],
+-              "title": "Cursor"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/MessagePage"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Admin:Conversations.Messages",
+-        "tags": [
+-          "admin"
+-        ]
+-      }
+-    },
+     "/api/v1/auth/cookie/login": {
+       "post": {
+         "operationId": "auth:cookie.login",

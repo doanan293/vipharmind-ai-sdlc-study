@@ -1,0 +1,56 @@
+% Trang bìa, tóm tắt, mục lục: không đánh số trang, không tính vào 15–20 trang.
+\pagestyle{empty}
+\begin{titlepage}
+\newgeometry{margin=2cm}
+\begin{tikzpicture}[remember picture,overlay]
+\draw[line width=1.2pt] ([xshift=1.5cm,yshift=-1.5cm]current page.north west) rectangle ([xshift=-1.5cm,yshift=1.5cm]current page.south east);
+\draw[line width=0.5pt] ([xshift=1.65cm,yshift=-1.65cm]current page.north west) rectangle ([xshift=-1.65cm,yshift=1.65cm]current page.south east);
+\end{tikzpicture}
+\centering
+{\large ĐẠI HỌC BÁCH KHOA HÀ NỘI}\\[4pt]
+{\large\bfseries TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG}\\[1.2cm]
+\includegraphics[height=4.5cm]{images/logo-hust.png}\\[1.2cm]
+{\huge\bfseries Báo Cáo Chuyên Đề Nghiên Cứu}\\[1.1cm]
+\begin{minipage}{0.92\textwidth}\centering\Large\linespread{1.25}\selectfont
+\textbf{\textit{\underline{Đề tài}:}} \textbf{Phát triển theo đặc tả so với vibe coding: nghiên cứu tình huống và thực nghiệm đối chứng trên dự án phần mềm AI cho ngành dược Việt Nam}
+\end{minipage}\\
+\vspace*{\fill}
+{\large
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l@{\hspace{1.2em}}l@{\hspace{2.5em}}l@{}}
+\textbf{Học phần:} & \multicolumn{2}{@{}l@{}}{Chuyên đề nghiên cứu 1 (IT5421)}\\
+\textbf{Giảng viên:} & \multicolumn{2}{@{}l@{}}{TS. Nguyễn Thanh Hùng}\\
+\textbf{Nhóm 12:} & Doãn Văn An (nhóm trưởng) & 20252778M\\
+ & Lê Xuân Lợi & 20252781M\\
+ & Trần Ngọc Bảo & 20251227M\\
+\end{tabular}}
+\vfill
+{\large\bfseries Hà Nội, năm 2026}
+\restoregeometry
+\end{titlepage}
+
+\section*{Tóm tắt}\zlabel{chk:abstract}
+Phát triển theo đặc tả, tức để agent lập trình hỏi lại người dùng, viết thiết kế và kế hoạch trước khi viết mã,
+thường được giới thiệu như cách khắc phục \emph{vibe coding}, nơi người dùng chỉ gõ một câu kiểu ``Làm chức năng
+phân quyền giúp tôi'' rồi thử app và nhắn sửa. Nghiên cứu này so hai cách làm bằng một thực nghiệm đối chứng trên
+ViPharmind, trợ lý AI hỏi đáp về thuốc bằng tiếng Việt do nhóm xây dựng. Mỗi nhiệm vụ trong \NumTasks{} nhiệm vụ gỡ một
+tính năng thật khỏi ứng dụng và giao lại cho Claude Code bằng một câu yêu cầu. Một người dùng giả lập nắm ý định đầy
+đủ trả lời câu hỏi và phản hồi sau khi dùng thử, với cùng ngân sách năm lượt cho mọi cách làm. Bộ chấm dùng app thật
+để kiểm từng điều người dùng muốn và đánh giá chất lượng mã. Tổng cộng \NumUnits{} lần chạy trên Sonnet và Haiku,
+với chi phí quy đổi khoảng \NumCostTotalUsd{} USD theo giá API.
+
+Khi người dùng mở app lần đầu, làm theo đặc tả hơn vibe coding \NumMainSonnetComp{} điểm tổng trên thang 100 với
+Sonnet (khoảng tin cậy 95\% [\NumMainSonnetCompLo{}; \NumMainSonnetCompHi{}]) và \NumMainHaikuComp{} điểm với Haiku
+([\NumMainHaikuCompLo{}; \NumMainHaikuCompHi{}]); khoảng cách có ở mọi loại mục kiểm tra và lớn nhất ở các nhiệm vụ
+nặng quy tắc. Khi vibe được dùng thử và nhắn sửa trong cùng ngân sách, khác biệt ở Sonnet không còn ý nghĩa thống kê.
+Theo mô hình thời gian chuẩn, vibe Sonnet tốn khoảng \NumEffortSonnetVibeMid{} phút công người dùng so với
+\NumEffortSonnetSpecMid{} phút của spec (ở Haiku hai nhánh gần nhau), còn spec tốn nhiều tiền coding agent hơn. Ở Sonnet, chất
+lượng mã và test hồi quy của các nhánh gần nhau; ở Haiku, review chấm mã vibe cao hơn.
+
+\textbf{Từ khóa:} coding agent, phát triển theo đặc tả, vibe coding, thực nghiệm đối chứng, người dùng giả lập.
+
+\textbf{Mã nguồn và dữ liệu:} \url{https://github.com/doanan293/vipharmind-ai-sdlc-study} (công khai: harness, nhiệm vụ,
+kết quả các lần chạy, phân tích, báo cáo và slide).
+
+\clearpage
+\tableofcontents

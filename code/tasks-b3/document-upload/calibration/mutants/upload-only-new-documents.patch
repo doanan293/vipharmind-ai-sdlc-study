@@ -1,0 +1,54 @@
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.tsx b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+index 93fd4d0..53a3691 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+@@ -68,9 +68,11 @@ function CharCount({ chars }: { chars: number }) {
+ 
+ function ContentField({
+   collection,
++  documentId,
+   form,
+ }: {
+   collection: CollectionView
++  documentId: string | null
+   form: UseFormReturn<DocumentValues>
+ }) {
+   const { t } = useTranslation("collections")
+@@ -86,14 +88,16 @@ function ContentField({
+             <span id="document-content-label" className="text-sm font-medium">
+               {t("editor.content")}
+             </span>
+-            <UploadButton
+-              collectionId={collection.id}
+-              hasContent={title !== "" || markdown !== ""}
+-              onLoaded={(result) => {
+-                form.setValue("title", result.title, { shouldDirty: true })
+-                field.onChange(result.markdown)
+-              }}
+-            />
++            {documentId === null && (
++              <UploadButton
++                collectionId={collection.id}
++                hasContent={title !== "" || markdown !== ""}
++                onLoaded={(result) => {
++                  form.setValue("title", result.title, { shouldDirty: true })
++                  field.onChange(result.markdown)
++                }}
++              />
++            )}
+           </div>
+           <MarkdownEditor
+             labelledBy="document-content-label"
+@@ -136,7 +140,11 @@ function DocumentForm({
+       <FieldGroup className="grid gap-4 sm:grid-cols-2">
+         <DocumentMetaFields control={form.control} />
+       </FieldGroup>
+-      <ContentField collection={collection} form={form} />
++      <ContentField
++        collection={collection}
++        documentId={documentId}
++        form={form}
++      />
+       {serverError === undefined ? null : (
+         <FieldError>{serverError}</FieldError>
+       )}

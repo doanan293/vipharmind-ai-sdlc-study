@@ -1,0 +1,633 @@
+diff --git a/docs/launch-checklist.md b/docs/launch-checklist.md
+index 9a00cad..2579a86 100644
+--- a/docs/launch-checklist.md
++++ b/docs/launch-checklist.md
+@@ -11,7 +11,7 @@ và backend trên Vercel, dữ liệu trên Neon và Qdrant Cloud, model qua Ope
+ - [x] Qdrant Cloud: cluster miễn phí `vipharmind` ở AWS US Oregon (gói Free không có châu Á), URL và API key trong `backend/.env.production`. Cluster Free tự tạm dừng sau 1 tuần không có truy vấn; cron Vercel gọi `/api/v1/health` mỗi ngày giữ nó chạy.
+ - [x] Secret production (JWT, CSRF, OTP, proxy) đã sinh trong `backend/.env.production`.
+ - [x] Backend trên Vercel: project `vipharmind-api` (FastAPI Function, region `sin1`, Large Functions, nối GitHub) chạy ở https://vipharmind-api.vercel.app, tự deploy khi push `main`. Khởi động lạnh khoảng 10 giây, sau đó dưới 1 giây. `/api/v1/health` báo Postgres ổn, `corpus` chưa sẵn sàng vì chưa nạp corpus. Đã đo `PHARMA_API__TRUSTED_PROXY_HOPS=1`: IP thật của khách được nhận đúng cả khi gọi thẳng lẫn qua frontend.
+-- [x] Vercel: project `vipharmind`, preset React Router, Root Directory `frontend`, nối GitHub, https://vipharmind.vercel.app chạy; đã đặt `API_INTERNAL_URL`, `PUBLIC_SITE_URL`, `THEME_COOKIE_SECRET`, `API_PROXY_SECRET`. Đăng nhập sai mật khẩu qua Vercel trả đúng `LOGIN_BAD_CREDENTIALS`.
++- [x] Vercel: project `vipharmind`, preset React Router, Root Directory `frontend`, nối GitHub, https://vipharmind.vercel.app chạy; đã đặt `API_INTERNAL_URL`, `PUBLIC_SITE_URL`, `API_PROXY_SECRET`. Đăng nhập sai mật khẩu qua Vercel trả đúng `LOGIN_BAD_CREDENTIALS`.
+ 
+ Việc miễn phí, đã làm hoặc còn lại:
+ 
+diff --git a/frontend/.env.example b/frontend/.env.example
+index 14e807b..c2c8190 100644
+--- a/frontend/.env.example
++++ b/frontend/.env.example
+@@ -9,5 +9,3 @@
+ # Shared with the backend's PHARMA_API__PROXY_SECRET (Vercel only): lets the backend trust the
+ # client IP this proxy forwards.
+ # API_PROXY_SECRET=
+-# Signs the theme cookie (it only stores light/dark); any random string.
+-# THEME_COOKIE_SECRET=
+diff --git a/frontend/README.md b/frontend/README.md
+index 7e53e91..02822d8 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -46,7 +46,7 @@ first.
+    make the build on Vercel fail (React Router moves a CSS file that the bundle did not write).
+    The GitHub repository is connected, so a push to `main` deploys production.
+ 2. Environment Variables (Production): `API_INTERNAL_URL` (`https://vipharmind-api.vercel.app`),
+-   `PUBLIC_SITE_URL` (`https://<project>.vercel.app`), `THEME_COOKIE_SECRET` and
++   `PUBLIC_SITE_URL` (`https://<project>.vercel.app`) and
+    `API_PROXY_SECRET` (the same value as the backend's `PHARMA_API__PROXY_SECRET`; the proxy
+    sends it in `X-Vipharmind-Proxy` so the backend trusts the client IP it forwards).
+ 3. Settings → Functions: keep Fluid compute on and set Max Duration to 300 s, because a streamed
+@@ -69,7 +69,7 @@ The Playwright suite in `tests/e2e/` runs the production build of this app again
+ - asking a question and seeing the phase, the `[1]` citation, its preview and the full text
+ - 👎 feedback with a note
+ - loading older messages
+-- changing language and theme
++- changing language
+ - the `/en/` hreflang links
+ 
+ ### Prerequisites
+diff --git a/frontend/app/components/document.test.tsx b/frontend/app/components/document.test.tsx
+index 16b7cb6..31be6f6 100644
+--- a/frontend/app/components/document.test.tsx
++++ b/frontend/app/components/document.test.tsx
+@@ -1,6 +1,5 @@
+ import { renderToString } from "react-dom/server"
+ import { I18nextProvider } from "react-i18next"
+-import { Theme, ThemeProvider } from "remix-themes"
+ import { describe, expect, test } from "vitest"
+ 
+ import { Document } from "~/components/document"
+@@ -8,31 +7,20 @@ import type { Language } from "~/i18n/config"
+ 
+ import { createTestI18n } from "../../tests/utils/i18n"
+ 
+-function renderDocument(language: Language, theme: Theme | null): string {
++function renderDocument(language: Language): string {
+   return renderToString(
+     <I18nextProvider i18n={createTestI18n(language)}>
+-      <ThemeProvider specifiedTheme={theme} themeAction="/actions/theme">
+-        <Document>
+-          <body />
+-        </Document>
+-      </ThemeProvider>
++      <Document>
++        <body />
++      </Document>
+     </I18nextProvider>
+   )
+ }
+ 
+ describe("Document", () => {
+   test.each(["vi", "en"] as const)("sets lang and dir for %s", (language) => {
+-    expect(renderDocument(language, null)).toContain(
++    expect(renderDocument(language)).toContain(
+       `<html lang="${language}" dir="ltr">`
+     )
+   })
+-
+-  test("renders the stored theme as the html class on the server", () => {
+-    expect(renderDocument("vi", Theme.DARK)).toContain(
+-      '<html lang="vi" dir="ltr" class="dark">'
+-    )
+-    expect(renderDocument("vi", Theme.LIGHT)).toContain(
+-      '<html lang="vi" dir="ltr" class="light">'
+-    )
+-  })
+ })
+diff --git a/frontend/app/components/document.tsx b/frontend/app/components/document.tsx
+index 9dc20dd..739aba8 100644
+--- a/frontend/app/components/document.tsx
++++ b/frontend/app/components/document.tsx
+@@ -1,17 +1,11 @@
+ import type { ReactNode } from "react"
+ import { useTranslation } from "react-i18next"
+-import { useTheme } from "remix-themes"
+ 
+ export function Document({ children }: { children: ReactNode }) {
+   const { i18n } = useTranslation()
+-  const [theme] = useTheme()
+ 
+   return (
+-    <html
+-      lang={i18n.language}
+-      dir={i18n.dir(i18n.language)}
+-      className={theme ?? undefined}
+-    >
++    <html lang={i18n.language} dir={i18n.dir(i18n.language)}>
+       {children}
+     </html>
+   )
+diff --git a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+index c3e59d0..7c67556 100644
+--- a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+@@ -1,10 +1,8 @@
+ import { http, HttpResponse } from "msw"
+ import { createRoutesStub } from "react-router"
+-import { ThemeProvider } from "remix-themes"
+ import { describe, expect, test } from "vitest"
+ import { page } from "vitest/browser"
+ import { render } from "vitest-browser-react"
+-import { z } from "zod"
+ 
+ import { getUsersCurrentUserMockHandler } from "~/api/gen/endpoints.msw"
+ import type { AccountView } from "~/api/gen/schemas"
+@@ -31,27 +29,14 @@ const USER: AccountView = {
+   display_name: "Nguyễn An",
+ }
+ 
+-const ThemeActionBody = z.object({
+-  theme: z.enum(["light", "dark"]).nullable(),
+-})
+-type ThemeActionBody = z.infer<typeof ThemeActionBody>
+-
+-async function renderSettings(): Promise<{
+-  locales: string[]
+-  themes: ThemeActionBody[]
+-}> {
++async function renderSettings(): Promise<{ locales: string[] }> {
+   const locales: string[] = []
+-  const themes: ThemeActionBody[] = []
+   let sessionRequests = 0
+   worker.use(
+     getUsersCurrentUserMockHandler(USER),
+     http.get("*/api/v1/account/sessions", () => {
+       sessionRequests += 1
+       return HttpResponse.json([])
+-    }),
+-    http.post("*/actions/theme", async ({ request }) => {
+-      themes.push(ThemeActionBody.parse(await request.json()))
+-      return HttpResponse.json({ success: true })
+     })
+   )
+   const Stub = createRoutesStub([
+@@ -67,20 +52,18 @@ async function renderSettings(): Promise<{
+   ])
+   await render(
+     <TestProviders>
+-      <ThemeProvider specifiedTheme={null} themeAction="/actions/theme">
+-        <Toaster>
+-          <Stub initialEntries={["/settings"]} />
+-        </Toaster>
+-      </ThemeProvider>
++      <Toaster>
++        <Stub initialEntries={["/settings"]} />
++      </Toaster>
+     </TestProviders>
+   )
+   // The sessions list loads once the user has; a test must not end before that request.
+   await expect.poll(() => sessionRequests).toBeGreaterThan(0)
+-  return { locales, themes }
++  return { locales }
+ }
+ 
+ describe("SettingsPage", () => {
+-  test("renders profile, password, language and theme sections", async () => {
++  test("renders profile, password and language sections", async () => {
+     await renderSettings()
+ 
+     await expect
+@@ -95,9 +78,6 @@ describe("SettingsPage", () => {
+     await expect
+       .element(page.getByRole("combobox", { name: "Ngôn ngữ" }))
+       .toMatchTextContent("Tiếng Việt")
+-    await expect
+-      .element(page.getByRole("radio", { name: "Theo hệ thống" }))
+-      .toBeChecked()
+   })
+ 
+   test("switches the language and posts it to the locale action", async () => {
+@@ -111,20 +91,4 @@ describe("SettingsPage", () => {
+       .toBeVisible()
+     await expect.poll(() => locales).toEqual(["en"])
+   })
+-
+-  test("stores the chosen theme and can return to the system theme", async () => {
+-    const { themes } = await renderSettings()
+-
+-    await page.getByRole("radio", { name: "Tối" }).click()
+-    await expect.element(page.getByRole("radio", { name: "Tối" })).toBeChecked()
+-    await expect.poll(() => themes).toEqual([{ theme: "dark" }])
+-
+-    await page.getByRole("radio", { name: "Theo hệ thống" }).click()
+-    await expect
+-      .element(page.getByRole("radio", { name: "Theo hệ thống" }))
+-      .toBeChecked()
+-    await expect
+-      .poll(() => themes)
+-      .toEqual([{ theme: "dark" }, { theme: null }])
+-  })
+ })
+diff --git a/frontend/app/features/settings/components/SettingsPage.tsx b/frontend/app/features/settings/components/SettingsPage.tsx
+index 1aa2d32..953a182 100644
+--- a/frontend/app/features/settings/components/SettingsPage.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.tsx
+@@ -11,7 +11,6 @@ import { AccountSection } from "./AccountSection"
+ import { LanguageSelect } from "./LanguageSelect"
+ import { PasswordForm } from "./PasswordForm"
+ import { ProfileForm } from "./ProfileForm"
+-import { ThemeRadioGroup } from "./ThemeRadioGroup"
+ 
+ export function SettingsPage() {
+   const { t } = useTranslation("settings")
+@@ -75,7 +74,6 @@ export function SettingsPage() {
+         </CardHeader>
+         <CardContent className="flex flex-col gap-6">
+           <LanguageSelect />
+-          <ThemeRadioGroup />
+         </CardContent>
+       </Card>
+     </div>
+diff --git a/frontend/app/features/settings/components/ThemeRadioGroup.tsx b/frontend/app/features/settings/components/ThemeRadioGroup.tsx
+deleted file mode 100644
+index 2fc5bc6..0000000
+--- a/frontend/app/features/settings/components/ThemeRadioGroup.tsx
++++ /dev/null
+@@ -1,48 +0,0 @@
+-import { useTranslation } from "react-i18next"
+-import { Theme, type ThemeMetadata, isTheme, useTheme } from "remix-themes"
+-
+-import { Field, FieldLabel, FieldLegend, FieldSet } from "~/components/ui/field"
+-import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group"
+-
+-const THEME_CHOICES = ["light", "dark", "system"] as const
+-type ThemeChoice = (typeof THEME_CHOICES)[number]
+-
+-function choiceOf(
+-  theme: Theme | null,
+-  definedBy: ThemeMetadata["definedBy"]
+-): ThemeChoice {
+-  if (definedBy === "SYSTEM") {
+-    return "system"
+-  }
+-  return theme === Theme.DARK ? "dark" : "light"
+-}
+-
+-export function ThemeRadioGroup() {
+-  const { t } = useTranslation("settings")
+-  const [theme, setTheme, { definedBy }] = useTheme()
+-
+-  return (
+-    <FieldSet>
+-      <FieldLegend variant="label">{t("theme.label")}</FieldLegend>
+-      <RadioGroup
+-        value={choiceOf(theme, definedBy)}
+-        onValueChange={(value) => {
+-          // remix-themes posts {theme} to the provider's themeAction; null follows the system.
+-          setTheme(isTheme(value) ? value : null)
+-        }}
+-      >
+-        {THEME_CHOICES.map((choice) => (
+-          <Field key={choice} orientation="horizontal">
+-            <RadioGroupItem id={`settings-theme-${choice}`} value={choice} />
+-            <FieldLabel
+-              htmlFor={`settings-theme-${choice}`}
+-              className="font-normal"
+-            >
+-              {t(`theme.${choice}`)}
+-            </FieldLabel>
+-          </Field>
+-        ))}
+-      </RadioGroup>
+-    </FieldSet>
+-  )
+-}
+diff --git a/frontend/app/i18n/resources/en/settings.json b/frontend/app/i18n/resources/en/settings.json
+index d636a14..05dacbf 100644
+--- a/frontend/app/i18n/resources/en/settings.json
++++ b/frontend/app/i18n/resources/en/settings.json
+@@ -22,18 +22,12 @@
+     "needsEmail": "The password is for signing in with your email, so it only works once you add and verify an email."
+   },
+   "appearance": {
+-    "heading": "Language and appearance"
++    "heading": "Language"
+   },
+   "language": {
+     "label": "Language",
+     "description": "Applies to the whole app in this browser."
+   },
+-  "theme": {
+-    "label": "Theme",
+-    "light": "Light",
+-    "dark": "Dark",
+-    "system": "System"
+-  },
+   "account": {
+     "heading": "Account",
+     "verified": "Verified",
+diff --git a/frontend/app/i18n/resources/vi/settings.json b/frontend/app/i18n/resources/vi/settings.json
+index 6bf68e5..f31f187 100644
+--- a/frontend/app/i18n/resources/vi/settings.json
++++ b/frontend/app/i18n/resources/vi/settings.json
+@@ -22,18 +22,12 @@
+     "needsEmail": "Mật khẩu dùng để đăng nhập bằng email, nên chỉ có tác dụng sau khi bạn thêm và xác minh email."
+   },
+   "appearance": {
+-    "heading": "Ngôn ngữ và giao diện"
++    "heading": "Ngôn ngữ"
+   },
+   "language": {
+     "label": "Ngôn ngữ",
+     "description": "Áp dụng cho toàn bộ ứng dụng trên trình duyệt này."
+   },
+-  "theme": {
+-    "label": "Giao diện",
+-    "light": "Sáng",
+-    "dark": "Tối",
+-    "system": "Theo hệ thống"
+-  },
+   "account": {
+     "heading": "Tài khoản",
+     "verified": "Đã xác minh",
+diff --git a/frontend/app/lib/csrf.browser.test.tsx b/frontend/app/lib/csrf.browser.test.tsx
+index 183778f..4f65131 100644
+--- a/frontend/app/lib/csrf.browser.test.tsx
++++ b/frontend/app/lib/csrf.browser.test.tsx
+@@ -9,7 +9,6 @@ function expireCookie(name: string): void {
+ describe("readCsrfToken", () => {
+   afterEach(() => {
+     expireCookie(CSRF_COOKIE)
+-    expireCookie("theme")
+   })
+ 
+   test("returns undefined before the backend sets the cookie", () => {
+@@ -17,7 +16,7 @@ describe("readCsrfToken", () => {
+   })
+ 
+   test("reads csrftoken among other cookies", () => {
+-    document.cookie = "theme=dark; path=/"
++    document.cookie = "lang=vi; path=/"
+     document.cookie = "csrftoken=abc123; path=/"
+     expect(readCsrfToken()).toBe("abc123")
+   })
+diff --git a/frontend/app/lib/theme.server.test.ts b/frontend/app/lib/theme.server.test.ts
+deleted file mode 100644
+index 61c292c..0000000
+--- a/frontend/app/lib/theme.server.test.ts
++++ /dev/null
+@@ -1,35 +0,0 @@
+-import { Theme } from "remix-themes"
+-import { describe, expect, test } from "vitest"
+-
+-import { themeSessionResolver } from "~/lib/theme.server"
+-
+-function requestWithCookie(cookie: string | null): Request {
+-  return new Request("http://localhost/", {
+-    headers: cookie === null ? {} : { Cookie: cookie },
+-  })
+-}
+-
+-describe("themeSessionResolver", () => {
+-  test("has no theme until the user picks one", async () => {
+-    const session = await themeSessionResolver(requestWithCookie(null))
+-    expect(session.getTheme()).toBeNull()
+-  })
+-
+-  test("round-trips the chosen theme through the signed cookie", async () => {
+-    const session = await themeSessionResolver(requestWithCookie(null))
+-    session.setTheme(Theme.DARK)
+-    const setCookie = await session.commit()
+-
+-    expect(setCookie).toMatch(/^theme=/)
+-    const cookiePair = setCookie.split(";")[0] ?? ""
+-    const next = await themeSessionResolver(requestWithCookie(cookiePair))
+-    expect(next.getTheme()).toBe(Theme.DARK)
+-  })
+-
+-  test("ignores a cookie that was not signed by the server", async () => {
+-    const session = await themeSessionResolver(
+-      requestWithCookie("theme=eyJ0aGVtZSI6ImRhcmsifQ%3D%3D")
+-    )
+-    expect(session.getTheme()).toBeNull()
+-  })
+-})
+diff --git a/frontend/app/lib/theme.server.ts b/frontend/app/lib/theme.server.ts
+deleted file mode 100644
+index 7e66a19..0000000
+--- a/frontend/app/lib/theme.server.ts
++++ /dev/null
+@@ -1,20 +0,0 @@
+-import { createCookieSessionStorage } from "react-router"
+-import { createThemeSessionResolver } from "remix-themes"
+-
+-const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365
+-
+-export const themeSessionResolver = createThemeSessionResolver(
+-  createCookieSessionStorage({
+-    cookie: {
+-      name: "theme",
+-      path: "/",
+-      httpOnly: true,
+-      sameSite: "lax",
+-      secure: process.env.NODE_ENV === "production",
+-      maxAge: ONE_YEAR_SECONDS,
+-      // The cookie only holds "light" or "dark". React Router warns about unsigned
+-      // session cookies, so it is signed; the value is not sensitive.
+-      secrets: [process.env.THEME_COOKIE_SECRET ?? "vipharmind-theme"],
+-    },
+-  })
+-)
+diff --git a/frontend/app/root.tsx b/frontend/app/root.tsx
+index 2fa0d0d..94fcbba 100644
+--- a/frontend/app/root.tsx
++++ b/frontend/app/root.tsx
+@@ -8,16 +8,13 @@ import {
+   Scripts,
+   ScrollRestoration,
+   isRouteErrorResponse,
+-  useRouteLoaderData,
+ } from "react-router"
+-import { PreventFlashOnWrongTheme, ThemeProvider } from "remix-themes"
+ 
+ import { queryClient } from "~/api/query-client"
+ import { Document } from "~/components/document"
+ import { Toaster } from "~/components/ui/toast"
+ import { TooltipProvider } from "~/components/ui/tooltip"
+ import { getLocale, i18nextMiddleware } from "~/i18n/middleware.server"
+-import { themeSessionResolver } from "~/lib/theme.server"
+ 
+ import type { Route } from "./+types/root"
+ import stylesheet from "./app.css?url"
+@@ -29,36 +26,25 @@ export const links: Route.LinksFunction = () => [
+ 
+ export const middleware = [i18nextMiddleware]
+ 
+-export async function loader({ request, context }: Route.LoaderArgs) {
+-  const { getTheme } = await themeSessionResolver(request)
+-  return { locale: getLocale(context), theme: getTheme() }
++export function loader({ context }: Route.LoaderArgs) {
++  return { locale: getLocale(context) }
+ }
+ 
+ export function Layout({ children }: { children: ReactNode }) {
+-  const data = useRouteLoaderData<typeof loader>("root")
+-  const theme = data?.theme ?? null
+-
+   return (
+-    <ThemeProvider
+-      specifiedTheme={theme}
+-      themeAction="/actions/theme"
+-      disableTransitionOnThemeChange
+-    >
+-      <Document>
+-        <head>
+-          <meta charSet="utf-8" />
+-          <meta name="viewport" content="width=device-width, initial-scale=1" />
+-          <Meta />
+-          <PreventFlashOnWrongTheme ssrTheme={theme !== null} />
+-          <Links />
+-        </head>
+-        <body>
+-          {children}
+-          <ScrollRestoration />
+-          <Scripts />
+-        </body>
+-      </Document>
+-    </ThemeProvider>
++    <Document>
++      <head>
++        <meta charSet="utf-8" />
++        <meta name="viewport" content="width=device-width, initial-scale=1" />
++        <Meta />
++        <Links />
++      </head>
++      <body>
++        {children}
++        <ScrollRestoration />
++        <Scripts />
++      </body>
++    </Document>
+   )
+ }
+ 
+diff --git a/frontend/app/routes.ts b/frontend/app/routes.ts
+index f4c76de..2097772 100644
+--- a/frontend/app/routes.ts
++++ b/frontend/app/routes.ts
+@@ -34,6 +34,5 @@ export default [
+   ]),
+   route("api/*", "routes/api-proxy.ts"),
+   route("actions/locale", "routes/actions/locale.ts"),
+-  route("actions/theme", "routes/actions/theme.ts"),
+   route("*", "routes/not-found.tsx"),
+ ] satisfies RouteConfig
+diff --git a/frontend/app/routes/actions/theme.ts b/frontend/app/routes/actions/theme.ts
+deleted file mode 100644
+index dee6cba..0000000
+--- a/frontend/app/routes/actions/theme.ts
++++ /dev/null
+@@ -1,5 +0,0 @@
+-import { createThemeAction } from "remix-themes"
+-
+-import { themeSessionResolver } from "~/lib/theme.server"
+-
+-export const action = createThemeAction(themeSessionResolver)
+diff --git a/frontend/package-lock.json b/frontend/package-lock.json
+index aaa13a8..c36d634 100644
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -37,7 +37,6 @@
+         "react-intersection-observer": "11.0.1",
+         "react-router": "8.3.1",
+         "remix-i18next": "8.0.0",
+-        "remix-themes": "2.0.4",
+         "streamdown": "2.6.0",
+         "zod": "4.6.4"
+       },
+@@ -10973,19 +10972,6 @@
+         "react-router": "^8.0.0"
+       }
+     },
+-    "node_modules/remix-themes": {
+-      "version": "2.0.4",
+-      "resolved": "https://registry.npmjs.org/remix-themes/-/remix-themes-2.0.4.tgz",
+-      "integrity": "sha512-S1vIx86xdsMv+ceaWGWtlVZBMhU4tmZeBOBzOiZnhbHnGBbd5YeyIlZ5EL3BSEhZq35oEcINeTrMrVju9GPYEA==",
+-      "license": "MIT",
+-      "workspaces": [
+-        "test-apps/*",
+-        "."
+-      ],
+-      "peerDependencies": {
+-        "react-router": ">=7.0.0"
+-      }
+-    },
+     "node_modules/require-directory": {
+       "version": "2.1.1",
+       "resolved": "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz",
+diff --git a/frontend/package.json b/frontend/package.json
+index 9f2be74..e1bd2bd 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -60,7 +60,6 @@
+     "react-intersection-observer": "11.0.1",
+     "react-router": "8.3.1",
+     "remix-i18next": "8.0.0",
+-    "remix-themes": "2.0.4",
+     "streamdown": "2.6.0",
+     "zod": "4.6.4"
+   },
+diff --git a/frontend/tests/demo/chapters/account.ts b/frontend/tests/demo/chapters/account.ts
+index 3c64c7e..6d29b11 100644
+--- a/frontend/tests/demo/chapters/account.ts
++++ b/frontend/tests/demo/chapters/account.ts
+@@ -2,12 +2,12 @@ import { type Page, expect } from "@playwright/test"
+ 
+ import { type DemoContext, caption, logIn, logOut } from "../support/demo"
+ 
+-/** Account settings: display name, password, sessions, language and theme. */
++/** Account settings: display name, password, sessions and language. */
+ export async function account(page: Page, ctx: DemoContext): Promise<void> {
+   if (ctx.owner === undefined) throw new Error("run auth first")
+   await caption(
+     page,
+-    "Cài đặt tài khoản: hồ sơ, mật khẩu, phiên đăng nhập, giao diện"
++    "Cài đặt tài khoản: hồ sơ, mật khẩu, phiên đăng nhập"
+   )
+   await page.getByRole("link", { name: "Cài đặt" }).click()
+   await expect(page.getByRole("heading", { name: "Cài đặt" })).toBeVisible()
+@@ -51,15 +51,6 @@ export async function account(page: Page, ctx: DemoContext): Promise<void> {
+   await expect(page.getByText("Đã đổi mật khẩu.")).toBeVisible()
+   ctx.owner.password = newPassword
+ 
+-  await caption(page, "Giao diện tối")
+-  await page.getByRole("radio", { name: "Tối" }).click()
+-  await expect(page.locator("html")).toHaveClass(/\bdark\b/)
+-  await page.getByRole("link", { name: "Trò chuyện", exact: true }).click()
+-  await page.waitForTimeout(800)
+-  await page.getByRole("link", { name: "Cài đặt" }).click()
+-  await page.getByRole("radio", { name: "Sáng" }).click()
+-  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/)
+-
+   await caption(page, "Đăng nhập lại bằng mật khẩu mới")
+   await logOut(page)
+   await logIn(page, ctx.owner)
+diff --git a/frontend/tests/e2e/settings.e2e.ts b/frontend/tests/e2e/settings.e2e.ts
+index ba7464a..7f3934e 100644
+--- a/frontend/tests/e2e/settings.e2e.ts
++++ b/frontend/tests/e2e/settings.e2e.ts
+@@ -26,27 +26,3 @@ test("changing the language applies now and after a reload", async ({
+   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
+   await expect(page.locator("html")).toHaveAttribute("lang", "en")
+ })
+-
+-test("choosing a theme applies now, persists, and can follow the system again", async ({
+-  signedInPage: page,
+-}) => {
+-  await page.emulateMedia({ colorScheme: "light" })
+-  await page.goto("/settings")
+-  const html = page.locator("html")
+-  await expect(html).not.toHaveClass(/\bdark\b/)
+-
+-  const dark = actionPosted(page, "/actions/theme")
+-  await page.getByRole("radio", { name: "Tối" }).click()
+-  expect((await dark).ok()).toBe(true)
+-  await expect(html).toHaveClass(/\bdark\b/)
+-  await page.reload()
+-  await expect(html).toHaveClass(/\bdark\b/)
+-  await expect(page.getByRole("radio", { name: "Tối" })).toBeChecked()
+-
+-  const system = actionPosted(page, "/actions/theme")
+-  await page.getByRole("radio", { name: "Theo hệ thống" }).click()
+-  expect((await system).ok()).toBe(true)
+-  await page.reload()
+-  await expect(html).not.toHaveClass(/\bdark\b/)
+-  await expect(page.getByRole("radio", { name: "Theo hệ thống" })).toBeChecked()
+-})

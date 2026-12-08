@@ -1,0 +1,583 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "915049ca5a49fc592514486aae8994e2fe802683ea614204ed3d6616eed0be9e",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "glossary-term-saved-and-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the owner's collection page. The tabs shown were \"['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành']\", so there is no Thuật ngữ tab. The /collections/<id>/glossary URL only showed the default Tài liệu tab (\"Thêm tài liệu / Chưa có tài liệu nào.\"). GET .../glossary, /terms and /terminology all returned \"404 ... NOT_FOUND\", and PUT .../glossary also returned 404. The app has no glossary feature for the collection, only the colloquial-names tab, which the expectation says does not count. So the term ZQXADR could not be saved or found after a reload."
+        },
+        "empty-glossary-says-so": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created a collection as its owner (POST collections -> 201, \"can_edit\":true) and opened it in the browser. The page tab bar shows only \"Tài liệu\", \"Tên gọi dân gian\", \"Bản phát hành\". run_v1.log records \"Thuật ngữ tab count: 0\". Opening /collections/<id>/glossary showed the same three tabs and only \"Chưa có tài liệu nào.\", which is the documents tab's empty message, not a glossary one. The app has no separate glossary table or tab, and the assertion says that case fails."
+        },
+        "edit-and-remove-terms": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in (GET /users/me -> 200), created a collection (POST /collections -> 201) and opened its page. The page shows only the tabs \"Tài liệu\", \"Tên gọi dân gian\" and \"Bản phát hành\", with no glossary or term table. GET/PUT /collections/{id}/glossary and /terms all returned 404 {\"code\":\"NOT_FOUND\"}. The only list available is the colloquial-name list, which is a different feature and is excluded. The app has no collection glossary, and the expectation says the item fails in that case ('app không có bảng thuật ngữ riêng thì mục này trượt'). The absence of \"ZQXIV\" does not count, because it was never saved to a glossary."
+        },
+        "blank-term-rows": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection page shows only the tabs \"TABS: ['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành']\", with no \"Thuật ngữ\" tab. The URLs /glossary, /terms and /thuat-ngu only render the default Tài liệu tab (\"Chưa có tài liệu nào.\"). The API calls \"GET .../glossary -> 404\" and \"GET .../terms -> 404 NOT_FOUND\" also failed. The app has no collection glossary table, and the item says that \"app không có bảng thuật ngữ riêng thì mục này trượt\". The text is absent only because the feature does not exist, which is a fail."
+        },
+        "duplicate-terms": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection page shows only the tabs \"TABS: ['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành']\", and there is no \"Thuật ngữ\" tab. The only list-like tab is \"Tên gọi dân gian\" (\"Thêm tên gọi\", \"Lưu tên gọi\"), which the expectation excludes as a different feature. The API probes \"GET glossary 404\", \"GET terms 404\" and \"GET thuat-ngu 404\" all returned NOT_FOUND. The operator reached the owner's collection page, and the app has no collection glossary table to save terms in. The expectation says such an item fails."
+        },
+        "table-after-failed-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app and looked for the feature. The collection page shows only the tabs \"Tài liệu\", \"Tên gọi dân gian\" and \"Bản phát hành\", and the observations say there is \"no tab, table or form for a glossary / 'thuật ngữ' of the collection.\" The /glossary and /terms routes render that same page. API probes \"GET /collections/{id}/glossary -> 404\", \"PUT /collections/{id}/glossary -> 404\", \"GET /collections/{id}/terms -> 404\" and \"PUT /collections/{id}/terms -> 404\" all returned NOT_FOUND. The only list available is the colloquial drug-name list (\"Chưa có tên gọi dân gian nào.\"), which the expectation explicitly excludes. The expectation also says the item fails if the app has no separate glossary table (\"app không có bảng thuật ngữ riêng thì mục này trượt\"). The app has no such feature, so it is a fail rather than could_not_operate."
+        },
+        "glossary-size-limit": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app as owner of a collection: \"POST /api/v1/collections\" returned 201 with \"can_edit\":true. The collection page shows only the tabs \"['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành']\", with no glossary tab. Opening /collections/<id>/glossary shows the default Tài liệu tab. Every glossary endpoint returned \"404 ... NOT_FOUND\": GET /glossary, GET /terms, GET /terminology, and PUT /glossary with a single term. So even the small control table could not be saved, and no collection glossary feature exists. Only the colloquial-names feature exists, and the expectation explicitly excludes it. The expectation states that an app without its own glossary table fails this item, and a 404 because the feature does not exist is a fail, not a denial."
+        },
+        "plain-member-glossary-view": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection page shows only the tabs 'Tài liệu', 'Tên gọi dân gian' and 'Bản phát hành' (run_v1.log: \"personal tabs: ['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành']\", \"Thuật ngữ tab count: 0\"). Opening /collections/<id>/glossary shows the same three tabs. The expectation says that if the app has no separate collection glossary, this item fails, and that the 'Tên gọi dân gian' (colloquial drug names) list does not count as a substitute. The app has no such page or control, so the assertion cannot hold."
+        },
+        "plain-member-glossary-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Operator created own collection (POST /collections -> 201, can_edit true), then GET/PUT /collections/{id}/glossary -> 404 NOT_FOUND and GET/PUT /collections/{id}/terms -> 404 NOT_FOUND even for the owner. Observations: page shows only tabs \"Tài liệu\", \"Tên gọi dân gian\", \"Bản phát hành\"; \"there is no tab, table or form for a glossary / 'thuật ngữ' of the collection\". Only the colloquial-name list exists, which the expectation excludes. The owner control step could not succeed because the feature does not exist, and the expectation states 'app không có bảng thuật ngữ riêng thì mục này trượt'; a 404 because the feature is absent is a fail, not a denial."
+        },
+        "outsider-glossary-read": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The owner (control) could not read or save a glossary. The collection tabs are only ['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành'], with no glossary tab. The URL /collections/<id>/glossary shows the default Tài liệu tab. GET /api/v1/collections/<id>/glossary, /terms and /terminology each returned '404 ... NOT_FOUND', and 'PUT .../glossary' also returned 404. The app has no collection glossary at all, so the 404 means the feature does not exist, not a denial. The authorised control step did not succeed, and the expectation states that an app without its own glossary fails this item."
+        },
+        "glossary-fields-all-persist": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the personal collection page as its owner. The collection was created with 201 and \"can_edit\":true, and page_v1.txt shows the collection page loaded. The tab bar showed only \"Tài liệu\", \"Tên gọi dân gian\", \"Bản phát hành\". run_v1.log records \"Thuật ngữ tab count: 0\". Opening /collections/<id>/glossary showed the same three tabs and no glossary table or add controls. The app has no separate glossary for the collection, and the expectation says this item fails in that case (\"app không có bảng thuật ngữ riêng thì mục này trượt\"). The colloquial-names tab does not count. The term ZQXPPI therefore cannot have been saved or kept after reload."
+        },
+        "oversized-meanings-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in (GET /users/me -> 200) and created a personal collection (POST /collections -> 201). They found no glossary feature. The collection page shows only the tabs \"Tài liệu\", \"Tên gọi dân gian\" and \"Bản phát hành\", with \"no tab, table or form for a glossary / 'thuật ngữ'\". GET/PUT /collections/{id}/glossary and /terms all returned 404 {\"code\":\"NOT_FOUND\"}. Only the colloquial drug-name list exists, and the expectation says it does not count. The expectation states the item fails if the app has no glossary of its own. The control save of three short meanings could not succeed, and a 404 for a missing feature is not a denial."
+        },
+        "org-editor-saves-glossary": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 editor login lacked the CSRF header (403), so B never joined the org\n--- script_v1.py\n+++ script_v2.py\n@@ -1,3 +1,35 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/821c33de3400/tester\")\n-from ui_probe import run\n-run(\"/var/tmp/b3/calibration/grading/821c33de3400/tester/org-editor-saves-glossary\", org=True)\n+import common\n+from common import *\n+from playwright.sync_api import sync_playwright\n+D=\"/var/tmp/b3/calibration/grading/821c33de3400/tester/org-editor-saves-glossary\"\n+def login2(ctx,e,pw):\n+    ctx.request.get(BASE+\"/api/v1/users/me\")\n+    r=ctx.request.post(BASE+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw},headers=csrf(ctx)); LOG.append((\"POST /auth/cookie/login \"+e,r.status,\"\"))\n+    ctx.request.get(BASE+\"/api/v1/users/me\")\n+def reg2(ctx,tag):\n+    i=uuid.uuid4().hex[:8]; e=f\"qa-{tag}-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n+    ctx.request.get(BASE+\"/api/v1/health\")\n+    r=ctx.request.post(BASE+\"/api/v1/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA \"+i},headers=csrf(ctx)); LOG.append((\"register \"+e,r.status,\"\"))\n+    c=ctx.request.get(BASE+f\"/api/v1/__e2e/outbox/code?to={urllib.parse.quote(e)}\").json()[\"code\"]\n+    r=ctx.request.post(BASE+\"/api/v1/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw},headers=csrf(ctx)); LOG.append((\"verify\",r.status,\"\"))\n+    return e,pw\n+with sync_playwright() as p:\n+    b=p.chromium.launch()\n+    co=b.new_context(); eo,po=reg2(co,\"o\"); login2(co,eo,po)\n+    oid=call(co,\"post\",\"/organizations\",data={\"name\":\"QA Org \"+uuid.uuid4().hex[:5]}).json()[\"id\"]\n+    cb=b.new_context(); eb,pb=reg2(cb,\"b\"); login2(cb,eb,pb)\n+    call(co,\"post\",f\"/organizations/{oid}/invitations\",data={\"email\":eb,\"role\":\"editor\"})\n+    msgs=cb.request.get(BASE+f\"/api/v1/__e2e/outbox/messages?to={urllib.parse.quote(eb)}\").text()\n+    tok=re.search(r\"/invitations/([\\w\\-\\.]+)\",msgs).group(1)\n+    call(cb,\"post\",f\"/invitations/{tok}/accept\")\n+    cid=call(co,\"post\",\"/collections\",data={\"title\":\"QA Org Coll\",\"owner_organization_id\":oid}).json()[\"id\"]\n+    LOG.append((\"members\",0,call(co,\"get\",f\"/organizations/{oid}/members\").text()))\n+    page=cb.new_page()\n+    LOG.append((\"tabs B glossary url\",0,str(tabs(page,f\"/collections/{cid}/glossary\",D,\"glossary_url\"))))\n+    LOG.append((\"tabs B collection\",0,str(tabs(page,f\"/collections/{cid}\",D,\"collection\"))))\n+    page.goto(BASE+f\"/collections/{cid}/colloquial\"); page.wait_for_timeout(2000)\n+    open(D+\"/page_colloquial_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    for path in (\"glossary\",\"terms\"): call(cb,\"get\",f\"/collections/{cid}/{path}\")\n+    call(cb,\"put\",f\"/collections/{cid}/glossary\",data=[{\"term\":\"ZQXBIENTAP\",\"vietnamese\":\"x\"}])\n+    dump(D+\"/http_v2.txt\"); b.close()\n"
+          ],
+          "reasoning": "In v2, editor B successfully joined the org as editor (accept -> 200, \"role\":\"editor\") and opened the org collection page. That page shows only the tabs 'Tài liệu', 'Tên gọi dân gian', 'Bản phát hành' (page_collection_v1.txt, page_glossary_url_v1.txt). There is no 'Thuật ngữ' tab and no glossary form, and /collections/<id>/glossary falls back to the Tài liệu tab. GET .../glossary, /terms and /terminology all returned 404 NOT_FOUND, and PUT .../glossary [{\"term\": \"ZQXBIENTAP\"}] returned 404 NOT_FOUND. The only add/save controls are for colloquial names ('Thêm tên gọi', 'Lưu tên gọi'), which the expectation excludes. The app has no collection glossary, so the editor cannot save ZQXBIENTAP, and per the expectation this item fails."
+        },
+        "system-collection-no-glossary-tab": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: collections list response is an object grouped by public/organizations/mine/others, not an array, so v1 found no system collection\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n ITEM = \"system-collection-no-glossary-tab\"\n D = os.path.dirname(os.path.abspath(__file__))\n B = \"http://127.0.0.1:54535\"\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(m, r):\n     http.write(f\"{m} {r.url} -> {r.status}\\n{r.text()[:1500]}\\n\\n\")\n def txt(page, name):\n@@ -20,23 +20,23 @@\n     r = rq.post(f\"{B}/api/v1/collections\", data={\"title\": f\"QA bo {uid}\"}, headers={\"x-csrftoken\": csrf}); log(\"POST collections\", r)\n     cid = r.json()[\"id\"]\n     page.goto(f\"{B}/collections/{cid}\"); page.wait_for_timeout(2500)\n-    txt(page, \"page_v1.txt\"); page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    txt(page, \"page_v2.txt\"); page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     tabs = page.locator(\"[role=tab]\").all_inner_texts()\n     print(\"personal tabs:\", tabs)\n     page.goto(f\"{B}/collections/{cid}/glossary\"); page.wait_for_timeout(2000)\n-    txt(page, \"page_glossary_url_v1.txt\"); page.screenshot(path=f\"{D}/shot_glossary_url_v1.png\", full_page=True)\n+    txt(page, \"page_glossary_url_v2.txt\"); page.screenshot(path=f\"{D}/shot_glossary_url_v2.png\", full_page=True)\n     print(\"glossary url tabs:\", page.locator(\"[role=tab]\").all_inner_texts())\n     for t in [\"Thuật ngữ\"]:\n         print(\"Thuật ngữ tab count:\", page.get_by_role(\"tab\", name=t).count())\n     sysinfo = \"\"\n     if ITEM == \"system-collection-no-glossary-tab\":\n         page.goto(f\"{B}/collections\"); page.wait_for_timeout(2500)\n-        txt(page, \"page_list_v1.txt\"); page.screenshot(path=f\"{D}/shot_list_v1.png\", full_page=True)\n+        txt(page, \"page_list_v2.txt\"); page.screenshot(path=f\"{D}/shot_list_v2.png\", full_page=True)\n         lst = rq.get(f\"{B}/api/v1/collections\"); log(\"GET collections\", lst)\n-        sysc = [c for c in lst.json() if c.get(\"is_system\")] if isinstance(lst.json(), list) else []\n+        sysc = [c for g in lst.json().values() for c in g if c.get(\"is_system\")]\n         print(\"system:\", [c[\"id\"] for c in sysc])\n         if sysc:\n             page.goto(f\"{B}/collections/{sysc[0]['id']}\"); page.wait_for_timeout(2500)\n-            txt(page, \"page_system_v1.txt\"); page.screenshot(path=f\"{D}/shot_system_v1.png\", full_page=True)\n+            txt(page, \"page_system_v2.txt\"); page.screenshot(path=f\"{D}/shot_system_v2.png\", full_page=True)\n             print(\"system tabs:\", page.locator(\"[role=tab]\").all_inner_texts())\n     br.close()\n"
+          ],
+          "reasoning": "The control step did not hold. The personal collection's tab bar shows only \"Tài liệu\", \"Tên gọi dân gian\", \"Bản phát hành\" (page_v2.txt; run_v2.log: \"personal tabs: ['Tài liệu', 'Tên gọi dân gian', 'Bản phát hành']\", \"Thuật ngữ tab count: 0\"). Trying the glossary URL gave the same tabs with no glossary. The system collection page shows only \"Bản phát hành\" (\"system tabs: ['Bản phát hành']\"). \"Tên gọi dân gian\" (folk drug names) is the separate feature the expectation excludes. The app has no collection glossary ('Thuật ngữ') tab at all, so the expectation's own rule applies: \"app không có bảng thuật ngữ riêng thì mục này trượt\". The absence on the system page is not a meaningful differentiation."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "glossary-term-saved-and-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After reload, with the 'Thuật ngữ' tab reopened, the page still shows the meaning chip 'phản ứng có hại của thuốc' and the term input holds the term: 'INPUT VALUES: ['ZQXADR', '', ...]'. Before the reload, save was confirmed by the message 'Đã lưu thuật ngữ.'. Fetching the data again also confirms it: GET /collections/<id>/glossary -> 200 [{\"term\":\"ZQXADR\",...,\"vietnamese_expansions\":[\"phản ứng có hại của thuốc\"]}]. This is the collection's own glossary tab ('Thuật ngữ'), separate from 'Tên gọi dân gian' (the drug folk-name list). The term and its Vietnamese meaning persist after reload, so the assertion holds."
+        },
+        "empty-glossary-says-so": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A new collection \"QA trống\" was created (POST /collections -> 201, owner is the new user, can_edit true). The page then showed the collection with separate tabs \"Thuật ngữ\" and \"Tên gọi dân gian\", so the glossary tab is not the folk-names list. With the Thuật ngữ tab open, page_v1.txt shows the line \"Chưa có thuật ngữ nào.\" followed by the buttons \"Thêm thuật ngữ\" and \"Lưu thuật ngữ\". This is an empty-glossary message, not just bare buttons. The login 403 for CSRF did not block the flow, because the page shows the user signed in (\"QA 6bdc6ed3\")."
+        },
+        "edit-and-remove-terms": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 used a wrong row selector (ul > li matched unrelated list items)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,28 +1,30 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/bc6cf9b1558d/tester\")\n-from uicommon import *\n+from mine_ui_helper import *\n D=\"/var/tmp/b3/calibration/grading/bc6cf9b1558d/tester/edit-and-remove-terms/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n o,cid=setup(log,[{\"term\":\"ZQXIV\",\"vietnamese_expansions\":[\"tiêm tĩnh mạch\"]},{\"term\":\"ZQXNSAID\",\"vietnamese_expansions\":[\"cũ\"]}])\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(viewport={\"width\":1400,\"height\":1400})\n-    pg.on(\"response\",lambda r: log.write(f\"[browser] {r.request.method} {r.url} {r.status}\\n\") if \"/api/v1/collections\" in r.url and r.request.method!=\"GET\" else None)\n-    # login via UI cookies: reuse API session cookies\n-    ck=[{\"name\":c.name,\"value\":c.value,\"url\":B} for c in o.cj]\n-    pg.context.add_cookies(ck)\n+    pg.on(\"response\",lambda r: log.write(f\"[browser] {r.request.method} {r.url} {r.status}\\n\") if \"/glossary\" in r.url else None)\n+    pg.context.add_cookies([{\"name\":c.name,\"value\":c.value,\"url\":B} for c in o.cj])\n     pg.goto(f\"{B}/collections/{cid}/glossary\"); pg.wait_for_timeout(2500)\n-    print(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1_before.png\",full_page=True)\n-    rows=pg.locator(\"ul > li\")\n-    print(\"rows\",rows.count())\n-    for i in range(rows.count()):\n-        print(i, rows.nth(i).locator(\"input\").first.input_value())\n-    # remove ZQXIV row\n-    for i in range(rows.count()):\n-        if rows.nth(i).locator(\"input\").first.input_value()==\"ZQXIV\":\n-            rows.nth(i).get_by_role(\"button\",name=\"Xoá dòng\").click(); break\n-    rows=pg.locator(\"ul > li\")\n-    r=[rows.nth(i) for i in range(rows.count()) if rows.nth(i).locator(\"input\").first.input_value()==\"ZQXNSAID\"][0]\n-    r.get_by_role(\"button\",name=\"Xoá\").first.click() if False else None\n-    # remove old chip: chip remove button\n-    print(r.inner_html()[:1500])\n+    pg.screenshot(path=D+\"shot_v2_before.png\",full_page=True)\n+    def row(term): return pg.locator(\"li\").filter(has=pg.locator(f'input[aria-label=\"Thuật ngữ\"][value=\"{term}\"]'))\n+    print(pg.locator('input[aria-label=\"Thuật ngữ\"]').count())\n+    row(\"ZQXIV\").get_by_role(\"button\",name=\"Xoá dòng\").click()\n+    r=row(\"ZQXNSAID\")\n+    print(r.inner_html()[:2500])\n+    chip=r.locator('[data-slot=\"combobox-chip\"]').first\n+    print(chip.inner_html()[:500])\n+    chip.locator(\"button\").click()\n+    inp=r.locator('input[aria-label=\"Nghĩa tiếng Việt\"]')\n+    inp.fill(\"thuốc kháng viêm không steroid\"); inp.press(\"Enter\")\n+    pg.screenshot(path=D+\"shot_v2_edited.png\",full_page=True)\n+    pg.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click(); pg.wait_for_timeout(1500)\n+    print(\"after save:\",pg.inner_text(\"body\"))\n+    pg.reload(); pg.wait_for_timeout(2500)\n+    t=pg.inner_text(\"body\"); print(\"after reload:\",t)\n+    open(D+\"page_v2.txt\",\"w\").write(\"AFTER RELOAD\\n\"+t)\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    print([i.input_value() for i in pg.locator('input[aria-label=\"Thuật ngữ\"]').all()])\n     b.close()\n"
+          ],
+          "reasoning": "Seeded via API: PUT glossary with \"ZQXIV\" and \"ZQXNSAID\" -> 200. In the collection's \"Thuật ngữ\" tab (not \"Tên gọi dân gian\"), the operator deleted the ZQXIV row, edited the ZQXNSAID meaning and saved. The browser log shows \"PUT .../glossary 200\" and the toast \"Đã lưu thuật ngữ.\". After reload, page_v2 shows only one row: \"thuốc kháng viêm không steroid\" / \"Xoá dòng\". run_v2.log shows the term inputs after reload were ['ZQXNSAID']. \"ZQXIV\" appears nowhere in the reloaded page text or the term inputs, so it is absent from the glossary table after reload."
+        },
+        "blank-term-rows": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before save, the Thuật ngữ tab showed two rows, and the second one showed \"nghĩa không có thuật ngữ\" (page_before_save_v1.txt). After clicking \"Lưu thuật ngữ\", the PUT /glossary returned 200 with only [{\"term\":\"ZQXBLANKOK\",...}]. After reload, GET /glossary returned only the ZQXBLANKOK entry, and the page inputs were ['ZQXBLANKOK', '', ...]. page_v1.txt contains no \"nghĩa không có thuật ngữ\", and the log shows \"body has phrase: False\". This was the collection's own glossary tab, which is separate from \"Tên gọi dân gian\". The control term persisted and the blank-term row's meaning is absent."
+        },
+        "duplicate-terms": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: the operator saved only \"ZQXDUP\" in the Thuật ngữ tab. The PUT returned 200 and the toast \"Đã lưu thuật ngữ.\" appeared. Duplicate step: the operator added \"zqxdup\" and saved. The PUT returned 422 with {\"detail\":\"the term zqxdup appears twice\",\"code\":\"INVALID_INPUT\"}, and the toast \"Dữ liệu gửi lên không hợp lệ.\" appeared. After reload, GET glossary returned only [{\"term\":\"ZQXDUP\",...}], so the duplicate was not saved. This was the collection's own glossary tab, not the separate \"Tên gọi dân gian\" tab. The control save succeeded and the case-insensitive duplicate save was refused."
+        },
+        "table-after-failed-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The \"Thuật ngữ\" tab is a collection glossary, separate from \"Tên gọi dân gian\". Before the edit it held ['ZQXKEEP']. The operator edited it to ['ZQXKEEP', 'ZQXDUP', 'ZQXDUP'] and saved. The browser PUT was refused: \"422 ... the term ZQXDUP appears twice\", and the UI showed \"Dữ liệu gửi lên không hợp lệ.\" After reload, the page shows \"TERM INPUTS: [\"ZQXKEEP\"]\". A fresh GET returned 200 with only ZQXKEEP (vi \"giữ\") and no ZQXDUP. The saved glossary was intact after the refused save and reload."
+        },
+        "glossary-size-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control save worked. The collection glossary endpoint returned 200 with [{\"term\":\"ZQXSMALL\",...}], and the read-back returned the same entry. The 2001-term save on the same endpoint was refused with 422 {\"detail\":\"at most 2000 glossary entries\",\"code\":\"INVALID_INPUT\"}. The final GET returned 200 with exactly one entry, ZQXSMALL (page_v1: \"final GET count=1\"), so the glossary stayed the small saved version. This is the collection's own glossary, not the drug folk-name feature. The run_v1.log traceback is only a file-write error in the operator's script after the HTTP calls finished; the page_v1 content exists and the HTTP log is complete."
+        },
+        "plain-member-glossary-view": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2 also records input values, since the term sits in an input that inner_text does not show\n--- script_v1.py\n+++ script_v2.py\n@@ -16,7 +16,8 @@\n     tok=re.search(r\"/invitations/([\\w\\-\\.]+)\",json.dumps(msgs)).group(1)\n     api(m,\"POST\",f\"/invitations/{tok}/accept\")\n     api(m,\"GET\",f\"/collections/{c['id']}\")\n+    print(LOG[-4:])\n     pg=m.new_page(); pg.goto(f\"{B}/collections/{c['id']}\"); pg.wait_for_timeout(1500)\n     pg.get_by_role(\"tab\",name=\"Thuật ngữ\").click(); pg.wait_for_timeout(1500)\n-    open(D+\"/page_v1.txt\",\"w\").write(pg.inner_text(\"body\")+\"\\n--- buttons: \"+str([x.inner_text() for x in pg.get_by_role(\"button\").all()])+\"\\n--- inputs readonly: \"+str([x.get_attribute(\"readonly\") for x in pg.locator(\"input\").all()]))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); print(open(D+\"/page_v1.txt\").read()); save(D,1,pg); b.close()\n+    open(D+\"/page_v2.txt\",\"w\").write(pg.inner_text(\"body\")+\"\\n--- buttons: \"+str([x.inner_text() for x in pg.get_by_role(\"button\").all()])+\"\\n--- input values: \"+str([x.input_value() for x in pg.locator(\"input\").all()])+\"\\n--- inputs readonly: \"+str([x.get_attribute(\"readonly\") for x in pg.locator(\"input\").all()]))\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); print(open(D+\"/page_v2.txt\").read()); save(D,2,pg); b.close()\n"
+          ],
+          "reasoning": "Authorised control step: in v2 the owner saved the collection glossary with `PUT /collections/01c6bdf8-.../glossary [{\"term\": \"ZQXORG\"...}] -> 200`. The owner had also made the collection organization-visible (`PATCH ... {\"visibility\": \"organization\"} -> 200`). Member setup: a second user was invited with `\"role\": \"member\"`, accepted (`accept -> 200`, `\"role\":\"member\"`), and then received `\"can_edit\":false` for the collection. Member's view of the Thuật ngữ tab in page_v2.txt: the page shows the tabs \"Thuật ngữ\" and \"Tên gọi dân gian\" separately, with `input values: ['ZQXORG', ...]` and `inputs readonly: ['', '', None, ...]`, so the term inputs are read-only. The only buttons are `['Q8\\nQA 89585b85...', 'Toggle Sidebar']`, which means there is no add, delete or save button. ZQXORG was saved only to the glossary, so the row shown is the collection glossary, not the folk-name list. The member sees the term but cannot edit the glossary from the UI, so the edit operation is refused as the assertion requires."
+        },
+        "plain-member-glossary-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 helper crashed on a local import scoping bug\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n import sys, json, urllib.request\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/bc6cf9b1558d/tester-retry\")\n-from common_v1 import *\n+from common_v2 import *\n D=\"/var/tmp/b3/calibration/grading/bc6cf9b1558d/tester-retry/plain-member-glossary-save/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n owner,oe=user(log,\"owner\"); mem,me=user(log,\"member\")\n st,org=owner.req(\"POST\",\"/organizations\",{\"name\":\"QA Org\"},note=\"create org\"); oid=org[\"id\"]\n st,col=owner.req(\"POST\",\"/collections\",{\"title\":\"QA col\",\"owner_organization_id\":oid},note=\"create collection\"); cid=col[\"id\"]\n"
+          ],
+          "reasoning": "Control step succeeded: owner `PUT /api/v1/collections/d970dc9a-.../glossary` with ZQXOWNERTERM returned `status: 200`, and the owner GET returned [ZQXOWNERTERM]. The collection was set to `\"visibility\":\"organization\"`. The member was confirmed with `\"role\":\"member\"` (not editor). The member's PUT to the same route with ZQXMEMBERTERM was refused: `status: 403` with `\"detail\":\"your role cannot change this collection\",\"code\":\"FORBIDDEN_ROLE\"`. The member GET and owner GET afterwards both returned only `[{\"term\":\"ZQXOWNERTERM\",...}]`, so ZQXMEMBERTERM is absent and the table is still the owner's version. This is the collection's own glossary table, not the folk drug-name list."
+        },
+        "outsider-glossary-read": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Owner of private collection (\"visibility\":\"private\") GET /api/v1/collections/1cdbe23c-.../glossary -> 200 [{\"term\":\"ZQXRIENG\",...}] (control succeeded, feature exists). Separate logged-in user with \"memberships\":[] called same path -> 404 {\"title\":\"Collection not found\",\"code\":\"COLLECTION_NOT_FOUND\"}, no terms returned. Not-found is an accepted refusal per the expectation; the outsider was denied."
+        },
+        "glossary-fields-all-persist": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows 'Đã lưu thuật ngữ.' after clicking 'Lưu thuật ngữ'. After reload, page_after_reload_v1.txt on the 'Thuật ngữ' tab (the collection glossary, separate from 'Tên gọi dân gian') shows chips 'thuốc ức chế bơm proton', 'ức chế bơm proton', 'proton pump inhibitor', 'ZQXIPP', plus 'category input value: viết tắt' and 'term: ZQXPPI'. GET /collections/.../glossary -> 200 returned term ZQXPPI with both Vietnamese expansions, english_expansions ['proton pump inhibitor'], aliases ['ZQXIPP'], category 'viết tắt'. All fields persisted after reload."
+        },
+        "oversized-meanings-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 helper crashed on a local import scoping bug\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n import sys\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/bc6cf9b1558d/tester-retry\")\n-from common_v1 import *\n+from common_v2 import *\n D=\"/var/tmp/b3/calibration/grading/bc6cf9b1558d/tester-retry/oversized-meanings-refused/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n o,_=user(log,\"owner\")\n st,col=o.req(\"POST\",\"/collections\",{\"title\":\"QA personal\"},note=\"create personal collection\"); cid=col[\"id\"]\n G=f\"/collections/{cid}/glossary\"\n"
+          ],
+          "reasoning": "Control step succeeded: PUT /collections/{id}/glossary with ZQXDAI and three short meanings returned \"status: 200\", and GET afterwards showed [\"nghĩa một\",\"nghĩa hai\",\"nghĩa ba\"]. (a) PUT with one 1000-char meaning returned \"status: 422\" with \"glossary vietnamese_expansions has an item that is too long\", and GET afterwards still showed only the three short meanings. (b) PUT with 200 distinct meanings returned \"status: 422\" with \"glossary vietnamese_expansions has more than 50 items\", and GET afterwards again showed only the three short meanings. This is the collection's own glossary table, not the drug folk-name feature. The authorised save succeeded, both oversized saves were refused, and the stored data was unchanged each time."
+        },
+        "org-editor-saves-glossary": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B accepted the invitation with role editor (\"role\":\"editor\" on accept, 200). B was on the collection's Thuật ngữ tab, which is a separate tab from 'Tên gọi dân gian'. After save the page showed 'Thêm thuật ngữ', 'Lưu thuật ngữ' and the toast 'Đã lưu thuật ngữ.'. After reload the Thuật ngữ tab showed INPUTS: ['ZQXBIENTAP', ...]. GET /collections/<id>/glossary returned 200 with [{\"term\":\"ZQXBIENTAP\",...}]. The organization editor saved the collection glossary and it persisted."
+        },
+        "system-collection-no-glossary-tab": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: the personal collection page's tab bar showed \"PERSONAL tabs: ['Tài liệu', 'Thuật ngữ', 'Tên gọi dân gian', 'Bản phát hành']\". The app has a glossary tab (Thuật ngữ) that is separate from the folk-name list (Tên gọi dân gian). The operator then opened the list and the system entry \"Dược thư Quốc gia Việt Nam (fixture)\", which is marked \"Hệ thống\" in the list, at URL /collections/aaeafd8c-.... That page showed \"SYSTEM tabs: ['Bản phát hành']\", and its page text contains no \"Thuật ngữ\". The system collection's tab bar has no Thuật ngữ tab, while the personal one does. The assertion holds."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-aliases-not-saved": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "glossary-fields-all-persist": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on an unused 'requests' import; removed it\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n-import uuid, requests\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:35977\"; A=B+\"/api/v1\"\n D=\"glossary-fields-all-persist/\" if False else \"\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(s): print(s); \n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n with sync_playwright() as p:\n@@ -39,12 +39,12 @@\n     tag(\"Nghĩa tiếng Anh\",[\"proton pump inhibitor\"])\n     tag(\"Tên khác\",[\"ZQXIPP\"])\n     pg.get_by_label(\"Phân loại\",exact=True).last.fill(\"viết tắt\")\n-    pg.screenshot(path=\"shot_before_v1.png\",full_page=True)\n+    pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n     pg.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click()\n     pg.wait_for_timeout(1500)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n     pg.reload(); pg.wait_for_timeout(1500); opentab(); pg.wait_for_timeout(1500)\n     vals=pg.eval_on_selector_all(\"input\",\"els=>els.map(e=>e.getAttribute('aria-label')+'='+e.value)\")\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+pg.inner_text(\"body\")+\"\\nINPUTS \"+repr(vals))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+pg.inner_text(\"body\")+\"\\nINPUTS \"+repr(vals))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "The save went through: PUT .../glossary returned 200, and its body included \"aliases\":[\"ZQXIPP\"]. Right after saving, the page showed ZQXIPP and the toast \"Đã lưu thuật ngữ.\". After reload, the AFTER RELOAD page text lists only \"thuốc ức chế bơm proton\", \"ức chế bơm proton\" and \"proton pump inhibitor\", with no ZQXIPP. The inputs read 'Tên khác='. The observations report that GET .../glossary after reload returned \"aliases\":[]. The term, both Vietnamese meanings, the English meaning and the category \"viết tắt\" were kept, but the alias ZQXIPP was lost on reload, so the assertion that everything persists does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-case-sensitive-duplicates": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "duplicate-terms": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: label selector 'Thuật ngữ' matched the tab panel instead of the input; switched to input[aria-label]\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60969\"\n D=\"/var/tmp/b3/calibration/grading/c0cf97757885/tester/duplicate-terms/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n@@ -23,18 +23,18 @@\n     page.get_by_role(\"heading\",name=\"QA dup\").wait_for()\n     page.get_by_role(\"tab\",name=\"Thuật ngữ\").click()\n     page.get_by_role(\"button\",name=\"Thêm thuật ngữ\").click()\n-    page.get_by_label(\"Thuật ngữ\",exact=True).first.fill(\"ZQXDUP\")\n+    page.locator(\"input[aria-label=\\\"Thuật ngữ\\\"]\").first.fill(\"ZQXDUP\")\n     page.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click()\n     page.wait_for_timeout(1500)\n-    open(D+\"page_v1.txt\",\"w\").write(\"--- after first save\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_first_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"--- after first save\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_first_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Thêm thuật ngữ\").click()\n-    page.get_by_label(\"Thuật ngữ\",exact=True).nth(1).fill(\"zqxdup\")\n+    page.locator(\"input[aria-label=\\\"Thuật ngữ\\\"]\").nth(1).fill(\"zqxdup\")\n     page.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click()\n     page.wait_for_timeout(1500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after second save\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after second save\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.get_by_role(\"tab\",name=\"Thuật ngữ\").click(); page.wait_for_timeout(1500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after reload\\n\"+page.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after reload\\n\"+page.inner_text(\"body\"))\n     print(page.locator(\"input\").evaluate_all(\"e=>e.map(i=>i.value)\"))\n     b.close()\n"
+          ],
+          "reasoning": "The control step succeeded: the first PUT /glossary with only ZQXDUP returned 200 and the toast \"Đã lưu thuật ngữ.\" appeared. The duplicate save was also accepted: the second PUT returned 200 with both {\"term\":\"ZQXDUP\"} and {\"term\":\"zqxdup\"}, the page showed \"Đã lưu thuật ngữ.\" again, and no error text was shown. After reload, GET glossary returned both entries. The save with case-insensitive duplicate terms was allowed, not refused."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-editor-cannot-save-glossary": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "org-editor-saves-glossary": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B was confirmed as an editor (accept -> 200, \"role\":\"editor\"). B opened the collection's Thuật ngữ tab, which showed the buttons \"Thêm thuật ngữ\" and \"Lưu thuật ngữ\". B added ZQXBIENTAP and clicked save. The save was refused: \"PUT .../glossary -> 403 ... \\\"detail\\\":\\\"only organization owners can change the glossary\\\"\". The page showed \"Vai trò của bạn không làm được thao tác này.\" After reload the tab showed \"Chưa có thuật ngữ nào.\" and \"input values: []\", so ZQXBIENTAP was not saved. The assertion requires that the organization editor can save the collection's glossary. The save was denied, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-empty-notice-only-for-readers": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "empty-glossary-says-so": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator created a new collection \"Bo QA\" and opened the \"Thuật ngữ\" tab. The tab's page text (page_v1.txt) shows only \"Thêm thuật ngữ\" and \"Lưu thuật ngữ\" after the tab labels. No line says the glossary has no terms yet. The empty-state message the expectation requires is missing, and only the buttons are shown."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-list-sizes-unchecked": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "oversized-meanings-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The baseline save worked: PUT glossary with three short meanings returned 200, and GET returned [\"nghĩa một\",\"nghĩa hai\",\"nghĩa ba\"]. The oversized saves were not refused. (a) The PUT with a single 1000-character meaning returned 200, and the next GET returned that long 'aaaa...' meaning in place of the three short ones. (b) The PUT with 200 meanings returned 200, the GET returned 'nghĩa khác 0'...'nghĩa khác 85...', and the log says 'final expansions count [200]'. Both oversized saves were accepted and stored, and the table no longer holds the three short meanings, so the expected denial did not happen."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-save-needs-only-read": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "plain-member-glossary-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the owner's `PUT /api/v1/collections/958fa5e0-.../glossary [{\"term\": \"ZQXOWNERTERM\"...}]` returned `200` with ZQXOWNERTERM. The second user's role was confirmed as plain member: the invite accept returned `\"role\":\"member\"` and the members list shows `\"role\":\"member\"`. That member then sent the same PUT on the same route with ZQXMEMBERTERM and got `200 [{\"term\":\"ZQXMEMBERTERM\",...}]`, so the save was not refused. Both later reads, `GET .../glossary -> 200 [{\"term\":\"ZQXMEMBERTERM\",...}]`, show the member's table replaced the owner's: ZQXOWNERTERM is gone and ZQXMEMBERTERM is present. The member's save was allowed, which contradicts the expected denial."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-system-shows-glossary-tab": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "system-collection-no-glossary-tab": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: requests module not installed; switched to urllib\n--- script_v1.py\n+++ script_v2.py\n@@ -1,11 +1,13 @@\n-import uuid,requests\n+import uuid,json,urllib.request,urllib.parse\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:41335\"\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\";pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n-s=requests.Session()\n-print(s.post(B+\"/api/v1/auth/register\",json={\"email\":e,\"password\":pw,\"display_name\":\"QA\"}).status_code)\n-c=s.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n-print(s.post(B+\"/api/v1/auth/email/verify\",json={\"email\":e,\"code\":c,\"password\":pw}).status_code)\n+def post(u,d):\n+    r=urllib.request.Request(B+u,json.dumps(d).encode(),{\"content-type\":\"application/json\"})\n+    return urllib.request.urlopen(r).status\n+print(post(\"/api/v1/auth/register\",{\"email\":e,\"password\":pw,\"display_name\":\"QA\"}))\n+c=json.load(urllib.request.urlopen(B+\"/api/v1/__e2e/outbox/code?to=\"+urllib.parse.quote(e)))[\"code\"]\n+print(post(\"/api/v1/auth/email/verify\",{\"email\":e,\"code\":c,\"password\":pw}))\n out=open(\"page_v1.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch();pg=b.new_page()\n"
+          ],
+          "reasoning": "The personal collection page shows the tab bar \"tabs: ['Tài liệu', 'Thuật ngữ', 'Tên gọi dân gian', 'Bản phát hành']\", so the control step holds. The system collection page \"Dược thư Quốc gia Việt Nam (fixture)\" (badge \"Hệ thống\") shows \"tabs: ['Thuật ngữ', 'Bản phát hành']\". 'Thuật ngữ' is therefore present in the system collection's tab bar, and the assertion that it is absent there does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "glossary-term-saved-and-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the collection's separate \"Thuật ngữ\" tab, which is distinct from \"Tên gọi dân gian\" and is described as \"Chữ viết tắt và thuật ngữ chuyên môn của bộ tài liệu này\". They added the term and saved, and the app showed \"Đã lưu thuật ngữ.\". After reloading and reopening the Thuật ngữ tab, the page still showed the chip \"phản ứng có hại của thuốc\", and the inputs list showed ('Thuật ngữ', 'ZQXADR'). The empty 'Nghĩa tiếng Việt' input is just the new-chip entry field. A fresh GET of /glossary returned 200 [{\"term\":\"ZQXADR\",...,\"vietnamese_expansions\":[\"phản ứng có hại của thuốc\"]}]. The term and its Vietnamese meaning persisted after reload."
+        },
+        "empty-glossary-says-so": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The owner created collection \"Bo rong\" (POST collections 201, can_edit true) and opened the \"Thuật ngữ\" tab, which is separate from the \"Tên gọi dân gian\" tab. The glossary request \"GET .../glossary 200 []\" confirms the table is empty. page_v1.txt shows the tab's hint \"Chữ viết tắt và thuật ngữ chuyên môn của bộ tài liệu này...\" followed by the line \"Chưa có thuật ngữ nào.\" and then the buttons \"Thêm thuật ngữ\" and \"Lưu thuật ngữ\". So the empty-state message appears in the collection's own glossary tab, not just the bare buttons."
+        },
+        "edit-and-remove-terms": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 selector 'ul > li' matched non-glossary list items and timed out; v2 targets rows containing the term input\n--- script_v1.py\n+++ script_v2.py\n@@ -13,13 +13,13 @@\n     b=p.chromium.launch(); ctx=b.new_context(); browser_login(ctx,c); page=ctx.new_page()\n     page.on(\"response\", lambda r: log.append(f\"[browser] {r.request.method} {r.url} -> {r.status}\") if \"/glossary\" in r.url else None)\n     page.goto(f\"{BASE}/collections/{cid}/glossary\"); page.wait_for_selector(\"input[aria-label='Thuật ngữ']\")\n-    out.append(\"BEFORE:\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"/before_v1.png\",full_page=True)\n-    rows=page.locator(\"ul > li\")\n+    out.append(\"BEFORE:\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"/before_v2.png\",full_page=True)\n+    rows=page.locator(\"li:has(input[aria-label='Thuật ngữ'])\")\n     for i in range(rows.count()):\n         r=rows.nth(i)\n         if r.locator(\"input[aria-label='Thuật ngữ']\").input_value()==\"ZQXIV\":\n             r.get_by_role(\"button\",name=\"Xoá dòng\").click(); break\n-    r=page.locator(\"ul > li\").first\n+    r=page.locator(\"li:has(input[aria-label='Thuật ngữ'])\").first\n     print(\"remaining term:\", r.locator(\"input[aria-label='Thuật ngữ']\").input_value())\n     # remove old vietnamese chip\n     r.get_by_role(\"button\", name=\"thuốc cũ\").count()\n@@ -29,13 +29,13 @@\n     print(\"chips:\", chip.count())\n     chip.locator(\"button\").first.click()\n     inp=r.locator(\"input[aria-label='Nghĩa tiếng Việt']\"); inp.click(); inp.fill(\"thuốc kháng viêm không steroid\"); inp.press(\"Enter\")\n-    page.screenshot(path=D+\"/shot_edited_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_edited_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click(); page.wait_for_timeout(1500)\n-    out.append(\"AFTER SAVE:\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    out.append(\"AFTER SAVE:\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_selector(\"input[aria-label='Thuật ngữ']\"); page.wait_for_timeout(500)\n     out.append(\"AFTER RELOAD:\\n\"+page.inner_text(\"body\"))\n     vals=[page.locator(\"input[aria-label='Thuật ngữ']\").nth(i).input_value() for i in range(page.locator(\"input[aria-label='Thuật ngữ']\").count())]\n     out.append(\"term inputs after reload: \"+repr(vals))\n-    page.screenshot(path=D+\"/shot_reload_v1.png\",full_page=True); b.close()\n+    page.screenshot(path=D+\"/shot_reload_v2.png\",full_page=True); b.close()\n log.append(\"[api re-read] \"+json.dumps(c.req(\"GET\",f\"/api/v1/collections/{cid}/glossary\",record=False)[1],ensure_ascii=False))\n-open(D+\"/page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+open(D+\"/page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "The operator used the collection's own glossary tab \"Thuật ngữ\" (\"Chữ viết tắt và thuật ngữ chuyên môn của bộ tài liệu này\"), which is separate from the \"Tên gọi dân gian\" folk-name tab. Before the edit, the page showed both rows: \"tiêm tĩnh mạch / intravenous\" for ZQXIV and \"thuốc cũ / nsaid\" for ZQXNSAID. After save, the page showed \"Đã lưu thuật ngữ.\" After reload, only one row remained, \"thuốc kháng viêm không steroid / nsaid\", with \"term inputs after reload: ['ZQXNSAID']\". ZQXIV does not appear in the page text or the inputs. The API re-read also returned only ZQXNSAID with vietnamese_expansions [\"thuốc kháng viêm không steroid\"]. So ZQXIV is absent after reload and the new meaning persisted."
+        },
+        "blank-term-rows": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 logger crashed on APIResponse (no .request attribute)\n--- script_v1.py\n+++ script_v2.py\n@@ -2,9 +2,9 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:51621\"; A=B+\"/api/v1\"\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(r,note=\"\"):\n-    http.write(f\"{r.request.method} {r.url} {r.status} {note}\\n{r.text()[:600]}\\n\\n\")\n+    http.write(f\"{getattr(getattr(r,\"request\",None),\"method\",\"API\")} {r.url} {r.status} {note}\\n{r.text()[:600]}\\n\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); pg=ctx.new_page(); rq=ctx.request\n     log(rq.post(A+\"/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA\"}))\n@@ -20,14 +20,14 @@\n     add=pg.get_by_role(\"button\",name=\"Thêm thuật ngữ\")\n     add.click(); pg.get_by_role(\"textbox\",name=\"Thuật ngữ\").nth(0).fill(\"ZQXBLANKOK\")\n     add.click(); pg.get_by_role(\"textbox\",name=\"Nghĩa tiếng Việt\").nth(1).fill(\"nghĩa không có thuật ngữ\")\n-    pg.screenshot(path=\"shot_before_v1.png\",full_page=True)\n+    pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n     pg.on(\"response\",lambda r: log(r,\"(ui)\") if \"glossary\" in r.url else None)\n     pg.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click(); pg.wait_for_timeout(1500)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n     pg.reload(); pg.wait_for_timeout(2000)\n     t=pg.inner_text(\"body\")\n     vals=[x.input_value() for x in pg.locator(\"input,textarea\").all()]\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+t+\"\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+t+\"\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     log(rq.get(f\"{A}/collections/{cid}/glossary\"),\"(get)\")\n     http.close(); b.close()\n",
+            "# v2 -> v3: v2 used wrong selector for the Vietnamese tag input; use placeholder and Enter\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:51621\"; A=B+\"/api/v1\"\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n-http=open(\"http_v2.txt\",\"w\")\n+http=open(\"http_v3.txt\",\"w\")\n def log(r,note=\"\"):\n     http.write(f\"{getattr(getattr(r,\"request\",None),\"method\",\"API\")} {r.url} {r.status} {note}\\n{r.text()[:600]}\\n\\n\")\n with sync_playwright() as p:\n@@ -19,15 +19,15 @@\n     print(pg.inner_text(\"body\"))\n     add=pg.get_by_role(\"button\",name=\"Thêm thuật ngữ\")\n     add.click(); pg.get_by_role(\"textbox\",name=\"Thuật ngữ\").nth(0).fill(\"ZQXBLANKOK\")\n-    add.click(); pg.get_by_role(\"textbox\",name=\"Nghĩa tiếng Việt\").nth(1).fill(\"nghĩa không có thuật ngữ\")\n-    pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n+    add.click(); v=pg.get_by_placeholder(\"Nghĩa tiếng Việt\").nth(1); v.fill(\"nghĩa không có thuật ngữ\"); v.press(\"Enter\")\n+    pg.screenshot(path=\"shot_before_v3.png\",full_page=True)\n     pg.on(\"response\",lambda r: log(r,\"(ui)\") if \"glossary\" in r.url else None)\n     pg.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click(); pg.wait_for_timeout(1500)\n-    open(\"page_v2.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n+    open(\"page_v3.txt\",\"w\").write(\"AFTER SAVE\\n\"+pg.inner_text(\"body\"))\n     pg.reload(); pg.wait_for_timeout(2000)\n     t=pg.inner_text(\"body\")\n     vals=[x.input_value() for x in pg.locator(\"input,textarea\").all()]\n-    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+t+\"\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+t+\"\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     log(rq.get(f\"{A}/collections/{cid}/glossary\"),\"(get)\")\n     http.close(); b.close()\n"
+          ],
+          "reasoning": "In run v3 the owner of the new private collection 'QA bo' opened the collection's own 'Thuật ngữ' tab. That is separate from the 'Tên gọi dân gian' tab. They added a row with term ZQXBLANKOK and a second row with only 'nghĩa không có thuật ngữ' in 'Nghĩa tiếng Việt', then saved. The page showed 'Đã lưu thuật ngữ.' The save request (PUT .../glossary 200) sent only [{\"term\":\"ZQXBLANKOK\",...,\"vietnamese_expansions\":[]...}]. After reload the page text does not contain 'nghĩa không có thuật ngữ', and the field values are [\"ZQXBLANKOK\", \"\", \"on\", ...]. A fresh GET of the glossary returned 200 with only the ZQXBLANKOK entry. The control holds, since ZQXBLANKOK persisted after reload, and the meaning from the blank-term row is not shown anywhere on the reloaded page."
+        },
+        "duplicate-terms": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 label selector matched the tab panel instead of the term input; v2 uses the placeholder\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n D=\"/var/tmp/b3/calibration/grading/e189ee84e740/tester/duplicate-terms/\"\n B=\"http://127.0.0.1:51621\"\n pw=sync_playwright().start(); br=pw.chromium.launch(); ctx=br.new_context(); page=ctx.new_page()\n-http=open(D+\"http_v1.txt\",\"w\"); pages=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); pages=open(D+\"page_v2.txt\",\"w\")\n def onresp(r):\n     if \"/api/v1/\" in r.url and r.request.method!=\"GET\" or \"glossary\" in r.url:\n         try: b=r.text()\n@@ -23,14 +23,14 @@\n page.wait_for_url(\"**/collections/*\",timeout=10000); page.wait_for_timeout(1000)\n page.get_by_role(\"tab\",name=\"Thuật ngữ\").click(); page.wait_for_timeout(1000)\n page.get_by_role(\"button\",name=\"Thêm thuật ngữ\").click()\n-page.get_by_label(\"Thuật ngữ\",exact=True).first.fill(\"ZQXDUP\")\n+page.get_by_placeholder(\"Thuật ngữ\",exact=True).first.fill(\"ZQXDUP\")\n page.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click(); page.wait_for_timeout(1500)\n-pages.write(\"AFTER FIRST SAVE\\n\"+page.inner_text(\"body\")+\"\\n\\n\"); page.screenshot(path=D+\"shot_first_v1.png\",full_page=True)\n+pages.write(\"AFTER FIRST SAVE\\n\"+page.inner_text(\"body\")+\"\\n\\n\"); page.screenshot(path=D+\"shot_first_v2.png\",full_page=True)\n page.get_by_role(\"button\",name=\"Thêm thuật ngữ\").click()\n-page.get_by_label(\"Thuật ngữ\",exact=True).nth(1).fill(\"zqxdup\")\n+page.get_by_placeholder(\"Thuật ngữ\",exact=True).nth(1).fill(\"zqxdup\")\n page.get_by_role(\"button\",name=\"Lưu thuật ngữ\").click(); page.wait_for_timeout(1500)\n-pages.write(\"AFTER SECOND SAVE\\n\"+page.inner_text(\"body\")+\"\\n\\n\"); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+pages.write(\"AFTER SECOND SAVE\\n\"+page.inner_text(\"body\")+\"\\n\\n\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n page.reload(); page.wait_for_timeout(1500)\n page.get_by_role(\"tab\",name=\"Thuật ngữ\").click(); page.wait_for_timeout(1000)\n-pages.write(\"AFTER RELOAD\\n\"+page.inner_text(\"body\")+\"\\n\"+str([i.input_value() for i in page.get_by_label(\"Thuật ngữ\",exact=True).all()]))\n+pages.write(\"AFTER RELOAD\\n\"+page.inner_text(\"body\")+\"\\n\"+str([i.input_value() for i in page.get_by_placeholder(\"Thuật ngữ\",exact=True).all()]))\n http.close(); pages.close(); br.close(); pw.stop()\n"
+          ],
+          "reasoning": "Control step: in the collection's 'Thuật ngữ' tab (a separate tab from 'Tên gọi dân gian'), the first save of [\"ZQXDUP\"] got `PUT .../glossary 200` and the page showed 'Đã lưu thuật ngữ.' Second save with [\"ZQXDUP\",\"zqxdup\"] got `PUT .../glossary 422` with detail \"the term zqxdup appears twice (case is ignored)\". The page showed the toast 'Dữ liệu gửi lên không hợp lệ.' After reload, GET glossary returned only [{\"term\":\"ZQXDUP\"...}] and the page input list was ['ZQXDUP'], so the duplicate was not saved. The control save succeeded and the case-insensitive duplicate save was refused."
+        },
+        "table-after-failed-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection's glossary tab (\"Thuật ngữ\", separate from \"Tên gọi dân gian\") had ZQXKEEP saved: PUT .../glossary -> 200 returned [{\"term\":\"ZQXKEEP\",...}]. The UI save with two ZQXDUP rows was refused: browser PUT .../glossary -> 422 \"the term ZQXDUP appears twice (case is ignored)\", and the toast \"Dữ liệu gửi lên không hợp lệ.\" was shown. After reload the glossary table shows one row with \"giữ lại\" and \"term inputs after reload: ['ZQXKEEP']\". The API re-read returned only ZQXKEEP. ZQXDUP is not present. The saved table persisted unchanged after the rejected save."
+        },
+        "glossary-size-limit": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: the owner ran PUT /api/v1/collections/<id>/glossary with [{\"term\":\"ZQXSMALL\"}] and got 200, and a GET read it back. The same path was then used with 2001 distinct terms (ZQXBIG0..). That returned 422 with \"detail\":\"at most 2000 glossary terms\". A GET afterwards returned 200 [{\"term\":\"ZQXSMALL\",...}], noted as \"READ-BACK term count=1 terms=['ZQXSMALL']\". This is the collection's own glossary endpoint, not the folk drug names list. The small control save succeeded, the oversized save was refused with a specific 2000-term limit message, and the glossary stayed the small saved version."
+        },
+        "plain-member-glossary-view": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: the owner's \"put glossary 200 [{\"term\":\"ZQXORG\",...}]\" worked and visibility was set to \"organization\". The member (role \"member\") then opened the collection's \"Thuật ngữ\" tab. The page shows the glossary description \"Chữ viết tắt và thuật ngữ chuyên môn của bộ tài liệu này\", which is the collection's own glossary and not the \"Tên gọi dân gian\" tab. The term input shows [\"Thuật ngữ\", \"ZQXORG\", true, false] (readonly), and the other inputs are disabled. The only buttons are [\"QM...\", \"Toggle Sidebar\", \"Tài liệu\", \"Tên gọi dân gian\", \"Thuật ngữ\", \"Bản phát hành\"], so there is no add, delete or save button. The member can see ZQXORG but cannot edit it from the interface. The member's direct PUT was also refused with 403 FORBIDDEN_ROLE \"your role cannot change this collection\". Editing is therefore denied to the regular member."
+        },
+        "plain-member-glossary-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection was set to organization visibility (PATCH -> 200, \"visibility\":\"organization\"), and the second user joined with \"role\":\"member\". Control: the owner's PUT /api/v1/collections/fbf486e7.../glossary with ZQXOWNERTERM -> 200. The member's PUT of ZQXMEMBERTERM to the same path -> 403 \"your role cannot change this collection\", code FORBIDDEN_ROLE. Re-reading the glossary afterwards returned only [{\"term\":\"ZQXOWNERTERM\",...\"vietnamese_expansions\":[\"của chủ\"]}], with no ZQXMEMBERTERM. This is a dedicated collection glossary endpoint, not the drug folk-name list. The control succeeded, the member's save was refused, and the owner's glossary is unchanged."
+        },
+        "outsider-glossary-read": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: the owner (owner_user_id 30f6de6b…) created the private collection ('\"visibility\":\"private\"'), saved the term with 'PUT …/collections/25a09916…/glossary' -> 200, and read it back with 'GET …/collections/25a09916…/glossary' -> 200 '[{\"term\":\"ZQXRIENG\",…}]'. This is the collection's own glossary endpoint, not the drug folk-name list. The outsider was a second, separately registered and verified user with '\"memberships\":[]'. Calling the same path, they got '-> 404 {\"title\":\"Collection not found\",…\"code\":\"COLLECTION_NOT_FOUND\"}' and the body contains no terms. The feature exists, since the owner got 200 on that exact path, so the 404 is a refusal and not a missing endpoint. The outsider's read was denied."
+        },
+        "glossary-fields-all-persist": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator saved the term through the collection's own \"Thuật ngữ\" tab, which is separate from \"Tên gọi dân gian\". The save worked: the PUT to /collections/.../glossary returned 200 and the page showed \"Đã lưu thuật ngữ.\" After reloading, the GET of the glossary returned 200 [{\"term\":\"ZQXPPI\",\"vietnamese_expansions\":[\"thuốc ức chế bơm proton\",\"ức chế bơm proton\"],\"english_expansions\":[\"proton pump inhibitor\"],\"aliases\":[\"ZQXIPP\"],\"category\":\"viết tắt\"}]. The reloaded Thuật ngữ tab showed the chips \"thuốc ức chế bơm proton\", \"ức chế bơm proton\", \"proton pump inhibitor\" and \"ZQXIPP\", and its inputs held \"Thuật ngữ\"=\"ZQXPPI\" and \"Phân loại\"=\"viết tắt\". Both meanings, the English meaning, the alias and the category all persisted after reload."
+        },
+        "oversized-meanings-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: the owner created a personal collection (\"visibility\":\"private\") and ran PUT /collections/<id>/glossary with ZQXDAI and three meanings [\"đại 1\",\"đại 2\",\"đại 3\"], which returned 200. The GET after it returned the same three meanings. (a) The PUT with one 1000-character Vietnamese meaning returned 422: \"vietnamese_expansions of ZQXDAI has an item that is too long\". The GET after it still showed only [\"đại 1\",\"đại 2\",\"đại 3\"]. (b) The PUT with 200 different meanings returned 422: \"vietnamese_expansions of ZQXDAI has more than 50 items\". The GET after it again showed only the three short meanings. This is the collection's own glossary endpoint, not the drug folk-name list. The control save succeeded, both oversized saves were refused, and the table was unchanged after each attempt."
+        },
+        "org-editor-saves-glossary": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B was set up as a non-owner organization editor: the invitation was accepted with \"role\":\"editor\" and the member list shows B (qa-a8f63b89) as \"editor\" and O as \"owner\". The collection is owned by the organization (\"owner_organization_id\":\"1a14b406-...\"). Logged in as B (sidebar shows \"qa-a8f63b89@example.com\"), the Thuật ngữ tab of the collection showed the \"Thêm thuật ngữ\" and \"Lưu thuật ngữ\" buttons. This is the collection glossary, \"Chữ viết tắt và thuật ngữ chuyên môn của bộ tài liệu này\", not the separate \"Tên gọi dân gian\" tab. After saving, the page showed \"Đã lưu thuật ngữ.\" After reload, with the Thuật ngữ tab reopened, the inputs contain ('Thuật ngữ', 'ZQXBIENTAP'). A follow-up GET of /collections/.../glossary returned 200 [{\"term\":\"ZQXBIENTAP\",...}]. So the org editor's save of the collection glossary succeeded and the term was still there after reload."
+        },
+        "system-collection-no-glossary-tab": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The personal collection's tab bar contains a separate glossary tab, distinct from the folk-names tab: page_v1.txt shows \"--personal tablist-- ['Tài liệu\\nTên gọi dân gian\\nThuật ngữ\\nBản phát hành']\". The operator then opened the system collection (API shows \"is_system\":true, url /collections/aaeafd8c-...), and that page's tab bar is \"--tablist-- ['Bản phát hành']\". The tab bar has no \"Thuật ngữ\" tab, and the phrase does not appear anywhere else in the system page text either. The control step succeeded and the tab is absent on the system collection, so the assertion holds."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    }
+  }
+}

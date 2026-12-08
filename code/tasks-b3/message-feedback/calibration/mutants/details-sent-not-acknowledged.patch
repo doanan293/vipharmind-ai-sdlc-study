@@ -1,0 +1,12 @@
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index 56edbf7..8f75ad4 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -113,7 +113,6 @@ export function MessageActions({
+       .filter((reason) => selected.includes(reason.id))
+       .map((reason) => reason.label)
+     apply({ rating: "down", note: composeFeedbackNote(labels, note) })
+-    setSent(true)
+   }
+ 
+   return (

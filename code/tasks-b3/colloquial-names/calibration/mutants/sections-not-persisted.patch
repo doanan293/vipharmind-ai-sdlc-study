@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+index 7ab81ba..d6622cd 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+@@ -262,7 +262,7 @@ class PostgresSourceRepository:
+                         "aliases": mapping.aliases,
+                         "visual_sign": mapping.visual_sign,
+                         "product_names": mapping.product_names,
+-                        "section_keys": mapping.section_keys,
++                        "section_keys": [],
+                     }
+                     for position, mapping in enumerate(mappings)
+                 ],

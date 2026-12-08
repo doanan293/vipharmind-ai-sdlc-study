@@ -1,0 +1,14 @@
+diff --git a/frontend/app/features/chat/components/CitationSheet.tsx b/frontend/app/features/chat/components/CitationSheet.tsx
+index 2804648..c401e62 100644
+--- a/frontend/app/features/chat/components/CitationSheet.tsx
++++ b/frontend/app/features/chat/components/CitationSheet.tsx
+@@ -75,9 +75,6 @@ function CitationDetailView({ messageId, index }: CitationTarget) {
+         <p className="text-base font-medium">
+           {`${detail.document_title} › ${detail.section}`}
+         </p>
+-        {pages === null ? null : (
+-          <p className="text-xs text-muted-foreground">{pages}</p>
+-        )}
+         {detail.is_current ? null : (
+           <p className="text-xs text-amber-600 dark:text-amber-400">
+             {t("stale")}

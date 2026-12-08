@@ -1,0 +1,22 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..ed5b021 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -571,17 +571,6 @@ class AccountService:
+             await self._accounts.set_email(user_id, address, self._clock.now())
+         except AccountConflict as exc:
+             raise EmailAlreadyUsed("this email belongs to another account") from exc
+-        if user.email is not None and user.email != address:
+-            notice = email_changed_notice(address, locale)
+-            try:
+-                await self._email.send(
+-                    to=user.email,
+-                    subject=notice.subject,
+-                    text=notice.text,
+-                    html=notice.html,
+-                )
+-            except DeliveryError as exc:
+-                logger.warning("could not notify the previous email: %s", exc)
+         return await self.get_account(user_id)
+ 
+     async def request_phone_change(

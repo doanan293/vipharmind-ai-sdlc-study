@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/chat/components/MessageActions.tsx b/frontend/app/features/chat/components/MessageActions.tsx
+index 56edbf7..d9bd466 100644
+--- a/frontend/app/features/chat/components/MessageActions.tsx
++++ b/frontend/app/features/chat/components/MessageActions.tsx
+@@ -88,7 +88,7 @@ export function MessageActions({
+   }
+ 
+   async function copy() {
+-    await navigator.clipboard.writeText(text)
++    await navigator.clipboard.writeText(text.replaceAll(/\s*\[\d+\]/g, ""))
+     setCopied(true)
+   }
+ 

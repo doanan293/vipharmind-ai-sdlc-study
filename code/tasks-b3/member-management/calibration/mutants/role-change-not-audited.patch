@@ -1,0 +1,22 @@
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..b79612b 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -250,17 +250,6 @@ class OrganizationService:
+         now = self._clock.now()
+         async with self._tx.begin() as tx:
+             await self._organizations.set_role(organization_id, user_id, role, tx)
+-            await self._audit.record(
+-                new_event(
+-                    actor,
+-                    AuditAction.MEMBER_ROLE_CHANGED,
+-                    now,
+-                    organization_id=organization_id,
+-                    subject_user_id=user_id,
+-                    **{"from": current.value, "to": role.value},
+-                ),
+-                tx,
+-            )
+ 
+     async def remove_member(
+         self, actor: Actor, organization_id: uuid.UUID, user_id: uuid.UUID

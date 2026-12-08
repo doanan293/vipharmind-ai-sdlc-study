@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..ef2c6d2 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -170,8 +170,6 @@ class PublishService:
+             PublishInProgress: If another job for it is still open.
+         """
+         await self._writable(actor, collection_id)
+-        if await self._sources.count_documents(collection_id) == 0:
+-            raise InvalidInput("add a document before publishing")
+         open_job = await self._jobs.open_for(collection_id)
+         if open_job is not None:
+             if not self._is_stale(open_job):

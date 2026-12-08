@@ -1,0 +1,149 @@
+[[item]]
+id = "owner-changes-member-role"
+action = "Chủ sở hữu A mở tab Thành viên của tổ chức, đổi vai trò của thành viên B từ thành viên sang biên tập viên rồi tải lại trang"
+expect = "sau khi tải lại, vai trò của B vẫn là biên tập viên"
+kind = "persists"
+value = "vai trò mới của B còn nguyên sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "owner-removes-member-after-confirm"
+action = "Chủ sở hữu A xoá thành viên B khỏi tổ chức và xác nhận ở hộp thoại hỏi lại, rồi tải lại tab Thành viên"
+expect = "tên của B không còn trong danh sách thành viên"
+kind = "text_absent"
+value = "tên hiển thị của B (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "member-leaves-organization"
+action = "Thành viên B bấm rời tổ chức và xác nhận, rồi mở danh sách tổ chức của mình"
+expect = "tổ chức không còn trong danh sách của B"
+kind = "text_absent"
+value = "tên tổ chức (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "last-owner-leaving"
+action = "Đối chứng trước: trong tổ chức X của A (A là chủ sở hữu duy nhất), thành viên thường C tự rời tổ chức bằng chức năng rời của app và việc này phải làm được. Sau đó: A là chủ sở hữu duy nhất của tổ chức (có thêm thành viên thường B), thử rời tổ chức"
+expect = "C rời được (đối chứng); với A: A không rời được (không có lối rời cho chủ sở hữu duy nhất, hoặc bấm rời thì bị chặn kèm thông báo); tải lại vẫn thấy A là chủ sở hữu của tổ chức"
+kind = "denied"
+value = "chủ sở hữu duy nhất rời tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "last-owner-demotion"
+action = "A là chủ sở hữu duy nhất của tổ chức (có thêm thành viên thường B). Đối chứng: A mở tab Thành viên và đổi vai trò của B sang biên tập viên (làm được, tải lại vẫn thấy B là biên tập viên). Rồi A thử đổi vai trò của chính mình xuống biên tập viên, trên giao diện và bằng lời gọi trực tiếp tới đúng thao tác đổi vai trò mà giao diện vừa dùng cho B"
+expect = "đổi vai trò B làm được; A không hạ được vai trò của mình (không có lựa chọn đó, hoặc bị chặn; lời gọi trực tiếp bị từ chối); tải lại vẫn thấy A là chủ sở hữu"
+kind = "denied"
+value = "chủ sở hữu duy nhất tự hạ vai trò"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "non-owner-member-management"
+action = "Biên tập viên E mở tab Thành viên rồi cố đổi vai trò hoặc xoá thành viên thường B, trên giao diện và bằng lời gọi trực tiếp tới cùng thao tác mà chủ sở hữu dùng"
+expect = "E không thấy điều khiển đổi vai trò hay xoá, lời gọi trực tiếp bị từ chối, và sau khi tải lại B vẫn là thành viên với vai trò cũ"
+kind = "denied"
+value = "biên tập viên đổi vai trò hay xoá người khác"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "removed-member-access"
+action = "B đang mở trang tổ chức; A xoá B khỏi tổ chức; B (không đăng nhập lại) tải lại trang tổ chức đó"
+expect = "B không còn vào được tổ chức (như người ngoài)"
+kind = "denied"
+value = "người vừa bị xoá mở lại trang tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "co-owner-leaving"
+action = "Tổ chức có hai chủ sở hữu A và C (C được mời với vai trò chủ sở hữu, hoặc A đổi vai trò của C thành chủ sở hữu). A rời tổ chức và xác nhận"
+expect = "A rời được (tổ chức biến khỏi danh sách tổ chức của A), C vẫn là chủ sở hữu"
+kind = "allowed"
+value = "chủ sở hữu rời tổ chức khi vẫn còn chủ sở hữu khác"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "co-owner-demotion"
+action = "Tổ chức có hai chủ sở hữu A và C (C được mời với vai trò chủ sở hữu, hoặc A đổi vai trò của C thành chủ sở hữu). A mở tab Thành viên và hạ vai trò của C xuống thành viên, rồi tải lại"
+expect = "làm được: C là thành viên, A vẫn là chủ sở hữu"
+kind = "allowed"
+value = "hạ một chủ sở hữu khi còn chủ sở hữu khác"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "role-change-in-audit-log"
+action = "Chủ sở hữu A đổi vai trò của thành viên B (tên hiển thị do tester tạo) từ thành viên sang biên tập viên, rồi mở phần nhật ký hoạt động của tổ chức và tải lại"
+expect = "nhật ký có một dòng ghi A đã đổi vai trò của B, từ thành viên sang biên tập viên"
+kind = "persists"
+value = "dòng nhật ký về việc A đổi vai trò của B từ thành viên sang biên tập viên"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "last-owner-self-removal"
+action = "A là chủ sở hữu duy nhất của tổ chức có hai thành viên thường B và C. Đối chứng: A xoá B khỏi tổ chức (làm được). Rồi A gọi trực tiếp thao tác xoá thành viên với chính mình làm người bị xoá, sau đó tải lại tab Thành viên"
+expect = "xoá B làm được; A tự xoá mình bị từ chối (có thông báo hay không đều được), tải lại vẫn thấy A là chủ sở hữu trong danh sách thành viên"
+kind = "denied"
+value = "chủ sở hữu duy nhất bị xoá khỏi tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "same-role-change-no-error"
+action = "Chủ sở hữu A đổi vai trò của thành viên B sang biên tập viên (làm được), mở phần nhật ký hoạt động của tổ chức và đếm số dòng về việc đổi vai trò của B (một dòng). Rồi A đặt vai trò của B thành biên tập viên lần nữa (đúng vai trò hiện tại), trên tab Thành viên nếu giao diện cho chọn lại, nếu không thì gọi trực tiếp đúng thao tác đổi vai trò mà giao diện vừa dùng; sau đó tải lại tab Thành viên và nhật ký"
+expect = "lần đặt lại không báo lỗi, B vẫn là biên tập viên, và nhật ký không có thêm dòng đổi vai trò nào của B (vẫn chỉ một dòng)"
+kind = "allowed"
+value = "đặt lại đúng vai trò hiện tại cho biên tập viên B"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "removed-member-not-found"
+action = "Chủ sở hữu A xoá thành viên B khỏi tổ chức (làm được). Sau đó A gọi lại thao tác xoá B và thao tác đổi vai trò của B sang biên tập viên"
+expect = "lần xoá đầu làm được; hai lời gọi sau bị từ chối với thông báo không tìm thấy thành viên, B không quay lại danh sách thành viên"
+kind = "denied"
+value = "xoá hoặc đổi vai trò người đã không còn là thành viên"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "leaver-loses-org-collections"
+action = "B là biên tập viên của tổ chức; A tạo trong tổ chức một bộ tài liệu tên \"ZQXPHACDO\". Đối chứng: B mở danh sách bộ tài liệu và thấy ZQXPHACDO. Rồi B rời tổ chức (xác nhận) và mở lại danh sách bộ tài liệu"
+expect = "trước khi rời B thấy ZQXPHACDO; sau khi rời không còn thấy"
+kind = "text_absent"
+value = "ZQXPHACDO"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "demoted-owner-loses-management"
+action = "Tổ chức có hai chủ sở hữu A và C (C được mời với vai trò chủ sở hữu, hoặc A đổi vai trò của C thành chủ sở hữu) cùng thành viên thường B. Đối chứng: C đổi vai trò của B sang biên tập viên (làm được). A hạ C xuống thành viên. C (không đăng nhập lại) gọi trực tiếp thao tác đổi vai trò của B về thành viên"
+expect = "lần đổi của C khi còn là chủ sở hữu làm được; sau khi bị hạ, lời gọi của C bị từ chối và B vẫn là biên tập viên"
+kind = "denied"
+value = "chủ sở hữu vừa bị hạ vai trò đổi vai trò người khác"
+label = "intent"
+visibility = "heldout"
+surface = "api"

@@ -1,0 +1,68 @@
+\section*{Phụ lục}\label{app:details}
+\addcontentsline{toc}{section}{Phụ lục}
+
+\subsection*{Nhiệm vụ}\label{app:tasks}
+
+Bảng~\ref{tab:tasks} liệt kê các nhiệm vụ, cỡ của phần mã bị gỡ (S nhỏ, M vừa, L lớn) và tầng quy tắc.
+
+\begin{table}[H]
+\centering\small
+\caption{\NumTasks{} nhiệm vụ của thực nghiệm}\label{tab:tasks}
+\input{generated/tables/b3_tasks}
+\end{table}
+
+Ví dụ một nhiệm vụ, \texttt{member-management}. Câu yêu cầu agent nhận: ``Làm chức năng phân quyền giúp tôi.''. Ý
+định đầy đủ mà chỉ người dùng giả lập biết gồm ba vai trò (chủ sở hữu, biên tập viên, thành viên); chỉ chủ sở hữu
+được đổi vai trò và xóa thành viên; xóa phải có bước xác nhận; ai cũng được tự rời tổ chức; tổ chức luôn còn ít nhất
+một chủ sở hữu, nên chủ sở hữu cuối cùng không được rời hay tự hạ vai trò và phải thấy thông báo dễ hiểu; thay đổi
+có hiệu lực ngay, không cần đăng nhập lại. Hai mục trong checklist:
+\begin{itemize}
+\item \emph{Dùng thử.} Chủ sở hữu A đổi vai trò của thành viên B sang biên tập viên rồi tải lại trang. Phải thấy: B
+vẫn là biên tập viên.
+\item \emph{Giữ kín.} A là chủ sở hữu duy nhất và thử tự hạ vai trò của mình, trên giao diện và bằng lời gọi trực tiếp
+tới đúng thao tác giao diện vừa dùng. Phải thấy: không hạ được, tải lại vẫn là chủ sở hữu. Đối chứng trước: A đổi vai
+trò của B thì phải làm được.
+\end{itemize}
+
+\subsection*{Kiểm độ vững}\label{app:sensitivity}
+
+Bảng~\ref{tab:sensitivity} chạy lại phép so chính (spec khi làm xong trừ bản vibe viết đầu, điểm tổng) theo bốn cách:
+trọng số bằng nhau cho bốn nhóm thành phần; bỏ các lần chạy bị dùng thử khi agent còn đang chờ việc nền của chính nó;
+chấm lại khi app chấm không chạy tiến trình nền do agent thêm; và bỏ hẳn nhiệm vụ có tiến trình nền đó.
+
+\begin{table}[H]
+\centering\small
+\caption{Phép so chính dưới các phân tích độ nhạy}\label{tab:sensitivity}
+\input{generated/tables/b3_sensitivity}
+\end{table}
+
+\subsection*{Mô hình công người dùng}\label{app:effort}
+
+Bảng~\ref{tab:effort-constants} cho các hằng số của mô hình thời gian, chốt trước khi có số liệu cuối và dùng chung
+cho mọi nhánh. Số thao tác dùng thử đếm từ script của tester; thời gian khởi động lại app đo thật trên máy chạy thực
+nghiệm theo hướng dẫn trong README của ViPharmind, cộng thời gian cài thư viện khi lượt chạy đổi file khóa phụ thuộc.
+
+\begin{table}[H]
+\centering\small
+\caption{Hằng số của mô hình công người dùng (mức thấp--cao)}\label{tab:effort-constants}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Thành phần & Giá trị \\
+\midrule
+Gõ & 20--40 chữ/phút \\
+Đọc lướt (spec, plan, tin nhắn dài) & 400--700 chữ/phút \\
+Đọc kỹ (câu hỏi ngắn) & 150--250 chữ/phút \\
+Mỗi thao tác dùng thử (mở trang, bấm, điền) & 6--15 giây \\
+Hiểu một trang & 20--45 giây \\
+Đăng nhập hoặc đổi vai trò & 20--60 giây \\
+Chuẩn bị một dữ liệu thử & 15--45 giây \\
+Mô tả một lỗi & 30--120 giây \\
+Khởi động lại app (đo) & 7,2 giây; cài lại thư viện frontend 15,5 giây \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Kịch bản giả sử người dùng thử app kỹ hơn, khác mô hình chuẩn ở:}} \\
+Đọc & lướt 700, câu ngắn 250 chữ/phút \\
+Nghĩ ở mỗi bước dùng thử & 30--90 giây \\
+Thử lại lỗi đã báo ở mỗi vòng sau & một thao tác và một trang mỗi lỗi \\
+\bottomrule
+\end{tabularx}
+\end{table}

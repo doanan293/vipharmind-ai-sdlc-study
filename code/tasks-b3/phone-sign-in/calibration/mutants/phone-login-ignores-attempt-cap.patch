@@ -1,0 +1,19 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..0c6e999 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -430,7 +430,13 @@ class AccountService:
+             AccountDisabled: If the account is disabled.
+         """
+         number = self._phone(phone)
+-        await self._consume(OtpPurpose.PHONE_LOGIN, number, code)
++        record = await self._codes.find_active(
++            OtpPurpose.PHONE_LOGIN, number, self._clock.now()
++        )
++        if record is None or not code_matches(self._policy.otp_secret, record, code):
++            raise InvalidCode("the code is invalid or has expired")
++        if not await self._codes.consume(record.id, self._clock.now()):
++            raise InvalidCode("the code is invalid or has expired")
+         user = await self._accounts.get_by_phone(number)
+         if user is None:
+             try:

@@ -1,0 +1,2702 @@
+diff --git a/backend/src/pharma_agent/api/routers/documents.py b/backend/src/pharma_agent/api/routers/documents.py
+index 7f940ae..783a324 100644
+--- a/backend/src/pharma_agent/api/routers/documents.py
++++ b/backend/src/pharma_agent/api/routers/documents.py
+@@ -1,4 +1,4 @@
+-"""Authored content of a collection: documents, uploads, glossary, colloquial names."""
++"""Authored content of a collection: documents, uploads, glossary."""
+ 
+ import uuid
+ from typing import Annotated
+@@ -10,12 +10,10 @@ from pharma_agent.api.problems import problem_responses
+ from pharma_agent.application.access.service import Actor
+ from pharma_agent.application.corpus.content import (
+     MAX_UPLOAD_BYTES,
+-    ColloquialMappingRecord,
+     DocumentDetail,
+     DocumentInput,
+     DocumentView,
+     GlossaryEntry,
+-    SectionChoice,
+     UploadResult,
+     read_upload,
+ )
+@@ -141,26 +139,3 @@ def _add_vocabulary_routes(router: APIRouter, current_actor: ActorDependency) ->
+         return await require_content(container).replace_glossary(
+             actor, collection_id, body
+         )
+-
+-    @router.get("/colloquial", name="collections:colloquial.get")
+-    async def get_colloquial(
+-        collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
+-    ) -> list[ColloquialMappingRecord]:
+-        return await require_content(container).colloquial(actor, collection_id)
+-
+-    @router.put("/colloquial", name="collections:colloquial.put")
+-    async def put_colloquial(
+-        collection_id: uuid.UUID,
+-        body: list[ColloquialMappingRecord],
+-        actor: CurrentActor,
+-        container: ContainerDep,
+-    ) -> list[ColloquialMappingRecord]:
+-        return await require_content(container).replace_colloquial(
+-            actor, collection_id, body
+-        )
+-
+-    @router.get("/sections", name="collections:sections")
+-    async def list_sections(
+-        collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
+-    ) -> list[SectionChoice]:
+-        return await require_content(container).sections(actor, collection_id)
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..ebb58fb 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -1,4 +1,4 @@
+-"""Authored content of a collection: documents, glossary and colloquial names (spec §5)."""
++"""Authored content of a collection: documents and glossary (spec §5)."""
+ 
+ import uuid
+ from datetime import datetime
+@@ -21,9 +21,8 @@ from pharma_agent.domain.access.models import Actor
+ from pharma_agent.domain.account.ports import AccountRepository
+ from pharma_agent.domain.audit.models import AuditAction, new_event
+ from pharma_agent.domain.audit.ports import AuditLog
+-from pharma_agent.domain.corpus.authoring import section_choices, slugify
++from pharma_agent.domain.corpus.authoring import slugify
+ from pharma_agent.domain.corpus.bundle import (
+-    ColloquialMappingRecord,
+     DocumentKind,
+     GlossaryEntry,
+ )
+@@ -38,7 +37,7 @@ from pharma_agent.domain.organizations.ports import OrganizationRepository
+ from pharma_agent.domain.shared.clock import Clock
+ from pharma_agent.domain.shared.transaction import Transaction, TransactionFactory
+ 
+-__all__ = ["ColloquialMappingRecord", "GlossaryEntry"]
++__all__ = ["GlossaryEntry"]
+ 
+ 
+ class DocumentInput(BaseModel):
+@@ -65,11 +64,6 @@ class DocumentDetail(DocumentView):
+     markdown: str
+ 
+ 
+-class SectionChoice(BaseModel):
+-    key: str
+-    label: str
+-
+-
+ def _detail(document: SourceDocument) -> DocumentDetail:
+     return DocumentDetail(
+         id=document.id,
+@@ -85,32 +79,28 @@ def _detail(document: SourceDocument) -> DocumentDetail:
+     )
+ 
+ 
+-# Glossary and colloquial names are short lookups, not documents: bound them so one request
+-# cannot store unlimited text outside the text quota.
++# The glossary is a short lookup, not a document: bound it so one request cannot store
++# unlimited text outside the text quota.
+ MAX_METADATA_ENTRIES = 2000
+ MAX_METADATA_TEXT = 200
+ MAX_METADATA_LIST = 50
+-MAX_VISUAL_SIGN = 500
+ 
+ 
+-def _check_sizes(
+-    what: str, entries: list[GlossaryEntry] | list[ColloquialMappingRecord]
+-) -> None:
++def _check_sizes(what: str, entries: list[GlossaryEntry]) -> None:
+     if len(entries) > MAX_METADATA_ENTRIES:
+         raise InvalidInput(f"at most {MAX_METADATA_ENTRIES} {what} entries")
+     for entry in entries:
+         for name, value in entry.model_dump().items():
+-            limit = MAX_VISUAL_SIGN if name == "visual_sign" else MAX_METADATA_TEXT
+-            if isinstance(value, str) and len(value) > limit:
+-                raise InvalidInput(f"{what} {name} is longer than {limit} characters")
++            if isinstance(value, str) and len(value) > MAX_METADATA_TEXT:
++                raise InvalidInput(
++                    f"{what} {name} is longer than {MAX_METADATA_TEXT} characters"
++                )
+             if isinstance(value, list):
+                 if len(value) > MAX_METADATA_LIST:
+                     raise InvalidInput(
+                         f"{what} {name} has more than {MAX_METADATA_LIST} items"
+                     )
+-                # Section keys carry the document and heading path (column of 400).
+-                item_limit = 400 if name == "section_keys" else MAX_METADATA_TEXT
+-                if any(len(str(item)) > item_limit for item in value):
++                if any(len(str(item)) > MAX_METADATA_TEXT for item in value):
+                     raise InvalidInput(f"{what} {name} has an item that is too long")
+ 
+ 
+@@ -355,53 +345,6 @@ class ContentService:
+             )
+         return entries
+ 
+-    async def colloquial(
+-        self, actor: Actor, collection_id: uuid.UUID
+-    ) -> list[ColloquialMappingRecord]:
+-        await self._visible(actor, collection_id)
+-        return await self._sources.colloquial(collection_id)
+-
+-    async def sections(
+-        self, actor: Actor, collection_id: uuid.UUID
+-    ) -> list[SectionChoice]:
+-        collection = await self._visible(actor, collection_id)
+-        documents = await self._sources.list_documents(collection_id)
+-        return [
+-            SectionChoice(key=key, label=label)
+-            for key, label in section_choices(collection, documents)
+-        ]
+-
+-    async def replace_colloquial(
+-        self,
+-        actor: Actor,
+-        collection_id: uuid.UUID,
+-        mappings: list[ColloquialMappingRecord],
+-    ) -> list[ColloquialMappingRecord]:
+-        collection = await self._writable(actor, collection_id)
+-        _check_sizes("colloquial", mappings)
+-        known = {choice.key for choice in await self.sections(actor, collection_id)}
+-        keys: set[str] = set()
+-        for mapping in mappings:
+-            key = mapping.key.strip().casefold()
+-            if not key:
+-                raise InvalidInput("every colloquial name needs a key")
+-            if key in keys:
+-                raise InvalidInput(f"the name {mapping.key} appears twice")
+-            keys.add(key)
+-            unknown = [k for k in mapping.section_keys if k not in known]
+-            if unknown:
+-                raise InvalidInput(f"unknown sections: {', '.join(unknown)}")
+-        async with self._tx.begin() as tx:
+-            await self._sources.replace_colloquial(collection_id, mappings, tx)
+-            await self._record(
+-                tx,
+-                actor,
+-                AuditAction.COLLOQUIAL_UPDATED,
+-                collection,
+-                entries=len(mappings),
+-            )
+-        return mappings
+-
+ 
+ MAX_UPLOAD_BYTES = 1_000_000
+ UPLOAD_SUFFIXES = (".md", ".markdown", ".txt")
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..d57293d 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -294,7 +294,7 @@ class PublishService:
+             collection,
+             await self._sources.list_documents(collection.id),
+             await self._sources.glossary(collection.id),
+-            await self._sources.colloquial(collection.id),
++            [],
+         )
+         current = job
+ 
+diff --git a/backend/src/pharma_agent/domain/audit/models.py b/backend/src/pharma_agent/domain/audit/models.py
+index 141ccf9..6c57fd8 100644
+--- a/backend/src/pharma_agent/domain/audit/models.py
++++ b/backend/src/pharma_agent/domain/audit/models.py
+@@ -35,7 +35,6 @@ class AuditAction(StrEnum):
+     DOCUMENT_UPDATED = "document.updated"
+     DOCUMENT_DELETED = "document.deleted"
+     GLOSSARY_UPDATED = "glossary.updated"
+-    COLLOQUIAL_UPDATED = "colloquial.updated"
+     USER_DISABLED = "user.disabled"
+     USER_ENABLED = "user.enabled"
+     QUOTA_CHANGED = "quota.changed"
+diff --git a/backend/src/pharma_agent/domain/corpus/authoring.py b/backend/src/pharma_agent/domain/corpus/authoring.py
+index 39b74d6..8198289 100644
+--- a/backend/src/pharma_agent/domain/corpus/authoring.py
++++ b/backend/src/pharma_agent/domain/corpus/authoring.py
+@@ -132,21 +132,6 @@ def split_markdown(markdown: str, *, fallback_heading: str) -> list[MarkdownSect
+     return sections
+ 
+ 
+-def section_choices(
+-    collection: Collection, documents: Sequence[SourceDocument]
+-) -> list[tuple[str, str]]:
+-    """(section key, "Document › Heading") for every section, in reading order."""
+-    choices: list[tuple[str, str]] = []
+-    for document in documents:
+-        key = document_key(collection, document)
+-        for section in split_markdown(
+-            document.markdown, fallback_heading=document.title
+-        ):
+-            label = " › ".join([document.title, *section.path])
+-            choices.append((section_key(key, section.path), label))
+-    return choices
+-
+-
+ def build_bundle(
+     collection: Collection,
+     documents: Sequence[SourceDocument],
+diff --git a/backend/src/pharma_agent/domain/corpus/source.py b/backend/src/pharma_agent/domain/corpus/source.py
+index e779fde..70c6ed4 100644
+--- a/backend/src/pharma_agent/domain/corpus/source.py
++++ b/backend/src/pharma_agent/domain/corpus/source.py
+@@ -1,6 +1,6 @@
+ """Content people write in the app, and the jobs that publish it (spec §4.7, §5).
+ 
+-Authored documents, glossary entries and colloquial names are editable; publishing turns
++Authored documents and glossary entries are editable; publishing turns
+ them into a KnowledgeBundle and runs the same import as the CLI.
+ """
+ 
+@@ -11,7 +11,6 @@ from enum import StrEnum
+ from typing import Protocol
+ 
+ from pharma_agent.domain.corpus.bundle import (
+-    ColloquialMappingRecord,
+     DocumentKind,
+     GlossaryEntry,
+ )
+@@ -144,7 +143,7 @@ class SourceRepository(Protocol):
+         ...
+ 
+     async def purge_content(self, collection_id: uuid.UUID, tx: Transaction) -> None:
+-        """Delete the documents, glossary and colloquial names of a deleted collection."""
++        """Delete the documents and glossary of a deleted collection."""
+         ...
+ 
+     async def text_usage(self, owner: CollectionOwner) -> int:
+@@ -164,21 +163,6 @@ class SourceRepository(Protocol):
+         """Replace the collection's glossary with `entries`, kept in order."""
+         ...
+ 
+-    async def colloquial(
+-        self, collection_id: uuid.UUID
+-    ) -> list[ColloquialMappingRecord]:
+-        """The collection's colloquial names, in stored order."""
+-        ...
+-
+-    async def replace_colloquial(
+-        self,
+-        collection_id: uuid.UUID,
+-        mappings: list[ColloquialMappingRecord],
+-        tx: Transaction,
+-    ) -> None:
+-        """Replace the collection's colloquial names with `mappings`, kept in order."""
+-        ...
+-
+ 
+ class IngestJobRepository(Protocol):
+     """Storage of ingest jobs."""
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+index 073405c..76948a4 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+@@ -301,35 +301,6 @@ class GlossaryEntryTable(Base):
+     category: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+ 
+ 
+-class ColloquialMappingTable(Base):
+-    """An authored colloquial name of a collection and the products and sections it maps to."""
+-
+-    __tablename__ = "colloquial_mappings"
+-    __table_args__ = (
+-        UniqueConstraint(
+-            "collection_id", "key", name="uq_colloquial_mappings_collection_key"
+-        ),
+-        {"schema": CORPUS_SCHEMA},
+-    )
+-
+-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+-    collection_id: Mapped[uuid.UUID] = mapped_column(
+-        Uuid, ForeignKey("corpus.collections.id", ondelete="CASCADE"), nullable=False
+-    )
+-    position: Mapped[int] = mapped_column(Integer, nullable=False)
+-    key: Mapped[str] = mapped_column(String(200), nullable=False)
+-    aliases: Mapped[list[str]] = mapped_column(
+-        ARRAY(Text), nullable=False, server_default=text("'{}'")
+-    )
+-    visual_sign: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+-    product_names: Mapped[list[str]] = mapped_column(
+-        ARRAY(Text), nullable=False, server_default=text("'{}'")
+-    )
+-    section_keys: Mapped[list[str]] = mapped_column(
+-        ARRAY(Text), nullable=False, server_default=text("'{}'")
+-    )
+-
+-
+ class IngestJobTable(Base):
+     """A publish job of a collection; at most one queued or running per collection."""
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_colloquial_mappings.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_colloquial_mappings.py
+new file mode 100644
+index 0000000..d8532ca
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_colloquial_mappings.py
+@@ -0,0 +1,63 @@
++"""Drop the per-collection colloquial names table.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 10:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++from sqlalchemy.dialects import postgresql
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    """Drop the colloquial names table."""
++    op.drop_table("colloquial_mappings", schema="corpus")
++
++
++def downgrade() -> None:
++    """Recreate the colloquial names table, empty."""
++    op.create_table(
++        "colloquial_mappings",
++        sa.Column("id", sa.Uuid(), nullable=False),
++        sa.Column("collection_id", sa.Uuid(), nullable=False),
++        sa.Column("position", sa.Integer(), nullable=False),
++        sa.Column("key", sa.String(length=200), nullable=False),
++        sa.Column(
++            "aliases",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column("visual_sign", sa.Text(), server_default="", nullable=False),
++        sa.Column(
++            "product_names",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column(
++            "section_keys",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.ForeignKeyConstraint(
++            ["collection_id"],
++            ["corpus.collections.id"],
++            name=op.f("fk_colloquial_mappings_collection_id_collections"),
++            ondelete="CASCADE",
++        ),
++        sa.PrimaryKeyConstraint("id", name=op.f("pk_colloquial_mappings")),
++        sa.UniqueConstraint(
++            "collection_id", "key", name="uq_colloquial_mappings_collection_key"
++        ),
++        schema="corpus",
++    )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+index 7ab81ba..d73154e 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+@@ -7,7 +7,6 @@ from sqlalchemy.exc import IntegrityError
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
+ from pharma_agent.domain.corpus.bundle import (
+-    ColloquialMappingRecord,
+     DocumentKind,
+     GlossaryEntry,
+ )
+@@ -16,7 +15,6 @@ from pharma_agent.domain.corpus.source import DocumentKeyConflict, SourceDocumen
+ from pharma_agent.domain.shared.transaction import Transaction
+ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+     CollectionTable,
+-    ColloquialMappingTable,
+     GlossaryEntryTable,
+     SourceDocumentTable,
+ )
+@@ -24,7 +22,6 @@ from pharma_agent.infrastructure.persistence.postgres.transaction import session
+ 
+ _doc = SourceDocumentTable.__table__.c
+ _gloss = GlossaryEntryTable.__table__.c
+-_coll = ColloquialMappingTable.__table__.c
+ _c = CollectionTable.__table__.c
+ 
+ 
+@@ -135,9 +132,6 @@ class PostgresSourceRepository:
+         await session.execute(
+             delete(GlossaryEntryTable).where(_gloss.collection_id == collection_id)
+         )
+-        await session.execute(
+-            delete(ColloquialMappingTable).where(_coll.collection_id == collection_id)
+-        )
+ 
+     async def count_documents(self, collection_id: uuid.UUID) -> int:
+         """Number of documents in the collection."""
+@@ -213,57 +207,3 @@ class PostgresSourceRepository:
+                     for position, entry in enumerate(entries)
+                 ],
+             )
+-
+-    async def colloquial(
+-        self, collection_id: uuid.UUID
+-    ) -> list[ColloquialMappingRecord]:
+-        """The collection's colloquial names in their stored order."""
+-        query = (
+-            select(ColloquialMappingTable)
+-            .where(_coll.collection_id == collection_id)
+-            .order_by(_coll.position)
+-        )
+-        async with self._sessions() as session:
+-            rows = (await session.scalars(query)).all()
+-        return [
+-            ColloquialMappingRecord(
+-                key=row.key,
+-                aliases=list(row.aliases),
+-                visual_sign=row.visual_sign,
+-                product_names=list(row.product_names),
+-                section_keys=list(row.section_keys),
+-            )
+-            for row in rows
+-        ]
+-
+-    async def replace_colloquial(
+-        self,
+-        collection_id: uuid.UUID,
+-        mappings: list[ColloquialMappingRecord],
+-        tx: Transaction,
+-    ) -> None:
+-        """Replace the collection's colloquial names with `mappings`, in order.
+-
+-        Keys are stripped.
+-        """
+-        session = session_of(tx)
+-        await session.execute(
+-            delete(ColloquialMappingTable).where(_coll.collection_id == collection_id)
+-        )
+-        if mappings:
+-            await session.execute(
+-                insert(ColloquialMappingTable),
+-                [
+-                    {
+-                        "id": uuid.uuid4(),
+-                        "collection_id": collection_id,
+-                        "position": position,
+-                        "key": mapping.key.strip(),
+-                        "aliases": mapping.aliases,
+-                        "visual_sign": mapping.visual_sign,
+-                        "product_names": mapping.product_names,
+-                        "section_keys": mapping.section_keys,
+-                    }
+-                    for position, mapping in enumerate(mappings)
+-                ],
+-            )
+diff --git a/backend/tests/api/test_documents_api_postgres.py b/backend/tests/api/test_documents_api_postgres.py
+index 2269bd5..3de7661 100644
+--- a/backend/tests/api/test_documents_api_postgres.py
++++ b/backend/tests/api/test_documents_api_postgres.py
+@@ -58,24 +58,12 @@ async def test_write_upload_and_publish_a_collection(migrated_dsn: str) -> None:
+         assert uploaded.json()["title"] == "Ibuprofen"
+         assert len((await client.get(f"{base}/documents")).json()) == 1
+ 
+-        sections = (await client.get(f"{base}/sections")).json()
+-        assert [s["label"] for s in sections] == [
+-            "Paracetamol › Liều dùng",
+-            "Paracetamol › Liều dùng › Trẻ em",
+-        ]
+         duplicate = await client.put(
+             f"{base}/glossary",
+             json=[{"term": "ADR"}, {"term": "adr"}],
+             headers=headers,
+         )
+         assert duplicate.status_code == 422
+-        saved = await client.put(
+-            f"{base}/colloquial",
+-            json=[{"key": "hạ sốt", "section_keys": [sections[0]["key"]]}],
+-            headers=headers,
+-        )
+-        assert saved.status_code == 200, saved.text
+-
+         job = await publish_and_wait(client, outbox, base)
+         assert job["status"] == "ready" and job["release_number"] == 1
+         view = (await client.get(base)).json()
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..b587313 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -79,9 +79,6 @@ EXPECTED_OPERATION_IDS = {
+     "documents:delete",
+     "collections:glossary.get",
+     "collections:glossary.put",
+-    "collections:colloquial.get",
+-    "collections:colloquial.put",
+-    "collections:sections",
+     "collections:publish",
+     "collections:rollback",
+     "collections:releases",
+diff --git a/backend/tests/application/test_content_service.py b/backend/tests/application/test_content_service.py
+index f823034..64c5fb0 100644
+--- a/backend/tests/application/test_content_service.py
++++ b/backend/tests/application/test_content_service.py
+@@ -12,7 +12,7 @@ from pharma_agent.application.corpus.errors import (
+ from pharma_agent.application.errors import ForbiddenRole, InvalidInput
+ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+-from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord, GlossaryEntry
++from pharma_agent.domain.corpus.bundle import GlossaryEntry
+ from pharma_agent.domain.corpus.models import Collection, Visibility, collection_id_for
+ from pharma_agent.domain.organizations.models import Organization
+ from tests.account_fakes import START, InMemoryAccounts, MutableClock
+@@ -154,7 +154,7 @@ async def test_an_update_counts_only_the_growth_against_the_quota() -> None:
+         )
+ 
+ 
+-async def test_glossary_and_colloquial_names_are_replaced_as_a_whole() -> None:
++async def test_glossary_is_replaced_as_a_whole() -> None:
+     w = World()
+     collection = await w.org_collection()
+     await w.service.create_document(w.editor(), collection, doc())
+@@ -172,17 +172,6 @@ async def test_glossary_and_colloquial_names_are_replaced_as_a_whole() -> None:
+             collection,
+             [GlossaryEntry(term="adr"), GlossaryEntry(term="ADR")],
+         )
+-    sections = await w.service.sections(w.editor(), collection)
+-    assert [s.label for s in sections] == ["Paracetamol › Liều"]
+-    mapping = ColloquialMappingRecord(key="hạ sốt", section_keys=[sections[0].key])
+-    saved = await w.service.replace_colloquial(w.editor(), collection, [mapping])
+-    assert saved == [mapping]
+-    with pytest.raises(InvalidInput):
+-        await w.service.replace_colloquial(
+-            w.editor(),
+-            collection,
+-            [ColloquialMappingRecord(key="x", section_keys=["nope#body"])],
+-        )
+     assert AuditAction.GLOSSARY_UPDATED in w.audit.actions()
+ 
+ 
+@@ -215,20 +204,3 @@ async def test_glossary_sizes_are_bounded(entries: list[GlossaryEntry]) -> None:
+     collection = await w.org_collection()
+     with pytest.raises(InvalidInput):
+         await w.service.replace_glossary(w.editor(), collection, entries)
+-
+-
+-async def test_colloquial_sizes_are_bounded() -> None:
+-    w = World()
+-    collection = await w.org_collection()
+-    with pytest.raises(InvalidInput):
+-        await w.service.replace_colloquial(
+-            w.editor(),
+-            collection,
+-            [ColloquialMappingRecord(key="x" * 201)],
+-        )
+-    with pytest.raises(InvalidInput):
+-        await w.service.replace_colloquial(
+-            w.editor(),
+-            collection,
+-            [ColloquialMappingRecord(key="x", product_names=["p"] * 51)],
+-        )
+diff --git a/backend/tests/collection_fakes.py b/backend/tests/collection_fakes.py
+index 592b61d..3a0ed55 100644
+--- a/backend/tests/collection_fakes.py
++++ b/backend/tests/collection_fakes.py
+@@ -8,7 +8,7 @@ from typing import override
+ from pharma_agent.application.corpus.collections import CollectionService, QuotaPolicy
+ from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor
+-from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord, GlossaryEntry
++from pharma_agent.domain.corpus.bundle import GlossaryEntry
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+     CollectionOwner,
+@@ -159,7 +159,6 @@ class InMemorySources:
+         self.collections = collections
+         self.documents: dict[uuid.UUID, SourceDocument] = {}
+         self.glossaries: dict[uuid.UUID, list[GlossaryEntry]] = {}
+-        self.mappings: dict[uuid.UUID, list[ColloquialMappingRecord]] = {}
+ 
+     async def list_documents(self, collection_id: uuid.UUID) -> list[SourceDocument]:
+         return sorted(
+@@ -191,7 +190,6 @@ class InMemorySources:
+                 if document.collection_id == collection_id:
+                     del self.documents[document.id]
+             self.glossaries.pop(collection_id, None)
+-            self.mappings.pop(collection_id, None)
+ 
+         _tx(tx).later(purge)
+ 
+@@ -214,19 +212,6 @@ class InMemorySources:
+     ) -> None:
+         _tx(tx).later(lambda: self.glossaries.__setitem__(collection_id, list(entries)))
+ 
+-    async def colloquial(
+-        self, collection_id: uuid.UUID
+-    ) -> list[ColloquialMappingRecord]:
+-        return list(self.mappings.get(collection_id, []))
+-
+-    async def replace_colloquial(
+-        self,
+-        collection_id: uuid.UUID,
+-        mappings: list[ColloquialMappingRecord],
+-        tx: Transaction,
+-    ) -> None:
+-        _tx(tx).later(lambda: self.mappings.__setitem__(collection_id, list(mappings)))
+-
+ 
+ class InMemoryJobs:
+     def __init__(self) -> None:
+diff --git a/backend/tests/domain/corpus/test_authoring.py b/backend/tests/domain/corpus/test_authoring.py
+index 1d2d9a2..2ad4aef 100644
+--- a/backend/tests/domain/corpus/test_authoring.py
++++ b/backend/tests/domain/corpus/test_authoring.py
+@@ -3,7 +3,6 @@ from datetime import UTC, datetime
+ 
+ from pharma_agent.domain.corpus.authoring import (
+     build_bundle,
+-    section_choices,
+     section_key,
+     slugify,
+     split_markdown,
+@@ -97,9 +96,9 @@ def test_keys_are_stable_ascii_and_namespaced() -> None:
+ 
+ def test_build_bundle_is_stable_and_imports() -> None:
+     glossary = [GlossaryEntry(term="ADR", vietnamese_expansions=["phản ứng có hại"])]
+-    keys = [key for key, _ in section_choices(COLLECTION, [document()])]
++    section = "u-1a2b3c4d:paracetamol#lieu-dung"
+     mapping = ColloquialMappingRecord(
+-        key="hạ sốt", aliases=["thuốc hạ sốt"], section_keys=[keys[1], "gone#x"]
++        key="hạ sốt", aliases=["thuốc hạ sốt"], section_keys=[section, "gone#x"]
+     )
+     bundle = build_bundle(COLLECTION, [document()], glossary, [mapping])
+     again = build_bundle(COLLECTION, [document()], glossary, [mapping])
+@@ -108,14 +107,6 @@ def test_build_bundle_is_stable_and_imports() -> None:
+     assert bundle.manifest.document_count == 1
+     assert bundle.manifest.section_count == len(bundle.sections) == 3
+     assert [d.key for d in bundle.documents] == ["u-1a2b3c4d:paracetamol"]
+-    assert bundle.colloquial_mappings[0].section_keys == [keys[1]]
++    assert bundle.colloquial_mappings[0].section_keys == [section]
+     snapshot = build_snapshot(bundle)
+     assert snapshot.chunks and snapshot.collection.id == COLLECTION.id
+-
+-
+-def test_section_choices_label_document_and_heading() -> None:
+-    choices = section_choices(COLLECTION, [document()])
+-    assert choices[1] == (
+-        "u-1a2b3c4d:paracetamol#lieu-dung",
+-        "Paracetamol › Liều dùng",
+-    )
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 7f3e1a7..ef0615c 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -46,7 +46,6 @@ EXPECTED_CORPUS_TABLES = {
+     "release_chunks",
+     "source_documents",
+     "glossary_entries",
+-    "colloquial_mappings",
+     "ingest_jobs",
+ }
+ 
+diff --git a/backend/tests/infrastructure/test_persistence_metadata.py b/backend/tests/infrastructure/test_persistence_metadata.py
+index 7bd9472..010daff 100644
+--- a/backend/tests/infrastructure/test_persistence_metadata.py
++++ b/backend/tests/infrastructure/test_persistence_metadata.py
+@@ -15,7 +15,6 @@ CORPUS_TABLES = {
+     "release_chunks",
+     "source_documents",
+     "glossary_entries",
+-    "colloquial_mappings",
+     "ingest_jobs",
+ }
+ 
+diff --git a/backend/tests/infrastructure/test_source_repository.py b/backend/tests/infrastructure/test_source_repository.py
+index 34bdada..a84901e 100644
+--- a/backend/tests/infrastructure/test_source_repository.py
++++ b/backend/tests/infrastructure/test_source_repository.py
+@@ -7,7 +7,6 @@ import pytest
+ from sqlalchemy import insert, text
+ 
+ from pharma_agent.domain.corpus.bundle import (
+-    ColloquialMappingRecord,
+     DocumentKind,
+     GlossaryEntry,
+ )
+@@ -118,12 +117,9 @@ async def test_documents_metadata_and_text_usage(database: Database) -> None:
+         GlossaryEntry(term="IV", aliases=["tiêm tĩnh mạch"]),
+         GlossaryEntry(term="ADR", case_sensitive=True, category="viết tắt"),
+     ]
+-    mappings = [ColloquialMappingRecord(key="hạ sốt", section_keys=["u-abc:a#body"])]
+     async with tx.begin() as t:
+         await repo.replace_glossary(collection.id, glossary, t)
+-        await repo.replace_colloquial(collection.id, mappings, t)
+     assert await repo.glossary(collection.id) == glossary
+-    assert await repo.colloquial(collection.id) == mappings
+     async with tx.begin() as t:
+         await repo.replace_glossary(collection.id, glossary[:1], t)
+     assert await repo.glossary(collection.id) == glossary[:1]
+@@ -170,9 +166,6 @@ async def test_purging_a_deleted_collection_removes_its_content(
+     async with tx.begin() as t:
+         await repo.create_document(document(collection, "a", "xxxx"), t)
+         await repo.replace_glossary(collection.id, [GlossaryEntry(term="IV")], t)
+-        await repo.replace_colloquial(
+-            collection.id, [ColloquialMappingRecord(key="hạ sốt")], t
+-        )
+         await collections.mark_deleted(collection.id, NOW, t)
+     # An organization's deletion leaves content behind; the purge finds it.
+     assert await collections.deleted_with_releases() == [collection.id]
+@@ -180,6 +173,5 @@ async def test_purging_a_deleted_collection_removes_its_content(
+         await repo.purge_content(collection.id, t)
+     assert await repo.count_documents(collection.id) == 0
+     assert await repo.glossary(collection.id) == []
+-    assert await repo.colloquial(collection.id) == []
+     assert await collections.deleted_with_releases() == []
+     assert await repo.text_usage(CollectionOwner(user_id=user)) == 0
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..51820b0 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -33,7 +33,6 @@ import type {
+   CollectionGroups,
+   CollectionStats,
+   CollectionView,
+-  ColloquialMappingRecord,
+   ConversationPage,
+   ConversationView,
+   DocumentDetail,
+@@ -51,7 +50,6 @@ import type {
+   PharmaDataParts,
+   QuotaUsage,
+   ReleaseView,
+-  SectionChoice,
+   SessionView,
+   SourceDocumentUIPart,
+   TextUIPart,
+@@ -819,68 +817,6 @@ export const getCollectionsUpdateResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getCollectionsColloquialGetResponseMock =
+-  (): ColloquialMappingRecord[] =>
+-    Array.from(
+-      { length: faker.number.int({ min: 1, max: 10 }) },
+-      (_, i) => i + 1
+-    ).map(() => ({
+-      aliases: faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-        undefined,
+-      ]),
+-      key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-      product_names: faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-        undefined,
+-      ]),
+-      section_keys: faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-        undefined,
+-      ]),
+-      visual_sign: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    }))
+-
+-export const getCollectionsColloquialPutResponseMock =
+-  (): ColloquialMappingRecord[] =>
+-    Array.from(
+-      { length: faker.number.int({ min: 1, max: 10 }) },
+-      (_, i) => i + 1
+-    ).map(() => ({
+-      aliases: faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-        undefined,
+-      ]),
+-      key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-      product_names: faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-        undefined,
+-      ]),
+-      section_keys: faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-        undefined,
+-      ]),
+-      visual_sign: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    }))
+-
+ export const getDocumentsListResponseMock = (): DocumentView[] =>
+   Array.from(
+     { length: faker.number.int({ min: 1, max: 10 }) },
+@@ -1089,15 +1025,6 @@ export const getCollectionsRollbackResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getCollectionsSectionsResponseMock = (): SectionChoice[] =>
+-  Array.from(
+-    { length: faker.number.int({ min: 1, max: 10 }) },
+-    (_, i) => i + 1
+-  ).map(() => ({
+-    key: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  }))
+-
+ export const getListConversationsResponseMock = (
+   overrideResponse: Partial<Extract<ConversationPage, object>> = {}
+ ): ConversationPage => ({
+@@ -2580,54 +2507,6 @@ export const getCollectionsUpdateMockHandler = (
+   )
+ }
+ 
+-export const getCollectionsColloquialGetMockHandler = (
+-  overrideResponse?:
+-    | ColloquialMappingRecord[]
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<ColloquialMappingRecord[]> | ColloquialMappingRecord[]),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/collections/:collectionId/colloquial",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getCollectionsColloquialGetResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+-export const getCollectionsColloquialPutMockHandler = (
+-  overrideResponse?:
+-    | ColloquialMappingRecord[]
+-    | ((
+-        info: Parameters<Parameters<typeof http.put>[1]>[0]
+-      ) => Promise<ColloquialMappingRecord[]> | ColloquialMappingRecord[]),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.put(
+-    "*/api/v1/collections/:collectionId/colloquial",
+-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getCollectionsColloquialPutResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getDocumentsListMockHandler = (
+   overrideResponse?:
+     | DocumentView[]
+@@ -2889,30 +2768,6 @@ export const getCollectionsRollbackMockHandler = (
+   )
+ }
+ 
+-export const getCollectionsSectionsMockHandler = (
+-  overrideResponse?:
+-    | SectionChoice[]
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<SectionChoice[]> | SectionChoice[]),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/collections/:collectionId/sections",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getCollectionsSectionsResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getListConversationsMockHandler = (
+   overrideResponse?:
+     | ConversationPage
+@@ -3679,8 +3534,6 @@ export const getViPharmindAPIMock = () => [
+   getCollectionsDeleteMockHandler(),
+   getCollectionsGetMockHandler(),
+   getCollectionsUpdateMockHandler(),
+-  getCollectionsColloquialGetMockHandler(),
+-  getCollectionsColloquialPutMockHandler(),
+   getDocumentsListMockHandler(),
+   getDocumentsCreateMockHandler(),
+   getDocumentsUploadMockHandler(),
+@@ -3692,7 +3545,6 @@ export const getViPharmindAPIMock = () => [
+   getCollectionsPublishMockHandler(),
+   getCollectionsReleasesMockHandler(),
+   getCollectionsRollbackMockHandler(),
+-  getCollectionsSectionsMockHandler(),
+   getListConversationsMockHandler(),
+   getCreateConversationMockHandler(),
+   getDeleteConversationMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..f4c28fb 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -48,7 +48,6 @@ import type {
+   CollectionStats,
+   CollectionView,
+   CollectionsQuotaParams,
+-  ColloquialMappingRecord,
+   ConversationPage,
+   ConversationView,
+   CreateCollection,
+@@ -88,7 +87,6 @@ import type {
+   QuotaUsage,
+   ReleaseView,
+   RoleBody,
+-  SectionChoice,
+   SessionView,
+   UpdateCollection,
+   UpdateConversationRequest,
+@@ -6770,309 +6768,6 @@ export const useCollectionsUpdate = <TError = Problem, TContext = unknown>(
+   return useMutation(getCollectionsUpdateMutationOptions(options), queryClient)
+ }
+ 
+-export const getCollectionsColloquialGetUrl = (collectionId: string) => {
+-  return `/api/v1/collections/${collectionId}/colloquial`
+-}
+-
+-/**
+- * @summary Collections:Colloquial.Get
+- */
+-export const collectionsColloquialGet = async (
+-  collectionId: string,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<ColloquialMappingRecord[]> => {
+-  return fetcher<ColloquialMappingRecord[]>(
+-    getCollectionsColloquialGetUrl(collectionId),
+-    {
+-      ...options,
+-      method: "GET",
+-    }
+-  )
+-}
+-
+-export const getCollectionsColloquialGetQueryKey = (collectionId: string) => {
+-  return [`/api/v1/collections/${collectionId}/colloquial`] as const
+-}
+-
+-export const getCollectionsColloquialGetQueryOptions = <
+-  TData = Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ?? getCollectionsColloquialGetQueryKey(collectionId)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof collectionsColloquialGet>>
+-  > = ({ signal }) =>
+-    collectionsColloquialGet(collectionId, { signal, ...requestOptions })
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled: collectionId !== null && collectionId !== undefined,
+-    ...queryOptions,
+-  } as UseQueryOptions<
+-    Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type CollectionsColloquialGetQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof collectionsColloquialGet>>
+->
+-export type CollectionsColloquialGetQueryError = Problem
+-
+-export function useCollectionsColloquialGet<
+-  TData = Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsColloquialGet>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsColloquialGet<
+-  TData = Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsColloquialGet>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsColloquialGet<
+-  TData = Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Collections:Colloquial.Get
+- */
+-
+-export function useCollectionsColloquialGet<
+-  TData = Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsColloquialGet>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getCollectionsColloquialGetQueryOptions(
+-    collectionId,
+-    options
+-  )
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+-export const getCollectionsColloquialPutUrl = (collectionId: string) => {
+-  return `/api/v1/collections/${collectionId}/colloquial`
+-}
+-
+-/**
+- * @summary Collections:Colloquial.Put
+- */
+-export const collectionsColloquialPut = async (
+-  collectionId: string,
+-  colloquialMappingRecord: ColloquialMappingRecord[],
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<ColloquialMappingRecord[]> => {
+-  const getHeaders = (
+-    h?: NonNullable<RequestInit["headers"]>
+-  ): Record<string, string | readonly string[]> => {
+-    if (!h) return {}
+-    if (h instanceof Headers) return Object.fromEntries(h.entries())
+-    if (Symbol.iterator in h) {
+-      return Object.fromEntries(
+-        Array.from(
+-          h as Iterable<Iterable<string>>,
+-          (entry) => Array.from(entry) as [string, string]
+-        )
+-      )
+-    }
+-    const headers: Record<string, string | readonly string[]> = {}
+-    for (const [name, value] of Object.entries<
+-      string | readonly string[] | undefined
+-    >(h)) {
+-      if (value !== undefined) headers[name] = value
+-    }
+-    return headers
+-  }
+-  return fetcher<ColloquialMappingRecord[]>(
+-    getCollectionsColloquialPutUrl(collectionId),
+-    {
+-      ...options,
+-      method: "PUT",
+-      headers: {
+-        "Content-Type": "application/json",
+-        ...getHeaders(options?.headers),
+-      },
+-      body: JSON.stringify(colloquialMappingRecord),
+-    }
+-  )
+-}
+-
+-export const getCollectionsColloquialPutMutationKey = () =>
+-  ["collectionsColloquialPut"] as const
+-
+-export const getCollectionsColloquialPutMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof collectionsColloquialPut>>,
+-    TError,
+-    CollectionsColloquialPutMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof collectionsColloquialPut>>,
+-  TError,
+-  CollectionsColloquialPutMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getCollectionsColloquialPutMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof collectionsColloquialPut>>,
+-    CollectionsColloquialPutMutationVariables
+-  > = (props) => {
+-    const { collectionId, data } = props ?? {}
+-
+-    return collectionsColloquialPut(collectionId, data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type CollectionsColloquialPutMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof collectionsColloquialPut>>
+->
+-export type CollectionsColloquialPutMutationBody = ColloquialMappingRecord[]
+-export type CollectionsColloquialPutMutationError = Problem
+-export type CollectionsColloquialPutMutationVariables = {
+-  collectionId: string
+-  data: ColloquialMappingRecord[]
+-}
+-
+-/**
+- * @summary Collections:Colloquial.Put
+- */
+-export const useCollectionsColloquialPut = <
+-  TError = Problem,
+-  TContext = unknown,
+->(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof collectionsColloquialPut>>,
+-      TError,
+-      CollectionsColloquialPutMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof collectionsColloquialPut>>,
+-  TError,
+-  CollectionsColloquialPutMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(
+-    getCollectionsColloquialPutMutationOptions(options),
+-    queryClient
+-  )
+-}
+-
+ export const getDocumentsListUrl = (collectionId: string) => {
+   return `/api/v1/collections/${collectionId}/documents`
+ }
+@@ -8467,176 +8162,6 @@ export const useCollectionsRollback = <TError = Problem, TContext = unknown>(
+   )
+ }
+ 
+-export const getCollectionsSectionsUrl = (collectionId: string) => {
+-  return `/api/v1/collections/${collectionId}/sections`
+-}
+-
+-/**
+- * @summary Collections:Sections
+- */
+-export const collectionsSections = async (
+-  collectionId: string,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<SectionChoice[]> => {
+-  return fetcher<SectionChoice[]>(getCollectionsSectionsUrl(collectionId), {
+-    ...options,
+-    method: "GET",
+-  })
+-}
+-
+-export const getCollectionsSectionsQueryKey = (collectionId: string) => {
+-  return [`/api/v1/collections/${collectionId}/sections`] as const
+-}
+-
+-export const getCollectionsSectionsQueryOptions = <
+-  TData = Awaited<ReturnType<typeof collectionsSections>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsSections>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ?? getCollectionsSectionsQueryKey(collectionId)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof collectionsSections>>
+-  > = ({ signal }) =>
+-    collectionsSections(collectionId, { signal, ...requestOptions })
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled: collectionId !== null && collectionId !== undefined,
+-    ...queryOptions,
+-  } as UseQueryOptions<
+-    Awaited<ReturnType<typeof collectionsSections>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type CollectionsSectionsQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof collectionsSections>>
+->
+-export type CollectionsSectionsQueryError = Problem
+-
+-export function useCollectionsSections<
+-  TData = Awaited<ReturnType<typeof collectionsSections>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsSections>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsSections>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsSections>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsSections<
+-  TData = Awaited<ReturnType<typeof collectionsSections>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsSections>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsSections>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsSections>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsSections<
+-  TData = Awaited<ReturnType<typeof collectionsSections>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsSections>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Collections:Sections
+- */
+-
+-export function useCollectionsSections<
+-  TData = Awaited<ReturnType<typeof collectionsSections>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsSections>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getCollectionsSectionsQueryOptions(collectionId, options)
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+ export const getListConversationsUrl = (params?: ListConversationsParams) => {
+   const normalizedParams = new URLSearchParams()
+ 
+diff --git a/frontend/app/api/gen/schemas/auditAction.ts b/frontend/app/api/gen/schemas/auditAction.ts
+index 13654d6..ccac73e 100644
+--- a/frontend/app/api/gen/schemas/auditAction.ts
++++ b/frontend/app/api/gen/schemas/auditAction.ts
+@@ -34,7 +34,6 @@ export const AuditAction = {
+   documentupdated: "document.updated",
+   documentdeleted: "document.deleted",
+   glossaryupdated: "glossary.updated",
+-  colloquialupdated: "colloquial.updated",
+   userdisabled: "user.disabled",
+   userenabled: "user.enabled",
+   quotachanged: "quota.changed",
+diff --git a/frontend/app/api/gen/schemas/colloquialMappingRecord.ts b/frontend/app/api/gen/schemas/colloquialMappingRecord.ts
+deleted file mode 100644
+index 2897b0d..0000000
+--- a/frontend/app/api/gen/schemas/colloquialMappingRecord.ts
++++ /dev/null
+@@ -1,22 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * Colloquial names attached to sections.
+- *
+- * ``key`` is the curated leaflet slug from ``data/sources/colloquial_mappings.json``
+- * or, for a leaflet that only has title-derived product names, the leaflet slug; it
+- * may also be empty. It is copied into ``ColloquialMapping.key`` and never affects
+- * embedding text, term annotations or chunk version ids.
+- */
+-export interface ColloquialMappingRecord {
+-  aliases?: string[]
+-  key: string
+-  product_names?: string[]
+-  section_keys?: string[]
+-  visual_sign?: string
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..6802e4b 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -33,7 +33,6 @@ export * from "./collectionGroups"
+ export * from "./collectionsQuotaParams"
+ export * from "./collectionStats"
+ export * from "./collectionView"
+-export * from "./colloquialMappingRecord"
+ export * from "./conversationData"
+ export * from "./conversationPage"
+ export * from "./conversationView"
+@@ -97,7 +96,6 @@ export * from "./releaseStatus"
+ export * from "./releaseView"
+ export * from "./role"
+ export * from "./roleBody"
+-export * from "./sectionChoice"
+ export * from "./sessionView"
+ export * from "./sourceDocumentUIPart"
+ export * from "./sourceProviderMetadata"
+diff --git a/frontend/app/api/gen/schemas/sectionChoice.ts b/frontend/app/api/gen/schemas/sectionChoice.ts
+deleted file mode 100644
+index ed2eec2..0000000
+--- a/frontend/app/api/gen/schemas/sectionChoice.ts
++++ /dev/null
+@@ -1,11 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export interface SectionChoice {
+-  key: string
+-  label: string
+-}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..cd18dcd 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -55,7 +55,6 @@ export const AuditMineResponse = zod
+               "document.updated",
+               "document.deleted",
+               "glossary.updated",
+-              "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+               "quota.changed",
+@@ -370,7 +369,6 @@ export const AdminAuditResponse = zod
+               "document.updated",
+               "document.deleted",
+               "glossary.updated",
+-              "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+               "quota.changed",
+@@ -1388,77 +1386,6 @@ export const CollectionsUpdateResponse = zod.object({
+     ),
+ })
+ 
+-/**
+- * @summary Collections:Colloquial.Get
+- */
+-export const CollectionsColloquialGetParams = zod.object({
+-  collection_id: zod.uuid(),
+-})
+-
+-export const collectionsColloquialGetResponseVisualSignDefault = ``
+-
+-export const CollectionsColloquialGetResponseItem = zod
+-  .object({
+-    aliases: zod.array(zod.string()).optional(),
+-    key: zod.string(),
+-    product_names: zod.array(zod.string()).optional(),
+-    section_keys: zod.array(zod.string()).optional(),
+-    visual_sign: zod
+-      .string()
+-      .default(collectionsColloquialGetResponseVisualSignDefault),
+-  })
+-  .describe(
+-    "Colloquial names attached to sections.\n\n``key`` is the curated leaflet slug from ``data/sources/colloquial_mappings.json``\nor, for a leaflet that only has title-derived product names, the leaflet slug; it\nmay also be empty. It is copied into ``ColloquialMapping.key`` and never affects\nembedding text, term annotations or chunk version ids."
+-  )
+-export const CollectionsColloquialGetResponse = zod.array(
+-  CollectionsColloquialGetResponseItem
+-)
+-
+-/**
+- * @summary Collections:Colloquial.Put
+- */
+-export const CollectionsColloquialPutParams = zod.object({
+-  collection_id: zod.uuid(),
+-})
+-
+-export const collectionsColloquialPutBodyVisualSignDefault = ``
+-
+-export const CollectionsColloquialPutBodyItem = zod
+-  .object({
+-    aliases: zod.array(zod.string()).optional(),
+-    key: zod.string(),
+-    product_names: zod.array(zod.string()).optional(),
+-    section_keys: zod.array(zod.string()).optional(),
+-    visual_sign: zod
+-      .string()
+-      .default(collectionsColloquialPutBodyVisualSignDefault),
+-  })
+-  .describe(
+-    "Colloquial names attached to sections.\n\n``key`` is the curated leaflet slug from ``data/sources/colloquial_mappings.json``\nor, for a leaflet that only has title-derived product names, the leaflet slug; it\nmay also be empty. It is copied into ``ColloquialMapping.key`` and never affects\nembedding text, term annotations or chunk version ids."
+-  )
+-export const CollectionsColloquialPutBody = zod.array(
+-  CollectionsColloquialPutBodyItem
+-)
+-
+-export const collectionsColloquialPutResponseVisualSignDefault = ``
+-
+-export const CollectionsColloquialPutResponseItem = zod
+-  .object({
+-    aliases: zod.array(zod.string()).optional(),
+-    key: zod.string(),
+-    product_names: zod.array(zod.string()).optional(),
+-    section_keys: zod.array(zod.string()).optional(),
+-    visual_sign: zod
+-      .string()
+-      .default(collectionsColloquialPutResponseVisualSignDefault),
+-  })
+-  .describe(
+-    "Colloquial names attached to sections.\n\n``key`` is the curated leaflet slug from ``data/sources/colloquial_mappings.json``\nor, for a leaflet that only has title-derived product names, the leaflet slug; it\nmay also be empty. It is copied into ``ColloquialMapping.key`` and never affects\nembedding text, term annotations or chunk version ids."
+-  )
+-export const CollectionsColloquialPutResponse = zod.array(
+-  CollectionsColloquialPutResponseItem
+-)
+-
+ /**
+  * @summary Documents:List
+  */
+@@ -1809,21 +1736,6 @@ export const CollectionsRollbackResponse = zod
+   })
+   .describe("A release of a collection; `current` marks the one being served.")
+ 
+-/**
+- * @summary Collections:Sections
+- */
+-export const CollectionsSectionsParams = zod.object({
+-  collection_id: zod.uuid(),
+-})
+-
+-export const CollectionsSectionsResponseItem = zod.object({
+-  key: zod.string(),
+-  label: zod.string(),
+-})
+-export const CollectionsSectionsResponse = zod.array(
+-  CollectionsSectionsResponseItem
+-)
+-
+ /**
+  * @summary List Conversations
+  */
+@@ -2461,7 +2373,6 @@ export const AuditOrganizationResponse = zod
+               "document.updated",
+               "document.deleted",
+               "glossary.updated",
+-              "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+               "quota.changed",
+diff --git a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+index 6e639a1..ba012b4 100644
+--- a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+@@ -221,22 +221,6 @@ describe("CollectionPage empty lists", () => {
+     await open("glossary")
+     await expect.element(page.getByText("Chưa có thuật ngữ nào.")).toBeVisible()
+   })
+-
+-  test("an empty colloquial list says so", async () => {
+-    serve(collection())
+-    worker.use(
+-      http.get(`*/api/v1/collections/${ID}/colloquial`, () =>
+-        HttpResponse.json([])
+-      ),
+-      http.get(`*/api/v1/collections/${ID}/sections`, () =>
+-        HttpResponse.json([])
+-      )
+-    )
+-    await open("colloquial")
+-    await expect
+-      .element(page.getByText("Chưa có tên gọi dân gian nào."))
+-      .toBeVisible()
+-  })
+ })
+ 
+ describe("CollectionPage publishing", () => {
+diff --git a/frontend/app/features/collections/components/CollectionPage.tsx b/frontend/app/features/collections/components/CollectionPage.tsx
+index 3db8d7b..3b84db6 100644
+--- a/frontend/app/features/collections/components/CollectionPage.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.tsx
+@@ -29,13 +29,12 @@ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+ import { useCollectionSave } from "../hooks/use-collection-save"
+ import { COLLECTION_TITLE_MAX_LENGTH } from "../lib/limits"
+-import { ColloquialTab } from "./ColloquialTab"
+ import { DocumentsTab } from "./DocumentsTab"
+ import { GlossaryTab } from "./GlossaryTab"
+ import { PublishButton } from "./PublishButton"
+ import { ReleasesTab } from "./ReleasesTab"
+ 
+-const TABS = ["documents", "glossary", "colloquial", "releases"] as const
++const TABS = ["documents", "glossary", "releases"] as const
+ type Tab = (typeof TABS)[number]
+ 
+ /** Visibilities this viewer may pick; the current one always stays listed. */
+@@ -255,9 +254,6 @@ function CollectionTabs({
+           <TabsContent value="glossary">
+             <GlossaryTab collectionId={collectionId} editable={editable} />
+           </TabsContent>
+-          <TabsContent value="colloquial">
+-            <ColloquialTab collectionId={collectionId} editable={editable} />
+-          </TabsContent>
+         </>
+       )}
+       <TabsContent value="releases">
+@@ -269,7 +265,7 @@ function CollectionTabs({
+ 
+ /**
+  * One collection's page: title, visibility and delete controls for editors,
+- * and its documents, glossary, colloquial and release tabs. `tab` is the
++ * and its documents, glossary and release tabs. `tab` is the
+  * route's tab segment; an unknown or missing value falls back to the first tab.
+  */
+ export function CollectionPage({
+diff --git a/frontend/app/features/collections/components/ColloquialTab.browser.test.tsx b/frontend/app/features/collections/components/ColloquialTab.browser.test.tsx
+deleted file mode 100644
+index 944897c..0000000
+--- a/frontend/app/features/collections/components/ColloquialTab.browser.test.tsx
++++ /dev/null
+@@ -1,157 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { describe, expect, test } from "vitest"
+-import { page, userEvent } from "vitest/browser"
+-
+-import type { ColloquialMappingRecord } from "~/api/gen/schemas"
+-import { ColloquialTab } from "~/features/collections/components/ColloquialTab"
+-
+-import { renderWithProviders } from "../../../../tests/chat/render"
+-import { worker } from "../../../../tests/msw/browser"
+-
+-const ID = "44444444-4444-4444-8444-444444444444"
+-
+-const SECTIONS = [
+-  { key: "paracetamol/lieu-dung", label: "Paracetamol › Liều dùng" },
+-  { key: "paracetamol/chong-chi-dinh", label: "Paracetamol › Chống chỉ định" },
+-]
+-
+-const HA_SOT: ColloquialMappingRecord = {
+-  key: "thuốc hạ sốt",
+-  aliases: ["thuốc giảm sốt"],
+-  visual_sign: "viên nén trắng",
+-  product_names: ["Panadol"],
+-  section_keys: ["paracetamol/lieu-dung"],
+-}
+-
+-/** Serves the records and sections; returns the bodies of every PUT. */
+-function serve(records: ColloquialMappingRecord[]): unknown[] {
+-  const saved: unknown[] = []
+-  worker.use(
+-    http.get(`*/api/v1/collections/${ID}/colloquial`, () =>
+-      HttpResponse.json(records)
+-    ),
+-    http.get(`*/api/v1/collections/${ID}/sections`, () =>
+-      HttpResponse.json(SECTIONS)
+-    ),
+-    http.put(`*/api/v1/collections/${ID}/colloquial`, async ({ request }) => {
+-      const body = await request.json()
+-      saved.push(body)
+-      return HttpResponse.json(body)
+-    })
+-  )
+-  return saved
+-}
+-
+-const keyField = () =>
+-  page.getByRole("textbox", { name: "Tên gọi dân gian", exact: true })
+-
+-describe("ColloquialTab", () => {
+-  test("shows each mapping with its aliases, products and linked sections", async () => {
+-    serve([HA_SOT])
+-    await renderWithProviders(<ColloquialTab collectionId={ID} editable />)
+-    await expect.element(keyField()).toHaveValue("thuốc hạ sốt")
+-    await expect
+-      .element(page.getByRole("textbox", { name: "Dấu hiệu nhận biết" }))
+-      .toHaveValue("viên nén trắng")
+-    await expect.element(page.getByText("thuốc giảm sốt")).toBeVisible()
+-    await expect.element(page.getByText("Panadol")).toBeVisible()
+-    await expect
+-      .element(page.getByText("Paracetamol › Liều dùng"))
+-      .toBeVisible()
+-  })
+-})
+-
+-describe("ColloquialTab saving", () => {
+-  test("adds a mapping linked to a section and saves the whole list, skipping blank rows", async () => {
+-    const saved = serve([HA_SOT])
+-    await renderWithProviders(<ColloquialTab collectionId={ID} editable />)
+-    await expect.element(keyField().first()).toHaveValue("thuốc hạ sốt")
+-
+-    await page.getByRole("button", { name: "Thêm tên gọi" }).click()
+-    await keyField().nth(1).fill("  thuốc ho  ")
+-    await page
+-      .getByRole("combobox", { name: "Mục liên quan" })
+-      .nth(1)
+-      .fill("Chống")
+-    await page
+-      .getByRole("option", { name: "Paracetamol › Chống chỉ định" })
+-      .click()
+-    await userEvent.keyboard("{Escape}")
+-    // A row left blank is not sent.
+-    await page.getByRole("button", { name: "Thêm tên gọi" }).click()
+-
+-    await page.getByRole("button", { name: "Lưu tên gọi" }).click()
+-    await expect.poll(() => saved).toHaveLength(1)
+-    expect(saved[0]).toEqual([
+-      {
+-        key: "thuốc hạ sốt",
+-        aliases: ["thuốc giảm sốt"],
+-        visual_sign: "viên nén trắng",
+-        product_names: ["Panadol"],
+-        section_keys: ["paracetamol/lieu-dung"],
+-      },
+-      {
+-        key: "thuốc ho",
+-        aliases: [],
+-        visual_sign: "",
+-        product_names: [],
+-        section_keys: ["paracetamol/chong-chi-dinh"],
+-      },
+-    ])
+-    await expect
+-      .element(page.getByText("Đã lưu tên gọi dân gian."))
+-      .toBeVisible()
+-  })
+-})
+-
+-describe("ColloquialTab removing and errors", () => {
+-  test("removing a row leaves it out of the save", async () => {
+-    const saved = serve([HA_SOT])
+-    await renderWithProviders(<ColloquialTab collectionId={ID} editable />)
+-    await page.getByRole("button", { name: "Xoá dòng" }).click()
+-    await expect
+-      .element(page.getByText("Chưa có tên gọi dân gian nào."))
+-      .toBeVisible()
+-    await page.getByRole("button", { name: "Lưu tên gọi" }).click()
+-    await expect.poll(() => saved).toEqual([[]])
+-  })
+-
+-  test("a failed save shows the API's error", async () => {
+-    serve([HA_SOT])
+-    worker.use(
+-      http.put(`*/api/v1/collections/${ID}/colloquial`, () =>
+-        HttpResponse.json(
+-          {
+-            type: "about:blank",
+-            title: "Not found",
+-            status: 404,
+-            code: "COLLECTION_NOT_FOUND",
+-          },
+-          {
+-            status: 404,
+-            headers: { "Content-Type": "application/problem+json" },
+-          }
+-        )
+-      )
+-    )
+-    await renderWithProviders(<ColloquialTab collectionId={ID} editable />)
+-    await page.getByRole("button", { name: "Lưu tên gọi" }).click()
+-    await expect
+-      .element(page.getByText("Không tìm thấy bộ tài liệu."))
+-      .toBeVisible()
+-  })
+-
+-  test("viewers who cannot edit get read-only fields and no actions", async () => {
+-    serve([HA_SOT])
+-    await renderWithProviders(
+-      <ColloquialTab collectionId={ID} editable={false} />
+-    )
+-    await expect.element(keyField()).toHaveAttribute("readonly")
+-    await expect
+-      .element(page.getByRole("button", { name: "Lưu tên gọi" }))
+-      .not.toBeInTheDocument()
+-    await expect
+-      .element(page.getByRole("button", { name: "Xoá dòng" }))
+-      .not.toBeInTheDocument()
+-  })
+-})
+diff --git a/frontend/app/features/collections/components/ColloquialTab.tsx b/frontend/app/features/collections/components/ColloquialTab.tsx
+deleted file mode 100644
+index 458e433..0000000
+--- a/frontend/app/features/collections/components/ColloquialTab.tsx
++++ /dev/null
+@@ -1,226 +0,0 @@
+-import { useQueryClient } from "@tanstack/react-query"
+-import { useState } from "react"
+-import { useTranslation } from "react-i18next"
+-
+-import {
+-  getCollectionsColloquialGetQueryKey,
+-  useCollectionsColloquialGet,
+-  useCollectionsColloquialPut,
+-  useCollectionsSections,
+-} from "~/api/gen/endpoints"
+-import type { ColloquialMappingRecord, SectionChoice } from "~/api/gen/schemas"
+-import { TagsInput } from "~/components/tags-input"
+-import { Button } from "~/components/ui/button"
+-import { Input } from "~/components/ui/input"
+-import { Spinner } from "~/components/ui/spinner"
+-import { toast } from "~/components/ui/toast"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-
+-import { EmptyRows, RowListActions } from "./RowListActions"
+-import { SectionPicker } from "./SectionPicker"
+-
+-interface Row {
+-  id: number
+-  key: string
+-  aliases: string[]
+-  visualSign: string
+-  products: string[]
+-  sections: string[]
+-}
+-
+-const TEXT_FIELDS = ["key", "visualSign"] as const
+-const LIST_FIELDS = ["aliases", "products"] as const
+-
+-let nextId = 0
+-
+-function toRow(record: ColloquialMappingRecord): Row {
+-  nextId += 1
+-  return {
+-    id: nextId,
+-    key: record.key,
+-    aliases: [...(record.aliases ?? [])],
+-    visualSign: record.visual_sign ?? "",
+-    products: [...(record.product_names ?? [])],
+-    sections: [...(record.section_keys ?? [])],
+-  }
+-}
+-
+-function toRecord(row: Row): ColloquialMappingRecord {
+-  return {
+-    key: row.key.trim(),
+-    aliases: row.aliases,
+-    visual_sign: row.visualSign.trim(),
+-    product_names: row.products,
+-    section_keys: row.sections,
+-  }
+-}
+-
+-type Labels = Record<
+-  (typeof TEXT_FIELDS)[number] | (typeof LIST_FIELDS)[number],
+-  string
+->
+-
+-function ColloquialRow({
+-  row,
+-  choices,
+-  labels,
+-  editable,
+-  handlers,
+-}: {
+-  row: Row
+-  choices: SectionChoice[]
+-  labels: Labels
+-  editable: boolean
+-  handlers: { onChange: (patch: Partial<Row>) => void; onRemove: () => void }
+-}) {
+-  const { t } = useTranslation("collections")
+-  const { onChange, onRemove } = handlers
+-  return (
+-    <li className="grid gap-2 rounded-lg border p-3 sm:grid-cols-4">
+-      {TEXT_FIELDS.map((field) => (
+-        <Input
+-          key={field}
+-          aria-label={labels[field]}
+-          placeholder={labels[field]}
+-          value={row[field]}
+-          readOnly={!editable}
+-          onChange={(event) => onChange({ [field]: event.target.value })}
+-        />
+-      ))}
+-      {LIST_FIELDS.map((field) => (
+-        <TagsInput
+-          key={field}
+-          label={labels[field]}
+-          placeholder={labels[field]}
+-          value={row[field]}
+-          disabled={!editable}
+-          onValueChange={(value) => onChange({ [field]: value })}
+-        />
+-      ))}
+-      <div className="flex items-start gap-2 sm:col-span-4">
+-        <div className="flex-1">
+-          <SectionPicker
+-            choices={choices}
+-            value={row.sections}
+-            label={t("colloquial.sections")}
+-            empty={t("colloquial.noSections")}
+-            disabled={!editable}
+-            onValueChange={(sections) => onChange({ sections })}
+-          />
+-        </div>
+-        {editable ? (
+-          <Button variant="ghost" size="sm" onClick={onRemove}>
+-            {t("colloquial.remove")}
+-          </Button>
+-        ) : null}
+-      </div>
+-    </li>
+-  )
+-}
+-
+-function ColloquialEditor({
+-  collectionId,
+-  records,
+-  choices,
+-  editable,
+-}: {
+-  collectionId: string
+-  records: ColloquialMappingRecord[]
+-  choices: SectionChoice[]
+-  editable: boolean
+-}) {
+-  const { t } = useTranslation("collections")
+-  const { t: tErrors } = useTranslation("errors")
+-  const queryClient = useQueryClient()
+-  const save = useCollectionsColloquialPut()
+-  const [rows, setRows] = useState(() => records.map(toRow))
+-  const labels: Labels = {
+-    key: t("colloquial.key"),
+-    aliases: t("colloquial.aliases"),
+-    visualSign: t("colloquial.visualSign"),
+-    products: t("colloquial.products"),
+-  }
+-
+-  function change(id: number, patch: Partial<Row>) {
+-    setRows((current) =>
+-      current.map((row) => (row.id === id ? { ...row, ...patch } : row))
+-    )
+-  }
+-
+-  function remove(id: number) {
+-    setRows((current) => current.filter((other) => other.id !== id))
+-  }
+-
+-  function saveAll() {
+-    save.mutate(
+-      {
+-        collectionId,
+-        data: rows.filter((row) => row.key.trim() !== "").map(toRecord),
+-      },
+-      {
+-        onSuccess: (saved) => {
+-          queryClient.setQueryData(
+-            getCollectionsColloquialGetQueryKey(collectionId),
+-            saved
+-          )
+-          toast.add({ type: "success", title: t("colloquial.saved") })
+-        },
+-        onError: (error) =>
+-          toast.add({ type: "error", title: apiErrorMessage(error, tErrors) }),
+-      }
+-    )
+-  }
+-
+-  return (
+-    <div className="flex flex-col gap-4">
+-      {rows.length === 0 ? <EmptyRows text={t("colloquial.empty")} /> : null}
+-      <ul className="flex flex-col gap-3">
+-        {rows.map((row) => (
+-          <ColloquialRow
+-            key={row.id}
+-            row={row}
+-            choices={choices}
+-            labels={labels}
+-            editable={editable}
+-            handlers={{
+-              onChange: (patch) => change(row.id, patch),
+-              onRemove: () => remove(row.id),
+-            }}
+-          />
+-        ))}
+-      </ul>
+-      {editable ? (
+-        <RowListActions
+-          addLabel={t("colloquial.add")}
+-          saveLabel={t("colloquial.save")}
+-          saving={save.isPending}
+-          onAdd={() => setRows((current) => [...current, toRow({ key: "" })])}
+-          onSave={saveAll}
+-        />
+-      ) : null}
+-    </div>
+-  )
+-}
+-
+-/** Colloquial names point to sections of this collection's documents. */
+-export function ColloquialTab({
+-  collectionId,
+-  editable,
+-}: {
+-  collectionId: string
+-  editable: boolean
+-}) {
+-  const records = useCollectionsColloquialGet(collectionId)
+-  const sections = useCollectionsSections(collectionId)
+-  if (records.data === undefined || sections.data === undefined) {
+-    return <Spinner />
+-  }
+-  return (
+-    <ColloquialEditor
+-      collectionId={collectionId}
+-      records={records.data}
+-      choices={sections.data}
+-      editable={editable}
+-    />
+-  )
+-}
+diff --git a/frontend/app/features/collections/components/RowListActions.tsx b/frontend/app/features/collections/components/RowListActions.tsx
+index 841453c..4ba83bd 100644
+--- a/frontend/app/features/collections/components/RowListActions.tsx
++++ b/frontend/app/features/collections/components/RowListActions.tsx
+@@ -3,7 +3,7 @@ import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty"
+ 
+ /**
+  * The add and save buttons under a list that is edited row by row and saved
+- * whole, as in the glossary and colloquial tabs. Render it only for editors.
++ * whole, as in the glossary tab. Render it only for editors.
+  */
+ export function RowListActions({
+   addLabel,
+diff --git a/frontend/app/features/collections/components/SectionPicker.tsx b/frontend/app/features/collections/components/SectionPicker.tsx
+deleted file mode 100644
+index beaf934..0000000
+--- a/frontend/app/features/collections/components/SectionPicker.tsx
++++ /dev/null
+@@ -1,79 +0,0 @@
+-import { Fragment } from "react"
+-
+-import type { SectionChoice } from "~/api/gen/schemas"
+-import {
+-  Combobox,
+-  ComboboxChip,
+-  ComboboxChips,
+-  ComboboxChipsInput,
+-  ComboboxContent,
+-  ComboboxEmpty,
+-  ComboboxItem,
+-  ComboboxList,
+-  ComboboxValue,
+-  useComboboxAnchor,
+-} from "~/components/ui/combobox"
+-
+-/** Searchable multi-select of the collection's document sections. */
+-export function SectionPicker({
+-  choices,
+-  value,
+-  onValueChange,
+-  label,
+-  empty,
+-  disabled = false,
+-}: {
+-  choices: readonly SectionChoice[]
+-  value: readonly string[]
+-  onValueChange: (keys: string[]) => void
+-  label: string
+-  empty: string
+-  disabled?: boolean
+-}) {
+-  const anchor = useComboboxAnchor()
+-  const selected = choices.filter((choice) => value.includes(choice.key))
+-  return (
+-    <Combobox
+-      multiple
+-      autoHighlight
+-      disabled={disabled}
+-      items={choices}
+-      value={selected}
+-      onValueChange={(next: SectionChoice[]) =>
+-        onValueChange(next.map((choice) => choice.key))
+-      }
+-      itemToStringLabel={(choice: SectionChoice) => choice.label}
+-      isItemEqualToValue={(item: SectionChoice, other: SectionChoice) =>
+-        item.key === other.key
+-      }
+-    >
+-      <ComboboxChips ref={anchor}>
+-        <ComboboxValue>
+-          {(values: SectionChoice[]) => (
+-            <Fragment>
+-              {values.map((choice) => (
+-                <ComboboxChip key={choice.key} showRemove={!disabled}>
+-                  {choice.label}
+-                </ComboboxChip>
+-              ))}
+-              <ComboboxChipsInput
+-                aria-label={label}
+-                placeholder={values.length === 0 ? label : undefined}
+-              />
+-            </Fragment>
+-          )}
+-        </ComboboxValue>
+-      </ComboboxChips>
+-      <ComboboxContent anchor={anchor}>
+-        <ComboboxEmpty>{empty}</ComboboxEmpty>
+-        <ComboboxList>
+-          {(choice: SectionChoice) => (
+-            <ComboboxItem key={choice.key} value={choice}>
+-              {choice.label}
+-            </ComboboxItem>
+-          )}
+-        </ComboboxList>
+-      </ComboboxContent>
+-    </Combobox>
+-  )
+-}
+diff --git a/frontend/app/features/legal/lib/content.ts b/frontend/app/features/legal/lib/content.ts
+index deba19d..935d9db 100644
+--- a/frontend/app/features/legal/lib/content.ts
++++ b/frontend/app/features/legal/lib/content.ts
+@@ -51,7 +51,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           paragraphs: [
+             "Tài khoản: tên hiển thị, email, số điện thoại nếu bạn thêm, mật khẩu đã băm và liên kết Google nếu bạn đăng nhập bằng Google.",
+             "Hội thoại: câu hỏi, câu trả lời, nguồn đã trích và phản hồi bạn gửi.",
+-            "Nội dung bạn nạp: tài liệu, thuật ngữ và tên gọi dân gian trong các bộ tài liệu của bạn hoặc tổ chức của bạn.",
++            "Nội dung bạn nạp: tài liệu và thuật ngữ trong các bộ tài liệu của bạn hoặc tổ chức của bạn.",
+             "Nhật ký hoạt động: các thao tác thay đổi tổ chức và bộ tài liệu (ai làm gì, lúc nào), để thành viên thấy thay đổi của nhau.",
+           ],
+         },
+@@ -100,7 +100,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           paragraphs: [
+             "Account: display name, email, phone number if you add one, a hashed password and your Google link if you sign in with Google.",
+             "Conversations: your questions, the answers, the cited sources and the feedback you send.",
+-            "Content you upload: documents, glossary terms and colloquial names in your own or your organization's collections.",
++            "Content you upload: documents and glossary terms in your own or your organization's collections.",
+             "Activity log: changes to organizations and collections (who did what, and when), so members can see each other's changes.",
+           ],
+         },
+diff --git a/frontend/app/i18n/resources/en/audit.json b/frontend/app/i18n/resources/en/audit.json
+index 84a9b23..0193ad1 100644
+--- a/frontend/app/i18n/resources/en/audit.json
++++ b/frontend/app/i18n/resources/en/audit.json
+@@ -52,9 +52,6 @@
+     "glossary": {
+       "updated": "{{actor}} updated the glossary of {{title}}"
+     },
+-    "colloquial": {
+-      "updated": "{{actor}} updated the colloquial names of {{title}}"
+-    },
+     "user": {
+       "disabled": "{{actor}} disabled an account",
+       "enabled": "{{actor}} enabled an account"
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index a488ffc..fc04131 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -21,7 +21,6 @@
+   "tabs": {
+     "documents": "Documents",
+     "glossary": "Glossary",
+-    "colloquial": "Colloquial names",
+     "releases": "Releases"
+   },
+   "actions": {
+@@ -53,19 +52,6 @@
+     "saved": "Glossary saved.",
+     "empty": "No terms yet."
+   },
+-  "colloquial": {
+-    "key": "Colloquial name",
+-    "aliases": "Other names",
+-    "visualSign": "How to recognize it",
+-    "products": "Product names",
+-    "sections": "Related sections",
+-    "add": "Add a name",
+-    "remove": "Remove row",
+-    "save": "Save names",
+-    "saved": "Colloquial names saved.",
+-    "noSections": "No sections.",
+-    "empty": "No colloquial names yet."
+-  },
+   "releases": {
+     "empty": "Not published yet.",
+     "number": "Release {{number}}",
+diff --git a/frontend/app/i18n/resources/vi/audit.json b/frontend/app/i18n/resources/vi/audit.json
+index 12cde5b..c8d8d8b 100644
+--- a/frontend/app/i18n/resources/vi/audit.json
++++ b/frontend/app/i18n/resources/vi/audit.json
+@@ -52,9 +52,6 @@
+     "glossary": {
+       "updated": "{{actor}} đã cập nhật thuật ngữ của {{title}}"
+     },
+-    "colloquial": {
+-      "updated": "{{actor}} đã cập nhật tên gọi dân gian của {{title}}"
+-    },
+     "user": {
+       "disabled": "{{actor}} đã khoá một tài khoản",
+       "enabled": "{{actor}} đã mở khoá một tài khoản"
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index b474ccf..49c590c 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -21,7 +21,6 @@
+   "tabs": {
+     "documents": "Tài liệu",
+     "glossary": "Thuật ngữ",
+-    "colloquial": "Tên gọi dân gian",
+     "releases": "Bản phát hành"
+   },
+   "actions": {
+@@ -53,19 +52,6 @@
+     "saved": "Đã lưu thuật ngữ.",
+     "empty": "Chưa có thuật ngữ nào."
+   },
+-  "colloquial": {
+-    "key": "Tên gọi dân gian",
+-    "aliases": "Cách gọi khác",
+-    "visualSign": "Dấu hiệu nhận biết",
+-    "products": "Tên sản phẩm",
+-    "sections": "Mục liên quan",
+-    "add": "Thêm tên gọi",
+-    "remove": "Xoá dòng",
+-    "save": "Lưu tên gọi",
+-    "saved": "Đã lưu tên gọi dân gian.",
+-    "noSections": "Không có mục nào.",
+-    "empty": "Chưa có tên gọi dân gian nào."
+-  },
+   "releases": {
+     "empty": "Chưa xuất bản lần nào.",
+     "number": "Bản {{number}}",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..4e2b833 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -328,7 +328,6 @@
+           "document.updated",
+           "document.deleted",
+           "glossary.updated",
+-          "colloquial.updated",
+           "user.disabled",
+           "user.enabled",
+           "quota.changed"
+@@ -946,47 +945,6 @@
+         "title": "CollectionView",
+         "type": "object"
+       },
+-      "ColloquialMappingRecord": {
+-        "additionalProperties": false,
+-        "description": "Colloquial names attached to sections.\n\n``key`` is the curated leaflet slug from ``data/sources/colloquial_mappings.json``\nor, for a leaflet that only has title-derived product names, the leaflet slug; it\nmay also be empty. It is copied into ``ColloquialMapping.key`` and never affects\nembedding text, term annotations or chunk version ids.",
+-        "properties": {
+-          "aliases": {
+-            "items": {
+-              "type": "string"
+-            },
+-            "title": "Aliases",
+-            "type": "array"
+-          },
+-          "key": {
+-            "title": "Key",
+-            "type": "string"
+-          },
+-          "product_names": {
+-            "items": {
+-              "type": "string"
+-            },
+-            "title": "Product Names",
+-            "type": "array"
+-          },
+-          "section_keys": {
+-            "items": {
+-              "type": "string"
+-            },
+-            "title": "Section Keys",
+-            "type": "array"
+-          },
+-          "visual_sign": {
+-            "default": "",
+-            "title": "Visual Sign",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "key"
+-        ],
+-        "title": "ColloquialMappingRecord",
+-        "type": "object"
+-      },
+       "ConversationData": {
+         "description": "Payload of a `data-conversation` stream part.",
+         "properties": {
+@@ -2631,24 +2589,6 @@
+         "title": "RoleBody",
+         "type": "object"
+       },
+-      "SectionChoice": {
+-        "properties": {
+-          "key": {
+-            "title": "Key",
+-            "type": "string"
+-          },
+-          "label": {
+-            "title": "Label",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "key",
+-          "label"
+-        ],
+-        "title": "SectionChoice",
+-        "type": "object"
+-      },
+       "SessionView": {
+         "description": "An active sign-in session; `current` marks the one making the request.",
+         "properties": {
+@@ -5882,182 +5822,6 @@
+         ]
+       }
+     },
+-    "/api/v1/collections/{collection_id}/colloquial": {
+-      "get": {
+-        "operationId": "collections:colloquial.get",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "collection_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Collection Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "items": {
+-                    "$ref": "#/components/schemas/ColloquialMappingRecord"
+-                  },
+-                  "title": "Response Collections:Colloquial.Get",
+-                  "type": "array"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Collections:Colloquial.Get",
+-        "tags": [
+-          "documents"
+-        ]
+-      },
+-      "put": {
+-        "operationId": "collections:colloquial.put",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "collection_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Collection Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "requestBody": {
+-          "content": {
+-            "application/json": {
+-              "schema": {
+-                "items": {
+-                  "$ref": "#/components/schemas/ColloquialMappingRecord"
+-                },
+-                "title": "Body",
+-                "type": "array"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "items": {
+-                    "$ref": "#/components/schemas/ColloquialMappingRecord"
+-                  },
+-                  "title": "Response Collections:Colloquial.Put",
+-                  "type": "array"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Collections:Colloquial.Put",
+-        "tags": [
+-          "documents"
+-        ]
+-      }
+-    },
+     "/api/v1/collections/{collection_id}/documents": {
+       "get": {
+         "operationId": "documents:list",
+@@ -7011,88 +6775,6 @@
+         ]
+       }
+     },
+-    "/api/v1/collections/{collection_id}/sections": {
+-      "get": {
+-        "operationId": "collections:sections",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "collection_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Collection Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "items": {
+-                    "$ref": "#/components/schemas/SectionChoice"
+-                  },
+-                  "title": "Response Collections:Sections",
+-                  "type": "array"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Collections:Sections",
+-        "tags": [
+-          "documents"
+-        ]
+-      }
+-    },
+     "/api/v1/conversations": {
+       "get": {
+         "operationId": "list_conversations",

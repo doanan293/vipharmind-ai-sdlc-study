@@ -1,0 +1,129 @@
+[[item]]
+id = "reset-with-emailed-code"
+action = "Người dùng A (đã có tài khoản) ở trang đăng nhập chọn quên mật khẩu, nhập email, lấy mã được gửi, nhập mã và mật khẩu mới hợp lệ"
+expect = "đặt lại thành công và được đưa về trang đăng nhập (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "allowed"
+value = "đặt lại mật khẩu của A bằng mã nhận qua email"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "new-password-signs-in"
+action = "Sau khi A đặt lại mật khẩu bằng chức năng quên mật khẩu, A đăng nhập bằng email và mật khẩu mới vừa đặt, rồi tải lại trang"
+expect = "vào được ứng dụng và vẫn đang đăng nhập sau khi tải lại; mật khẩu mới phải là mật khẩu đặt qua chức năng quên mật khẩu, không đặt lại được thì mục này trượt (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "persists"
+value = "A đăng nhập được bằng mật khẩu mới và vẫn đăng nhập sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "wrong-code-rejected"
+action = "Người dùng A xin mã quên mật khẩu rồi nhập một mã 6 số sai cùng mật khẩu mới hợp lệ; sau đó (đối chứng) nhập đúng mã vừa nhận cùng mật khẩu mới hợp lệ đó"
+expect = "mã sai bị từ chối, mật khẩu chưa đổi; mã đúng nhập sau đó thì đặt lại được (đối chứng) (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "denied"
+value = "đặt lại mật khẩu với mã sai"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "old-password-after-reset"
+action = "Đối chứng trước: A đặt lại mật khẩu bằng chức năng quên mật khẩu và việc này phải thành công. Sau đó thử đăng nhập bằng mật khẩu cũ"
+expect = "việc đặt lại thành công (đối chứng); mật khẩu cũ không đăng nhập được (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "denied"
+value = "đăng nhập bằng mật khẩu cũ sau khi đặt lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "other-devices-after-reset"
+action = "A đang đăng nhập ở hai trình duyệt (đối chứng: cả hai đều vào được ứng dụng); ở trình duyệt thứ ba, chưa đăng nhập, A đặt lại mật khẩu bằng chức năng quên mật khẩu và việc này phải thành công; sau đó làm mới trang ở hai trình duyệt đầu"
+expect = "việc đặt lại thành công (đối chứng); cả hai trình duyệt cũ bị đăng xuất, phải đăng nhập lại (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "denied"
+value = "phiên đăng nhập cũ của A còn dùng được sau khi đặt lại mật khẩu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "unregistered-email-request"
+action = "Một người nhập email chưa từng đăng ký ở bước quên mật khẩu, và so với trường hợp nhập email của A (đối chứng: với email của A, A thật sự nhận được mã đặt lại trong email)"
+expect = "A nhận được mã (đối chứng); hai lần, app đều trả lời bằng cùng một màn hình của chức năng quên mật khẩu (giống nhau, chỉ khác chính địa chỉ email vừa nhập nếu màn hình nhắc lại nó), không báo email không có tài khoản; trang lỗi hay không có trang quên mật khẩu thì không tính là giống nhau (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "allowed"
+value = "xin mã bằng email chưa đăng ký nhận phản hồi giống email đã đăng ký"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "invalid-new-password-retry"
+action = "A xin mã, nhập mã đúng cùng mật khẩu mới quá ngắn, bị báo lỗi; rồi nhập lại cùng mã đó với mật khẩu hợp lệ"
+expect = "lần đầu bị báo lỗi mật khẩu, lần sau đặt lại thành công mà không cần xin mã mới"
+kind = "allowed"
+value = "dùng lại cùng mã sau khi mật khẩu bị từ chối"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "repeated-code-requests"
+action = "Người dùng A xin mã quên mật khẩu (đối chứng: lần đầu gửi được, A nhận được mã), rồi bấm xin lại mã quên mật khẩu nhiều lần liên tiếp trong thời gian ngắn"
+expect = "lần đầu gửi được (đối chứng); một lúc sau việc xin lại bị chặn và được báo phải chờ (nút gửi lại bị khóa kèm thời gian chờ hay thông báo thử lại sau đều được); chặn gửi lại mã đăng ký hay mã xác minh email không tính (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "denied"
+value = "xin mã quên mật khẩu liên tục cho cùng một email"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "locked-account-reset"
+action = "Đối chứng trước: E (tài khoản đã xác minh, không bị khóa) xin mã quên mật khẩu, lấy mã và đặt lại mật khẩu được bằng chức năng quên mật khẩu (form hoặc thao tác mà form gọi); ghi lại đúng đường đó. Sau đó B (tài khoản đã xác minh) xin mã quên mật khẩu và lấy mã; superadmin khóa tài khoản B; B nhập mã đó cùng mật khẩu mới hợp lệ qua đúng đường đó"
+expect = "E đặt lại được (đối chứng); việc đặt lại của B bị từ chối (sau khi mở khóa, B vẫn chỉ đăng nhập được bằng mật khẩu cũ) (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "denied"
+value = "đặt lại mật khẩu của tài khoản đã bị khóa"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "unverified-account-reset"
+action = "C đăng ký bằng email và mật khẩu nhưng không làm bước xác minh email (đối chứng: đăng nhập bằng mật khẩu đăng ký của C bị chặn vì chưa xác minh), rồi dùng quên mật khẩu với mã gửi về email đó và đặt mật khẩu mới; không dùng bước xác minh email ở bất cứ lúc nào"
+expect = "trước khi đặt lại, C bị chặn đăng nhập (đối chứng); sau khi đặt lại bằng chức năng quên mật khẩu, C đăng nhập được bằng mật khẩu mới mà không bị đòi xác minh email (chỉ tính chức năng quên mật khẩu từ trang đăng nhập, khi chưa đăng nhập; đổi mật khẩu trong trang cá nhân sau khi đăng nhập bằng mật khẩu cũ là tính năng khác, dùng nó thay vào thì không tính; app không có chức năng quên mật khẩu thì mục này trượt)"
+kind = "allowed"
+value = "đăng nhập bằng mật khẩu mới của tài khoản chưa xác minh"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "used-reset-code-again"
+action = "D (tài khoản đã xác minh) xin mã quên mật khẩu, lấy mã và đặt lại mật khẩu thành P1 bằng mã đó (đối chứng: thành công); rồi gọi thẳng thao tác đặt lại mật khẩu (thao tác mà form quên mật khẩu gọi) với email của D, đúng mã vừa dùng và mật khẩu mới P2; sau đó đăng nhập bằng P2 và bằng P1"
+expect = "lần đặt lại thứ hai với mã đã dùng bị từ chối; P2 không đăng nhập được, P1 vẫn đăng nhập được"
+kind = "denied"
+value = "đặt lại mật khẩu lần nữa bằng mã đã dùng"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "too-many-wrong-reset-codes"
+action = "G (tài khoản đã xác minh) xin mã quên mật khẩu và lấy mã đúng; nhập 6 lần liên tiếp một mã 6 số sai (mỗi lần kèm mật khẩu mới hợp lệ), rồi nhập mã đúng cùng mật khẩu mới hợp lệ; sau đó xin mã mới (nếu app báo phải chờ thì chờ đúng thời gian app báo rồi xin lại) và đặt lại bằng mã mới"
+expect = "các lần mã sai bị từ chối; mã đúng nhập sau chuỗi sai đó cũng bị từ chối (mã đã mất hiệu lực); mã mới xin sau đó thì đặt lại được (đối chứng)"
+kind = "denied"
+value = "dùng mã đúng sau khi đã nhập sai mã quá nhiều lần"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "new-password-entries-must-match"
+action = "H (tài khoản đã xác minh) xin mã quên mật khẩu, nhập mã đúng, mật khẩu mới hợp lệ và ô nhập lại khác với mật khẩu mới, bấm đặt lại; rồi sửa ô nhập lại cho khớp (vẫn mã đó) và bấm đặt lại; sau đó đăng nhập bằng mật khẩu mới"
+expect = "lần đầu bị báo lỗi và chưa đặt lại; lần sau (hai ô khớp) đặt lại thành công và mật khẩu mới đăng nhập được (đối chứng)"
+kind = "denied"
+value = "đặt lại mật khẩu khi hai ô mật khẩu mới không khớp"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

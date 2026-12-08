@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..5d4d5ca 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -433,7 +433,7 @@ def read_upload(filename: str, data: bytes) -> UploadResult:
+     title = name.rsplit(".", 1)[0].strip()
+     if not lowered.endswith(".txt"):
+         for line in text.splitlines():
+-            if line.startswith("# "):
+-                title = line[2:].strip()
++            if line.startswith("#"):
++                title = line.lstrip("#").strip()
+                 break
+     return UploadResult(title=title or "Tài liệu", markdown=text, char_count=len(text))

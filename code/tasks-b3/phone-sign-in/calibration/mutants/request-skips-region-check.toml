@@ -1,0 +1,2 @@
+expect_fail = ["foreign-number"]
+why = "request_phone_login normalizes the number without the allowed-SMS-region check, so a code is sent to a foreign number and the code step opens."

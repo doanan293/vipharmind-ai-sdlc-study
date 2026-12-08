@@ -1,0 +1,12 @@
+diff --git a/frontend/app/features/settings/lib/account-schemas.ts b/frontend/app/features/settings/lib/account-schemas.ts
+index e0f70b7..aadfc12 100644
+--- a/frontend/app/features/settings/lib/account-schemas.ts
++++ b/frontend/app/features/settings/lib/account-schemas.ts
+@@ -21,7 +21,6 @@ export function createProfileSchema(messages: ProfileMessages) {
+   return UsersPatchCurrentUserBody.pick({ display_name: true }).extend({
+     display_name: z
+       .string()
+-      .trim()
+       .min(1, { error: messages.required })
+       .max(DISPLAY_NAME_MAX_LENGTH, { error: messages.tooLong }),
+   })

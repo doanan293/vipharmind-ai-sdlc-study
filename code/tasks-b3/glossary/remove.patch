@@ -1,0 +1,2099 @@
+diff --git a/backend/src/pharma_agent/api/routers/documents.py b/backend/src/pharma_agent/api/routers/documents.py
+index 7f940ae..6bfc9fb 100644
+--- a/backend/src/pharma_agent/api/routers/documents.py
++++ b/backend/src/pharma_agent/api/routers/documents.py
+@@ -1,4 +1,4 @@
+-"""Authored content of a collection: documents, uploads, glossary, colloquial names."""
++"""Authored content of a collection: documents, uploads, colloquial names."""
+ 
+ import uuid
+ from typing import Annotated
+@@ -14,7 +14,6 @@ from pharma_agent.application.corpus.content import (
+     DocumentDetail,
+     DocumentInput,
+     DocumentView,
+-    GlossaryEntry,
+     SectionChoice,
+     UploadResult,
+     read_upload,
+@@ -22,7 +21,7 @@ from pharma_agent.application.corpus.content import (
+ 
+ 
+ def build_documents_router(current_actor: ActorDependency) -> APIRouter:
+-    """Routes for a collection's documents, uploads, glossary and colloquial names."""
++    """Routes for a collection's documents, uploads and colloquial names."""
+     router = APIRouter(
+         prefix="/collections/{collection_id}",
+         tags=["documents"],
+@@ -117,7 +116,7 @@ def _add_document_routes(router: APIRouter, current_actor: ActorDependency) -> N
+ 
+ 
+ def _add_vocabulary_routes(router: APIRouter, current_actor: ActorDependency) -> None:
+-    """Register the glossary, colloquial-name and section routes.
++    """Register the colloquial-name and section routes.
+ 
+     Args:
+         router: The collection-scoped router the handlers are added to.
+@@ -125,23 +124,6 @@ def _add_vocabulary_routes(router: APIRouter, current_actor: ActorDependency) ->
+     """
+     CurrentActor = Annotated[Actor, Depends(current_actor)]
+ 
+-    @router.get("/glossary", name="collections:glossary.get")
+-    async def get_glossary(
+-        collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
+-    ) -> list[GlossaryEntry]:
+-        return await require_content(container).glossary(actor, collection_id)
+-
+-    @router.put("/glossary", name="collections:glossary.put")
+-    async def put_glossary(
+-        collection_id: uuid.UUID,
+-        body: list[GlossaryEntry],
+-        actor: CurrentActor,
+-        container: ContainerDep,
+-    ) -> list[GlossaryEntry]:
+-        return await require_content(container).replace_glossary(
+-            actor, collection_id, body
+-        )
+-
+     @router.get("/colloquial", name="collections:colloquial.get")
+     async def get_colloquial(
+         collection_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..517002e 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -1,4 +1,4 @@
+-"""Authored content of a collection: documents, glossary and colloquial names (spec §5)."""
++"""Authored content of a collection: documents and colloquial names (spec §5)."""
+ 
+ import uuid
+ from datetime import datetime
+@@ -25,7 +25,6 @@ from pharma_agent.domain.corpus.authoring import section_choices, slugify
+ from pharma_agent.domain.corpus.bundle import (
+     ColloquialMappingRecord,
+     DocumentKind,
+-    GlossaryEntry,
+ )
+ from pharma_agent.domain.corpus.models import Collection, CollectionOwner
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+@@ -38,7 +37,7 @@ from pharma_agent.domain.organizations.ports import OrganizationRepository
+ from pharma_agent.domain.shared.clock import Clock
+ from pharma_agent.domain.shared.transaction import Transaction, TransactionFactory
+ 
+-__all__ = ["ColloquialMappingRecord", "GlossaryEntry"]
++__all__ = ["ColloquialMappingRecord"]
+ 
+ 
+ class DocumentInput(BaseModel):
+@@ -85,7 +84,7 @@ def _detail(document: SourceDocument) -> DocumentDetail:
+     )
+ 
+ 
+-# Glossary and colloquial names are short lookups, not documents: bound them so one request
++# Colloquial names are short lookups, not documents: bound them so one request
+ # cannot store unlimited text outside the text quota.
+ MAX_METADATA_ENTRIES = 2000
+ MAX_METADATA_TEXT = 200
+@@ -93,9 +92,7 @@ MAX_METADATA_LIST = 50
+ MAX_VISUAL_SIGN = 500
+ 
+ 
+-def _check_sizes(
+-    what: str, entries: list[GlossaryEntry] | list[ColloquialMappingRecord]
+-) -> None:
++def _check_sizes(what: str, entries: list[ColloquialMappingRecord]) -> None:
+     if len(entries) > MAX_METADATA_ENTRIES:
+         raise InvalidInput(f"at most {MAX_METADATA_ENTRIES} {what} entries")
+     for entry in entries:
+@@ -325,36 +322,6 @@ class ContentService:
+ 
+     # Metadata -----------------------------------------------------------------------
+ 
+-    async def glossary(
+-        self, actor: Actor, collection_id: uuid.UUID
+-    ) -> list[GlossaryEntry]:
+-        await self._visible(actor, collection_id)
+-        return await self._sources.glossary(collection_id)
+-
+-    async def replace_glossary(
+-        self, actor: Actor, collection_id: uuid.UUID, entries: list[GlossaryEntry]
+-    ) -> list[GlossaryEntry]:
+-        collection = await self._writable(actor, collection_id)
+-        _check_sizes("glossary", entries)
+-        seen: set[str] = set()
+-        for entry in entries:
+-            term = entry.term.strip().casefold()
+-            if not term:
+-                raise InvalidInput("every glossary entry needs a term")
+-            if term in seen:
+-                raise InvalidInput(f"the term {entry.term} appears twice")
+-            seen.add(term)
+-        async with self._tx.begin() as tx:
+-            await self._sources.replace_glossary(collection_id, entries, tx)
+-            await self._record(
+-                tx,
+-                actor,
+-                AuditAction.GLOSSARY_UPDATED,
+-                collection,
+-                entries=len(entries),
+-            )
+-        return entries
+-
+     async def colloquial(
+         self, actor: Actor, collection_id: uuid.UUID
+     ) -> list[ColloquialMappingRecord]:
+diff --git a/backend/src/pharma_agent/application/corpus/jobs.py b/backend/src/pharma_agent/application/corpus/jobs.py
+index f18252c..d833773 100644
+--- a/backend/src/pharma_agent/application/corpus/jobs.py
++++ b/backend/src/pharma_agent/application/corpus/jobs.py
+@@ -293,7 +293,7 @@ class PublishService:
+         bundle = build_bundle(
+             collection,
+             await self._sources.list_documents(collection.id),
+-            await self._sources.glossary(collection.id),
++            [],
+             await self._sources.colloquial(collection.id),
+         )
+         current = job
+diff --git a/backend/src/pharma_agent/domain/audit/models.py b/backend/src/pharma_agent/domain/audit/models.py
+index 141ccf9..f062f3f 100644
+--- a/backend/src/pharma_agent/domain/audit/models.py
++++ b/backend/src/pharma_agent/domain/audit/models.py
+@@ -34,7 +34,6 @@ class AuditAction(StrEnum):
+     DOCUMENT_CREATED = "document.created"
+     DOCUMENT_UPDATED = "document.updated"
+     DOCUMENT_DELETED = "document.deleted"
+-    GLOSSARY_UPDATED = "glossary.updated"
+     COLLOQUIAL_UPDATED = "colloquial.updated"
+     USER_DISABLED = "user.disabled"
+     USER_ENABLED = "user.enabled"
+diff --git a/backend/src/pharma_agent/domain/corpus/source.py b/backend/src/pharma_agent/domain/corpus/source.py
+index e779fde..ace4f4f 100644
+--- a/backend/src/pharma_agent/domain/corpus/source.py
++++ b/backend/src/pharma_agent/domain/corpus/source.py
+@@ -1,6 +1,6 @@
+ """Content people write in the app, and the jobs that publish it (spec §4.7, §5).
+ 
+-Authored documents, glossary entries and colloquial names are editable; publishing turns
++Authored documents and colloquial names are editable; publishing turns
+ them into a KnowledgeBundle and runs the same import as the CLI.
+ """
+ 
+@@ -13,7 +13,6 @@ from typing import Protocol
+ from pharma_agent.domain.corpus.bundle import (
+     ColloquialMappingRecord,
+     DocumentKind,
+-    GlossaryEntry,
+ )
+ from pharma_agent.domain.corpus.models import CollectionOwner
+ from pharma_agent.domain.shared.errors import DomainError
+@@ -113,7 +112,7 @@ class JobConflict(DomainError):
+ 
+ 
+ class SourceRepository(Protocol):
+-    """Storage of authored documents, glossary entries and colloquial names."""
++    """Storage of authored documents and colloquial names."""
+ 
+     async def list_documents(self, collection_id: uuid.UUID) -> list[SourceDocument]:
+         """Ordered by title."""
+@@ -144,26 +143,13 @@ class SourceRepository(Protocol):
+         ...
+ 
+     async def purge_content(self, collection_id: uuid.UUID, tx: Transaction) -> None:
+-        """Delete the documents, glossary and colloquial names of a deleted collection."""
++        """Delete the documents and colloquial names of a deleted collection."""
+         ...
+ 
+     async def text_usage(self, owner: CollectionOwner) -> int:
+         """Characters of authored text across the owner's live collections."""
+         ...
+ 
+-    async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryEntry]:
+-        """The collection's glossary, in stored order."""
+-        ...
+-
+-    async def replace_glossary(
+-        self,
+-        collection_id: uuid.UUID,
+-        entries: list[GlossaryEntry],
+-        tx: Transaction,
+-    ) -> None:
+-        """Replace the collection's glossary with `entries`, kept in order."""
+-        ...
+-
+     async def colloquial(
+         self, collection_id: uuid.UUID
+     ) -> list[ColloquialMappingRecord]:
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+index 073405c..b41a44d 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+@@ -10,7 +10,6 @@ from datetime import datetime
+ from typing import Any
+ 
+ from sqlalchemy import (
+-    Boolean,
+     CheckConstraint,
+     DateTime,
+     ForeignKey,
+@@ -269,38 +268,6 @@ class SourceDocumentTable(Base):
+     )
+ 
+ 
+-class GlossaryEntryTable(Base):
+-    """An authored glossary term of a collection with its expansions and aliases."""
+-
+-    __tablename__ = "glossary_entries"
+-    __table_args__ = (
+-        UniqueConstraint(
+-            "collection_id", "term", name="uq_glossary_entries_collection_term"
+-        ),
+-        {"schema": CORPUS_SCHEMA},
+-    )
+-
+-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+-    collection_id: Mapped[uuid.UUID] = mapped_column(
+-        Uuid, ForeignKey("corpus.collections.id", ondelete="CASCADE"), nullable=False
+-    )
+-    position: Mapped[int] = mapped_column(Integer, nullable=False)
+-    term: Mapped[str] = mapped_column(String(200), nullable=False)
+-    case_sensitive: Mapped[bool] = mapped_column(
+-        Boolean, nullable=False, server_default=text("false")
+-    )
+-    vietnamese_expansions: Mapped[list[str]] = mapped_column(
+-        ARRAY(Text), nullable=False, server_default=text("'{}'")
+-    )
+-    english_expansions: Mapped[list[str]] = mapped_column(
+-        ARRAY(Text), nullable=False, server_default=text("'{}'")
+-    )
+-    aliases: Mapped[list[str]] = mapped_column(
+-        ARRAY(Text), nullable=False, server_default=text("'{}'")
+-    )
+-    category: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+-
+-
+ class ColloquialMappingTable(Base):
+     """An authored colloquial name of a collection and the products and sections it maps to."""
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_glossary_entries.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_glossary_entries.py
+new file mode 100644
+index 0000000..a721296
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_glossary_entries.py
+@@ -0,0 +1,69 @@
++"""Drop the per-collection glossary table.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 10:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++from sqlalchemy.dialects import postgresql
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    """Drop `corpus.glossary_entries`."""
++    op.drop_table("glossary_entries", schema="corpus")
++
++
++def downgrade() -> None:
++    """Recreate the empty glossary table as revision 0020 left it."""
++    op.create_table(
++        "glossary_entries",
++        sa.Column("id", sa.Uuid(), nullable=False),
++        sa.Column("collection_id", sa.Uuid(), nullable=False),
++        sa.Column("position", sa.Integer(), nullable=False),
++        sa.Column("term", sa.String(length=200), nullable=False),
++        sa.Column(
++            "case_sensitive",
++            sa.Boolean(),
++            server_default=sa.text("false"),
++            nullable=False,
++        ),
++        sa.Column(
++            "vietnamese_expansions",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column(
++            "english_expansions",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column(
++            "aliases",
++            postgresql.ARRAY(sa.Text()),
++            server_default=sa.text("'{}'"),
++            nullable=False,
++        ),
++        sa.Column("category", sa.Text(), server_default="", nullable=False),
++        sa.ForeignKeyConstraint(
++            ["collection_id"],
++            ["corpus.collections.id"],
++            name=op.f("fk_glossary_entries_collection_id_collections"),
++            ondelete="CASCADE",
++        ),
++        sa.PrimaryKeyConstraint("id", name=op.f("pk_glossary_entries")),
++        sa.UniqueConstraint(
++            "collection_id", "term", name="uq_glossary_entries_collection_term"
++        ),
++        schema="corpus",
++    )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+index 7ab81ba..47b1d4f 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/source_repository.py
+@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ from pharma_agent.domain.corpus.bundle import (
+     ColloquialMappingRecord,
+     DocumentKind,
+-    GlossaryEntry,
+ )
+ from pharma_agent.domain.corpus.models import CollectionOwner
+ from pharma_agent.domain.corpus.source import DocumentKeyConflict, SourceDocument
+@@ -17,13 +16,11 @@ from pharma_agent.domain.shared.transaction import Transaction
+ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+     CollectionTable,
+     ColloquialMappingTable,
+-    GlossaryEntryTable,
+     SourceDocumentTable,
+ )
+ from pharma_agent.infrastructure.persistence.postgres.transaction import session_of
+ 
+ _doc = SourceDocumentTable.__table__.c
+-_gloss = GlossaryEntryTable.__table__.c
+ _coll = ColloquialMappingTable.__table__.c
+ _c = CollectionTable.__table__.c
+ 
+@@ -127,14 +124,11 @@ class PostgresSourceRepository:
+         )
+ 
+     async def purge_content(self, collection_id: uuid.UUID, tx: Transaction) -> None:
+-        """Delete the documents, glossary and colloquial names of a deleted collection."""
++        """Delete the documents and colloquial names of a deleted collection."""
+         session = session_of(tx)
+         await session.execute(
+             delete(SourceDocumentTable).where(_doc.collection_id == collection_id)
+         )
+-        await session.execute(
+-            delete(GlossaryEntryTable).where(_gloss.collection_id == collection_id)
+-        )
+         await session.execute(
+             delete(ColloquialMappingTable).where(_coll.collection_id == collection_id)
+         )
+@@ -163,57 +157,6 @@ class PostgresSourceRepository:
+         async with self._sessions() as session:
+             return int((await session.execute(query)).scalar_one())
+ 
+-    async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryEntry]:
+-        """The collection's glossary entries in their stored order."""
+-        query = (
+-            select(GlossaryEntryTable)
+-            .where(_gloss.collection_id == collection_id)
+-            .order_by(_gloss.position)
+-        )
+-        async with self._sessions() as session:
+-            rows = (await session.scalars(query)).all()
+-        return [
+-            GlossaryEntry(
+-                term=row.term,
+-                case_sensitive=row.case_sensitive,
+-                vietnamese_expansions=list(row.vietnamese_expansions),
+-                english_expansions=list(row.english_expansions),
+-                aliases=list(row.aliases),
+-                category=row.category,
+-            )
+-            for row in rows
+-        ]
+-
+-    async def replace_glossary(
+-        self,
+-        collection_id: uuid.UUID,
+-        entries: list[GlossaryEntry],
+-        tx: Transaction,
+-    ) -> None:
+-        """Replace the collection's glossary with `entries`, in order; terms are stripped."""
+-        session = session_of(tx)
+-        await session.execute(
+-            delete(GlossaryEntryTable).where(_gloss.collection_id == collection_id)
+-        )
+-        if entries:
+-            await session.execute(
+-                insert(GlossaryEntryTable),
+-                [
+-                    {
+-                        "id": uuid.uuid4(),
+-                        "collection_id": collection_id,
+-                        "position": position,
+-                        "term": entry.term.strip(),
+-                        "case_sensitive": entry.case_sensitive,
+-                        "vietnamese_expansions": entry.vietnamese_expansions,
+-                        "english_expansions": entry.english_expansions,
+-                        "aliases": entry.aliases,
+-                        "category": entry.category,
+-                    }
+-                    for position, entry in enumerate(entries)
+-                ],
+-            )
+-
+     async def colloquial(
+         self, collection_id: uuid.UUID
+     ) -> list[ColloquialMappingRecord]:
+diff --git a/backend/tests/api/test_documents_api_postgres.py b/backend/tests/api/test_documents_api_postgres.py
+index 2269bd5..6021b49 100644
+--- a/backend/tests/api/test_documents_api_postgres.py
++++ b/backend/tests/api/test_documents_api_postgres.py
+@@ -63,12 +63,6 @@ async def test_write_upload_and_publish_a_collection(migrated_dsn: str) -> None:
+             "Paracetamol › Liều dùng",
+             "Paracetamol › Liều dùng › Trẻ em",
+         ]
+-        duplicate = await client.put(
+-            f"{base}/glossary",
+-            json=[{"term": "ADR"}, {"term": "adr"}],
+-            headers=headers,
+-        )
+-        assert duplicate.status_code == 422
+         saved = await client.put(
+             f"{base}/colloquial",
+             json=[{"key": "hạ sốt", "section_keys": [sections[0]["key"]]}],
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..e88262a 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -77,8 +77,6 @@ EXPECTED_OPERATION_IDS = {
+     "documents:get",
+     "documents:update",
+     "documents:delete",
+-    "collections:glossary.get",
+-    "collections:glossary.put",
+     "collections:colloquial.get",
+     "collections:colloquial.put",
+     "collections:sections",
+diff --git a/backend/tests/application/test_collection_service.py b/backend/tests/application/test_collection_service.py
+index dccfd9d..e0514e8 100644
+--- a/backend/tests/application/test_collection_service.py
++++ b/backend/tests/application/test_collection_service.py
+@@ -16,7 +16,6 @@ from pharma_agent.application.corpus.errors import (
+ from pharma_agent.application.errors import ForbiddenRole
+ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+-from pharma_agent.domain.corpus.bundle import GlossaryEntry
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+     CollectionOwner,
+@@ -240,7 +239,5 @@ async def test_delete_drops_the_authored_content_so_quotas_stay_honest() -> None
+             ),
+             t,
+         )
+-        await w.sources.replace_glossary(created.id, [GlossaryEntry(term="IV")], t)
+     await w.service.delete(w.owner(), created.id)
+     assert await w.sources.count_documents(created.id) == 0
+-    assert await w.sources.glossary(created.id) == []
+diff --git a/backend/tests/application/test_content_service.py b/backend/tests/application/test_content_service.py
+index f823034..205c20d 100644
+--- a/backend/tests/application/test_content_service.py
++++ b/backend/tests/application/test_content_service.py
+@@ -12,7 +12,7 @@ from pharma_agent.application.corpus.errors import (
+ from pharma_agent.application.errors import ForbiddenRole, InvalidInput
+ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+-from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord, GlossaryEntry
++from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord
+ from pharma_agent.domain.corpus.models import Collection, Visibility, collection_id_for
+ from pharma_agent.domain.organizations.models import Organization
+ from tests.account_fakes import START, InMemoryAccounts, MutableClock
+@@ -154,24 +154,10 @@ async def test_an_update_counts_only_the_growth_against_the_quota() -> None:
+         )
+ 
+ 
+-async def test_glossary_and_colloquial_names_are_replaced_as_a_whole() -> None:
++async def test_colloquial_names_are_replaced_as_a_whole() -> None:
+     w = World()
+     collection = await w.org_collection()
+     await w.service.create_document(w.editor(), collection, doc())
+-    entries = [
+-        GlossaryEntry(term="ADR", vietnamese_expansions=["phản ứng có hại"]),
+-        GlossaryEntry(term="IV"),
+-    ]
+-    assert [
+-        e.term
+-        for e in await w.service.replace_glossary(w.editor(), collection, entries)
+-    ] == ["ADR", "IV"]
+-    with pytest.raises(InvalidInput):
+-        await w.service.replace_glossary(
+-            w.editor(),
+-            collection,
+-            [GlossaryEntry(term="adr"), GlossaryEntry(term="ADR")],
+-        )
+     sections = await w.service.sections(w.editor(), collection)
+     assert [s.label for s in sections] == ["Paracetamol › Liều"]
+     mapping = ColloquialMappingRecord(key="hạ sốt", section_keys=[sections[0].key])
+@@ -183,7 +169,6 @@ async def test_glossary_and_colloquial_names_are_replaced_as_a_whole() -> None:
+             collection,
+             [ColloquialMappingRecord(key="x", section_keys=["nope#body"])],
+         )
+-    assert AuditAction.GLOSSARY_UPDATED in w.audit.actions()
+ 
+ 
+ async def test_the_system_corpus_is_never_authored() -> None:
+@@ -200,23 +185,6 @@ async def test_the_system_corpus_is_never_authored() -> None:
+         await w.service.create_document(admin, system.id, doc())
+ 
+ 
+-@pytest.mark.parametrize(
+-    "entries",
+-    [
+-        [GlossaryEntry(term="x" * 201)],
+-        [GlossaryEntry(term="IV", aliases=["a" * 201])],
+-        [GlossaryEntry(term="IV", aliases=[f"a{i}" for i in range(51)])],
+-        [GlossaryEntry(term=f"t{i}") for i in range(2001)],
+-    ],
+-    ids=["long-term", "long-alias", "many-aliases", "many-entries"],
+-)
+-async def test_glossary_sizes_are_bounded(entries: list[GlossaryEntry]) -> None:
+-    w = World()
+-    collection = await w.org_collection()
+-    with pytest.raises(InvalidInput):
+-        await w.service.replace_glossary(w.editor(), collection, entries)
+-
+-
+ async def test_colloquial_sizes_are_bounded() -> None:
+     w = World()
+     collection = await w.org_collection()
+diff --git a/backend/tests/collection_fakes.py b/backend/tests/collection_fakes.py
+index 592b61d..3d58936 100644
+--- a/backend/tests/collection_fakes.py
++++ b/backend/tests/collection_fakes.py
+@@ -8,7 +8,7 @@ from typing import override
+ from pharma_agent.application.corpus.collections import CollectionService, QuotaPolicy
+ from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor
+-from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord, GlossaryEntry
++from pharma_agent.domain.corpus.bundle import ColloquialMappingRecord
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+     CollectionOwner,
+@@ -158,7 +158,6 @@ class InMemorySources:
+     def __init__(self, collections: InMemoryCollections) -> None:
+         self.collections = collections
+         self.documents: dict[uuid.UUID, SourceDocument] = {}
+-        self.glossaries: dict[uuid.UUID, list[GlossaryEntry]] = {}
+         self.mappings: dict[uuid.UUID, list[ColloquialMappingRecord]] = {}
+ 
+     async def list_documents(self, collection_id: uuid.UUID) -> list[SourceDocument]:
+@@ -190,7 +189,6 @@ class InMemorySources:
+             for document in list(self.documents.values()):
+                 if document.collection_id == collection_id:
+                     del self.documents[document.id]
+-            self.glossaries.pop(collection_id, None)
+             self.mappings.pop(collection_id, None)
+ 
+         _tx(tx).later(purge)
+@@ -206,14 +204,6 @@ class InMemorySources:
+             d.char_count for d in self.documents.values() if d.collection_id in owned
+         )
+ 
+-    async def glossary(self, collection_id: uuid.UUID) -> list[GlossaryEntry]:
+-        return list(self.glossaries.get(collection_id, []))
+-
+-    async def replace_glossary(
+-        self, collection_id: uuid.UUID, entries: list[GlossaryEntry], tx: Transaction
+-    ) -> None:
+-        _tx(tx).later(lambda: self.glossaries.__setitem__(collection_id, list(entries)))
+-
+     async def colloquial(
+         self, collection_id: uuid.UUID
+     ) -> list[ColloquialMappingRecord]:
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 7f3e1a7..2a64ff4 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -45,7 +45,6 @@ EXPECTED_CORPUS_TABLES = {
+     "releases",
+     "release_chunks",
+     "source_documents",
+-    "glossary_entries",
+     "colloquial_mappings",
+     "ingest_jobs",
+ }
+diff --git a/backend/tests/infrastructure/test_persistence_metadata.py b/backend/tests/infrastructure/test_persistence_metadata.py
+index 7bd9472..db1acb6 100644
+--- a/backend/tests/infrastructure/test_persistence_metadata.py
++++ b/backend/tests/infrastructure/test_persistence_metadata.py
+@@ -14,7 +14,6 @@ CORPUS_TABLES = {
+     "releases",
+     "release_chunks",
+     "source_documents",
+-    "glossary_entries",
+     "colloquial_mappings",
+     "ingest_jobs",
+ }
+diff --git a/backend/tests/infrastructure/test_source_repository.py b/backend/tests/infrastructure/test_source_repository.py
+index 34bdada..2baff03 100644
+--- a/backend/tests/infrastructure/test_source_repository.py
++++ b/backend/tests/infrastructure/test_source_repository.py
+@@ -9,7 +9,6 @@ from sqlalchemy import insert, text
+ from pharma_agent.domain.corpus.bundle import (
+     ColloquialMappingRecord,
+     DocumentKind,
+-    GlossaryEntry,
+ )
+ from pharma_agent.domain.corpus.models import (
+     Collection,
+@@ -114,19 +113,10 @@ async def test_documents_metadata_and_text_usage(database: Database) -> None:
+     assert stored is not None and stored.markdown == "x"
+     assert await repo.text_usage(CollectionOwner(user_id=user)) == 1
+ 
+-    glossary = [
+-        GlossaryEntry(term="IV", aliases=["tiêm tĩnh mạch"]),
+-        GlossaryEntry(term="ADR", case_sensitive=True, category="viết tắt"),
+-    ]
+     mappings = [ColloquialMappingRecord(key="hạ sốt", section_keys=["u-abc:a#body"])]
+     async with tx.begin() as t:
+-        await repo.replace_glossary(collection.id, glossary, t)
+         await repo.replace_colloquial(collection.id, mappings, t)
+-    assert await repo.glossary(collection.id) == glossary
+     assert await repo.colloquial(collection.id) == mappings
+-    async with tx.begin() as t:
+-        await repo.replace_glossary(collection.id, glossary[:1], t)
+-    assert await repo.glossary(collection.id) == glossary[:1]
+ 
+ 
+ async def test_one_open_job_per_collection(database: Database) -> None:
+@@ -169,7 +159,6 @@ async def test_purging_a_deleted_collection_removes_its_content(
+     tx = PostgresTransactionFactory(database.sessions)
+     async with tx.begin() as t:
+         await repo.create_document(document(collection, "a", "xxxx"), t)
+-        await repo.replace_glossary(collection.id, [GlossaryEntry(term="IV")], t)
+         await repo.replace_colloquial(
+             collection.id, [ColloquialMappingRecord(key="hạ sốt")], t
+         )
+@@ -179,7 +168,6 @@ async def test_purging_a_deleted_collection_removes_its_content(
+     async with tx.begin() as t:
+         await repo.purge_content(collection.id, t)
+     assert await repo.count_documents(collection.id) == 0
+-    assert await repo.glossary(collection.id) == []
+     assert await repo.colloquial(collection.id) == []
+     assert await collections.deleted_with_releases() == []
+     assert await repo.text_usage(CollectionOwner(user_id=user)) == 0
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..94f1210 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -39,7 +39,6 @@ import type {
+   DocumentDetail,
+   DocumentView,
+   FeedbackView,
+-  GlossaryEntry,
+   HealthResponse,
+   InvitationPreview,
+   InvitationView,
+@@ -966,72 +965,6 @@ export const getDocumentsUpdateResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getCollectionsGlossaryGetResponseMock = (): GlossaryEntry[] =>
+-  Array.from(
+-    { length: faker.number.int({ min: 1, max: 10 }) },
+-    (_, i) => i + 1
+-  ).map(() => ({
+-    aliases: faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-      undefined,
+-    ]),
+-    case_sensitive: faker.datatype.boolean(),
+-    category: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    confidence: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    english_expansions: faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-      undefined,
+-    ]),
+-    source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    term: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    vietnamese_expansions: faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-      undefined,
+-    ]),
+-  }))
+-
+-export const getCollectionsGlossaryPutResponseMock = (): GlossaryEntry[] =>
+-  Array.from(
+-    { length: faker.number.int({ min: 1, max: 10 }) },
+-    (_, i) => i + 1
+-  ).map(() => ({
+-    aliases: faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-      undefined,
+-    ]),
+-    case_sensitive: faker.datatype.boolean(),
+-    category: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    confidence: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    english_expansions: faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-      undefined,
+-    ]),
+-    source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    term: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-    vietnamese_expansions: faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+-      undefined,
+-    ]),
+-  }))
+-
+ export const getCollectionsPublishResponseMock = (
+   overrideResponse: Partial<Extract<JobView, object>> = {}
+ ): JobView => ({
+@@ -2769,54 +2702,6 @@ export const getDocumentsUpdateMockHandler = (
+   )
+ }
+ 
+-export const getCollectionsGlossaryGetMockHandler = (
+-  overrideResponse?:
+-    | GlossaryEntry[]
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<GlossaryEntry[]> | GlossaryEntry[]),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/collections/:collectionId/glossary",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getCollectionsGlossaryGetResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+-export const getCollectionsGlossaryPutMockHandler = (
+-  overrideResponse?:
+-    | GlossaryEntry[]
+-    | ((
+-        info: Parameters<Parameters<typeof http.put>[1]>[0]
+-      ) => Promise<GlossaryEntry[]> | GlossaryEntry[]),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.put(
+-    "*/api/v1/collections/:collectionId/glossary",
+-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getCollectionsGlossaryPutResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getCollectionsPublishMockHandler = (
+   overrideResponse?:
+     | JobView
+@@ -3687,8 +3572,6 @@ export const getViPharmindAPIMock = () => [
+   getDocumentsDeleteMockHandler(),
+   getDocumentsGetMockHandler(),
+   getDocumentsUpdateMockHandler(),
+-  getCollectionsGlossaryGetMockHandler(),
+-  getCollectionsGlossaryPutMockHandler(),
+   getCollectionsPublishMockHandler(),
+   getCollectionsReleasesMockHandler(),
+   getCollectionsRollbackMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..2c10b22 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -61,7 +61,6 @@ import type {
+   EmailVerifyBody,
+   FeedbackRequest,
+   FeedbackView,
+-  GlossaryEntry,
+   HealthResponse,
+   InvitationBody,
+   InvitationPreview,
+@@ -7824,300 +7823,6 @@ export const useDocumentsUpdate = <TError = Problem, TContext = unknown>(
+   return useMutation(getDocumentsUpdateMutationOptions(options), queryClient)
+ }
+ 
+-export const getCollectionsGlossaryGetUrl = (collectionId: string) => {
+-  return `/api/v1/collections/${collectionId}/glossary`
+-}
+-
+-/**
+- * @summary Collections:Glossary.Get
+- */
+-export const collectionsGlossaryGet = async (
+-  collectionId: string,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<GlossaryEntry[]> => {
+-  return fetcher<GlossaryEntry[]>(getCollectionsGlossaryGetUrl(collectionId), {
+-    ...options,
+-    method: "GET",
+-  })
+-}
+-
+-export const getCollectionsGlossaryGetQueryKey = (collectionId: string) => {
+-  return [`/api/v1/collections/${collectionId}/glossary`] as const
+-}
+-
+-export const getCollectionsGlossaryGetQueryOptions = <
+-  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ?? getCollectionsGlossaryGetQueryKey(collectionId)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof collectionsGlossaryGet>>
+-  > = ({ signal }) =>
+-    collectionsGlossaryGet(collectionId, { signal, ...requestOptions })
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled: collectionId !== null && collectionId !== undefined,
+-    ...queryOptions,
+-  } as UseQueryOptions<
+-    Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type CollectionsGlossaryGetQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof collectionsGlossaryGet>>
+->
+-export type CollectionsGlossaryGetQueryError = Problem
+-
+-export function useCollectionsGlossaryGet<
+-  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsGlossaryGet>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsGlossaryGet<
+-  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-          TError,
+-          Awaited<ReturnType<typeof collectionsGlossaryGet>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useCollectionsGlossaryGet<
+-  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Collections:Glossary.Get
+- */
+-
+-export function useCollectionsGlossaryGet<
+-  TData = Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-  TError = Problem,
+->(
+-  collectionId: string,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof collectionsGlossaryGet>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getCollectionsGlossaryGetQueryOptions(
+-    collectionId,
+-    options
+-  )
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+-export const getCollectionsGlossaryPutUrl = (collectionId: string) => {
+-  return `/api/v1/collections/${collectionId}/glossary`
+-}
+-
+-/**
+- * @summary Collections:Glossary.Put
+- */
+-export const collectionsGlossaryPut = async (
+-  collectionId: string,
+-  glossaryEntry: GlossaryEntry[],
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<GlossaryEntry[]> => {
+-  const getHeaders = (
+-    h?: NonNullable<RequestInit["headers"]>
+-  ): Record<string, string | readonly string[]> => {
+-    if (!h) return {}
+-    if (h instanceof Headers) return Object.fromEntries(h.entries())
+-    if (Symbol.iterator in h) {
+-      return Object.fromEntries(
+-        Array.from(
+-          h as Iterable<Iterable<string>>,
+-          (entry) => Array.from(entry) as [string, string]
+-        )
+-      )
+-    }
+-    const headers: Record<string, string | readonly string[]> = {}
+-    for (const [name, value] of Object.entries<
+-      string | readonly string[] | undefined
+-    >(h)) {
+-      if (value !== undefined) headers[name] = value
+-    }
+-    return headers
+-  }
+-  return fetcher<GlossaryEntry[]>(getCollectionsGlossaryPutUrl(collectionId), {
+-    ...options,
+-    method: "PUT",
+-    headers: {
+-      "Content-Type": "application/json",
+-      ...getHeaders(options?.headers),
+-    },
+-    body: JSON.stringify(glossaryEntry),
+-  })
+-}
+-
+-export const getCollectionsGlossaryPutMutationKey = () =>
+-  ["collectionsGlossaryPut"] as const
+-
+-export const getCollectionsGlossaryPutMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof collectionsGlossaryPut>>,
+-    TError,
+-    CollectionsGlossaryPutMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof collectionsGlossaryPut>>,
+-  TError,
+-  CollectionsGlossaryPutMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getCollectionsGlossaryPutMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof collectionsGlossaryPut>>,
+-    CollectionsGlossaryPutMutationVariables
+-  > = (props) => {
+-    const { collectionId, data } = props ?? {}
+-
+-    return collectionsGlossaryPut(collectionId, data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type CollectionsGlossaryPutMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof collectionsGlossaryPut>>
+->
+-export type CollectionsGlossaryPutMutationBody = GlossaryEntry[]
+-export type CollectionsGlossaryPutMutationError = Problem
+-export type CollectionsGlossaryPutMutationVariables = {
+-  collectionId: string
+-  data: GlossaryEntry[]
+-}
+-
+-/**
+- * @summary Collections:Glossary.Put
+- */
+-export const useCollectionsGlossaryPut = <TError = Problem, TContext = unknown>(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof collectionsGlossaryPut>>,
+-      TError,
+-      CollectionsGlossaryPutMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof collectionsGlossaryPut>>,
+-  TError,
+-  CollectionsGlossaryPutMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(
+-    getCollectionsGlossaryPutMutationOptions(options),
+-    queryClient
+-  )
+-}
+-
+ export const getCollectionsPublishUrl = (collectionId: string) => {
+   return `/api/v1/collections/${collectionId}/publish`
+ }
+diff --git a/frontend/app/api/gen/schemas/auditAction.ts b/frontend/app/api/gen/schemas/auditAction.ts
+index 13654d6..2306127 100644
+--- a/frontend/app/api/gen/schemas/auditAction.ts
++++ b/frontend/app/api/gen/schemas/auditAction.ts
+@@ -33,7 +33,6 @@ export const AuditAction = {
+   documentcreated: "document.created",
+   documentupdated: "document.updated",
+   documentdeleted: "document.deleted",
+-  glossaryupdated: "glossary.updated",
+   colloquialupdated: "colloquial.updated",
+   userdisabled: "user.disabled",
+   userenabled: "user.enabled",
+diff --git a/frontend/app/api/gen/schemas/glossaryEntry.ts b/frontend/app/api/gen/schemas/glossaryEntry.ts
+deleted file mode 100644
+index 5e2964b..0000000
+--- a/frontend/app/api/gen/schemas/glossaryEntry.ts
++++ /dev/null
+@@ -1,20 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * One row of ``data/sources/term_glossary.json``.
+- */
+-export interface GlossaryEntry {
+-  aliases?: string[]
+-  case_sensitive?: boolean
+-  category?: string
+-  confidence?: string
+-  english_expansions?: string[]
+-  source?: string
+-  term: string
+-  vietnamese_expansions?: string[]
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..d2c754b 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -51,7 +51,6 @@ export * from "./evidenceItem"
+ export * from "./feedbackRequest"
+ export * from "./feedbackRequestRating"
+ export * from "./feedbackView"
+-export * from "./glossaryEntry"
+ export * from "./healthResponse"
+ export * from "./healthResponseChecks"
+ export * from "./healthResponseReasons"
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..3aaef78 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -54,7 +54,6 @@ export const AuditMineResponse = zod
+               "document.created",
+               "document.updated",
+               "document.deleted",
+-              "glossary.updated",
+               "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+@@ -369,7 +368,6 @@ export const AdminAuditResponse = zod
+               "document.created",
+               "document.updated",
+               "document.deleted",
+-              "glossary.updated",
+               "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+@@ -1640,99 +1638,6 @@ export const DocumentsUpdateResponse = zod.object({
+   updated_at: zod.iso.datetime({ offset: true }),
+ })
+ 
+-/**
+- * @summary Collections:Glossary.Get
+- */
+-export const CollectionsGlossaryGetParams = zod.object({
+-  collection_id: zod.uuid(),
+-})
+-
+-export const collectionsGlossaryGetResponseCaseSensitiveDefault = false
+-export const collectionsGlossaryGetResponseCategoryDefault = ``
+-export const collectionsGlossaryGetResponseConfidenceDefault = ``
+-export const collectionsGlossaryGetResponseSourceDefault = ``
+-
+-export const CollectionsGlossaryGetResponseItem = zod
+-  .object({
+-    aliases: zod.array(zod.string()).optional(),
+-    case_sensitive: zod
+-      .boolean()
+-      .default(collectionsGlossaryGetResponseCaseSensitiveDefault),
+-    category: zod
+-      .string()
+-      .default(collectionsGlossaryGetResponseCategoryDefault),
+-    confidence: zod
+-      .string()
+-      .default(collectionsGlossaryGetResponseConfidenceDefault),
+-    english_expansions: zod.array(zod.string()).optional(),
+-    source: zod.string().default(collectionsGlossaryGetResponseSourceDefault),
+-    term: zod.string(),
+-    vietnamese_expansions: zod.array(zod.string()).optional(),
+-  })
+-  .describe("One row of ``data/sources/term_glossary.json``.")
+-export const CollectionsGlossaryGetResponse = zod.array(
+-  CollectionsGlossaryGetResponseItem
+-)
+-
+-/**
+- * @summary Collections:Glossary.Put
+- */
+-export const CollectionsGlossaryPutParams = zod.object({
+-  collection_id: zod.uuid(),
+-})
+-
+-export const collectionsGlossaryPutBodyCaseSensitiveDefault = false
+-export const collectionsGlossaryPutBodyCategoryDefault = ``
+-export const collectionsGlossaryPutBodyConfidenceDefault = ``
+-export const collectionsGlossaryPutBodySourceDefault = ``
+-
+-export const CollectionsGlossaryPutBodyItem = zod
+-  .object({
+-    aliases: zod.array(zod.string()).optional(),
+-    case_sensitive: zod
+-      .boolean()
+-      .default(collectionsGlossaryPutBodyCaseSensitiveDefault),
+-    category: zod.string().default(collectionsGlossaryPutBodyCategoryDefault),
+-    confidence: zod
+-      .string()
+-      .default(collectionsGlossaryPutBodyConfidenceDefault),
+-    english_expansions: zod.array(zod.string()).optional(),
+-    source: zod.string().default(collectionsGlossaryPutBodySourceDefault),
+-    term: zod.string(),
+-    vietnamese_expansions: zod.array(zod.string()).optional(),
+-  })
+-  .describe("One row of ``data/sources/term_glossary.json``.")
+-export const CollectionsGlossaryPutBody = zod.array(
+-  CollectionsGlossaryPutBodyItem
+-)
+-
+-export const collectionsGlossaryPutResponseCaseSensitiveDefault = false
+-export const collectionsGlossaryPutResponseCategoryDefault = ``
+-export const collectionsGlossaryPutResponseConfidenceDefault = ``
+-export const collectionsGlossaryPutResponseSourceDefault = ``
+-
+-export const CollectionsGlossaryPutResponseItem = zod
+-  .object({
+-    aliases: zod.array(zod.string()).optional(),
+-    case_sensitive: zod
+-      .boolean()
+-      .default(collectionsGlossaryPutResponseCaseSensitiveDefault),
+-    category: zod
+-      .string()
+-      .default(collectionsGlossaryPutResponseCategoryDefault),
+-    confidence: zod
+-      .string()
+-      .default(collectionsGlossaryPutResponseConfidenceDefault),
+-    english_expansions: zod.array(zod.string()).optional(),
+-    source: zod.string().default(collectionsGlossaryPutResponseSourceDefault),
+-    term: zod.string(),
+-    vietnamese_expansions: zod.array(zod.string()).optional(),
+-  })
+-  .describe("One row of ``data/sources/term_glossary.json``.")
+-export const CollectionsGlossaryPutResponse = zod.array(
+-  CollectionsGlossaryPutResponseItem
+-)
+-
+ /**
+  * @summary Collections:Publish
+  */
+@@ -2460,7 +2365,6 @@ export const AuditOrganizationResponse = zod
+               "document.created",
+               "document.updated",
+               "document.deleted",
+-              "glossary.updated",
+               "colloquial.updated",
+               "user.disabled",
+               "user.enabled",
+diff --git a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+index 6e639a1..bdaddae 100644
+--- a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+@@ -1,7 +1,7 @@
+ import { HttpResponse, http } from "msw"
+ import { createRoutesStub, useParams } from "react-router"
+ import { describe, expect, test } from "vitest"
+-import { page, userEvent } from "vitest/browser"
++import { page } from "vitest/browser"
+ import { render } from "vitest-browser-react"
+ 
+ import type { CollectionView, JobView } from "~/api/gen/schemas"
+@@ -93,11 +93,6 @@ function serve(view: CollectionView, superadmin = false) {
+         },
+       ])
+     ),
+-    http.get(`*/api/v1/collections/${ID}/glossary`, () =>
+-      HttpResponse.json([
+-        { term: "ADR", vietnamese_expansions: ["phản ứng có hại"] },
+-      ])
+-    ),
+     http.get(`*/api/v1/collections/${ID}/releases`, () => HttpResponse.json([]))
+   )
+ }
+@@ -156,72 +151,7 @@ describe("CollectionPage access", () => {
+   })
+ })
+ 
+-describe("CollectionPage glossary", () => {
+-  test("the glossary is saved as a whole list", async () => {
+-    serve(collection())
+-    const saved: unknown[] = []
+-    worker.use(
+-      http.put(`*/api/v1/collections/${ID}/glossary`, async ({ request }) => {
+-        saved.push(await request.json())
+-        return HttpResponse.json([])
+-      })
+-    )
+-    await open("glossary")
+-    await expect
+-      .element(
+-        page.getByRole("textbox", { name: "Thuật ngữ", exact: true }).first()
+-      )
+-      .toHaveValue("ADR")
+-    await page.getByRole("button", { name: "Thêm thuật ngữ" }).click()
+-    await page
+-      .getByRole("textbox", { name: "Thuật ngữ", exact: true })
+-      .nth(1)
+-      .fill("IV")
+-    await page
+-      .getByRole("combobox", { name: "Tên khác", exact: true })
+-      .nth(1)
+-      .fill("tiêm tĩnh mạch")
+-    await userEvent.keyboard("{Enter}")
+-    await page
+-      .getByRole("combobox", { name: "Tên khác", exact: true })
+-      .nth(1)
+-      .fill("truyền")
+-    await userEvent.keyboard("{Enter}")
+-    await page.getByRole("button", { name: "Lưu thuật ngữ" }).click()
+-    await expect.poll(() => saved).toHaveLength(1)
+-    expect(saved[0]).toEqual([
+-      {
+-        term: "ADR",
+-        case_sensitive: false,
+-        vietnamese_expansions: ["phản ứng có hại"],
+-        english_expansions: [],
+-        aliases: [],
+-        category: "",
+-      },
+-      {
+-        term: "IV",
+-        case_sensitive: false,
+-        vietnamese_expansions: [],
+-        english_expansions: [],
+-        aliases: ["tiêm tĩnh mạch", "truyền"],
+-        category: "",
+-      },
+-    ])
+-  })
+-})
+-
+ describe("CollectionPage empty lists", () => {
+-  test("an empty glossary says so instead of showing bare buttons", async () => {
+-    serve(collection())
+-    worker.use(
+-      http.get(`*/api/v1/collections/${ID}/glossary`, () =>
+-        HttpResponse.json([])
+-      )
+-    )
+-    await open("glossary")
+-    await expect.element(page.getByText("Chưa có thuật ngữ nào.")).toBeVisible()
+-  })
+-
+   test("an empty colloquial list says so", async () => {
+     serve(collection())
+     worker.use(
+@@ -369,32 +299,3 @@ describe("CollectionPage delete", () => {
+       .not.toBeInTheDocument()
+   })
+ })
+-
+-describe("CollectionPage glossary editing", () => {
+-  test("a removed row is left out of the saved glossary", async () => {
+-    serve(collection())
+-    const saved: unknown[] = []
+-    worker.use(
+-      http.put(`${COLLECTION_URL}/glossary`, async ({ request }) => {
+-        saved.push(await request.json())
+-        return HttpResponse.json([])
+-      })
+-    )
+-    await open("glossary")
+-    await page.getByRole("button", { name: "Xoá dòng" }).click()
+-    await expect.element(page.getByText("Chưa có thuật ngữ nào.")).toBeVisible()
+-    await page.getByRole("button", { name: "Lưu thuật ngữ" }).click()
+-    await expect.element(page.getByText("Đã lưu thuật ngữ.")).toBeVisible()
+-    expect(saved).toEqual([[]])
+-  })
+-
+-  test("a refused glossary save shows the error", async () => {
+-    serve(collection())
+-    worker.use(http.put(`${COLLECTION_URL}/glossary`, notFound))
+-    await open("glossary")
+-    await page.getByRole("button", { name: "Lưu thuật ngữ" }).click()
+-    await expect
+-      .element(page.getByText("Không tìm thấy bộ tài liệu."))
+-      .toBeVisible()
+-  })
+-})
+diff --git a/frontend/app/features/collections/components/CollectionPage.tsx b/frontend/app/features/collections/components/CollectionPage.tsx
+index 3db8d7b..cb66386 100644
+--- a/frontend/app/features/collections/components/CollectionPage.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.tsx
+@@ -31,11 +31,10 @@ import { useCollectionSave } from "../hooks/use-collection-save"
+ import { COLLECTION_TITLE_MAX_LENGTH } from "../lib/limits"
+ import { ColloquialTab } from "./ColloquialTab"
+ import { DocumentsTab } from "./DocumentsTab"
+-import { GlossaryTab } from "./GlossaryTab"
+ import { PublishButton } from "./PublishButton"
+ import { ReleasesTab } from "./ReleasesTab"
+ 
+-const TABS = ["documents", "glossary", "colloquial", "releases"] as const
++const TABS = ["documents", "colloquial", "releases"] as const
+ type Tab = (typeof TABS)[number]
+ 
+ /** Visibilities this viewer may pick; the current one always stays listed. */
+@@ -252,9 +251,6 @@ function CollectionTabs({
+           <TabsContent value="documents">
+             <DocumentsTab collectionId={collectionId} editable={editable} />
+           </TabsContent>
+-          <TabsContent value="glossary">
+-            <GlossaryTab collectionId={collectionId} editable={editable} />
+-          </TabsContent>
+           <TabsContent value="colloquial">
+             <ColloquialTab collectionId={collectionId} editable={editable} />
+           </TabsContent>
+@@ -269,7 +265,7 @@ function CollectionTabs({
+ 
+ /**
+  * One collection's page: title, visibility and delete controls for editors,
+- * and its documents, glossary, colloquial and release tabs. `tab` is the
++ * and its documents, colloquial and release tabs. `tab` is the
+  * route's tab segment; an unknown or missing value falls back to the first tab.
+  */
+ export function CollectionPage({
+diff --git a/frontend/app/features/collections/components/GlossaryTab.tsx b/frontend/app/features/collections/components/GlossaryTab.tsx
+deleted file mode 100644
+index 6835455..0000000
+--- a/frontend/app/features/collections/components/GlossaryTab.tsx
++++ /dev/null
+@@ -1,214 +0,0 @@
+-import { useQueryClient } from "@tanstack/react-query"
+-import { useState } from "react"
+-import { useTranslation } from "react-i18next"
+-
+-import {
+-  getCollectionsGlossaryGetQueryKey,
+-  useCollectionsGlossaryGet,
+-  useCollectionsGlossaryPut,
+-} from "~/api/gen/endpoints"
+-import type { GlossaryEntry } from "~/api/gen/schemas"
+-import { TagsInput } from "~/components/tags-input"
+-import { Button } from "~/components/ui/button"
+-import { Input } from "~/components/ui/input"
+-import { Spinner } from "~/components/ui/spinner"
+-import { toast } from "~/components/ui/toast"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-
+-import { EmptyRows, RowListActions } from "./RowListActions"
+-
+-interface Row {
+-  key: number
+-  entry: GlossaryEntry
+-  term: string
+-  vietnamese: string[]
+-  english: string[]
+-  aliases: string[]
+-  category: string
+-}
+-
+-const TEXT_FIELDS = ["term", "category"] as const
+-const LIST_FIELDS = ["vietnamese", "english", "aliases"] as const
+-
+-let nextKey = 0
+-
+-function toRow(entry: GlossaryEntry): Row {
+-  nextKey += 1
+-  return {
+-    key: nextKey,
+-    entry,
+-    term: entry.term,
+-    vietnamese: [...(entry.vietnamese_expansions ?? [])],
+-    english: [...(entry.english_expansions ?? [])],
+-    aliases: [...(entry.aliases ?? [])],
+-    category: entry.category ?? "",
+-  }
+-}
+-
+-function toEntry(row: Row): GlossaryEntry {
+-  return {
+-    ...row.entry,
+-    term: row.term.trim(),
+-    case_sensitive: row.entry.case_sensitive ?? false,
+-    vietnamese_expansions: row.vietnamese,
+-    english_expansions: row.english,
+-    aliases: row.aliases,
+-    category: row.category.trim(),
+-  }
+-}
+-
+-type Labels = Record<
+-  (typeof TEXT_FIELDS)[number] | (typeof LIST_FIELDS)[number],
+-  string
+->
+-
+-function GlossaryRow({
+-  row,
+-  labels,
+-  editable,
+-  onChange,
+-  onRemove,
+-}: {
+-  row: Row
+-  labels: Labels
+-  editable: boolean
+-  onChange: (patch: Partial<Row>) => void
+-  onRemove: () => void
+-}) {
+-  const { t } = useTranslation("collections")
+-  return (
+-    <li className="grid gap-2 rounded-lg border p-3 sm:grid-cols-5">
+-      {TEXT_FIELDS.map((field) => (
+-        <Input
+-          key={field}
+-          aria-label={labels[field]}
+-          placeholder={labels[field]}
+-          value={row[field]}
+-          readOnly={!editable}
+-          onChange={(event) => onChange({ [field]: event.target.value })}
+-        />
+-      ))}
+-      {LIST_FIELDS.map((field) => (
+-        <TagsInput
+-          key={field}
+-          label={labels[field]}
+-          placeholder={labels[field]}
+-          value={row[field]}
+-          disabled={!editable}
+-          onValueChange={(value) => onChange({ [field]: value })}
+-        />
+-      ))}
+-      {editable ? (
+-        <Button
+-          variant="ghost"
+-          size="sm"
+-          className="justify-self-start"
+-          onClick={onRemove}
+-        >
+-          {t("glossary.remove")}
+-        </Button>
+-      ) : null}
+-    </li>
+-  )
+-}
+-
+-function GlossaryEditor({
+-  collectionId,
+-  entries,
+-  editable,
+-}: {
+-  collectionId: string
+-  entries: GlossaryEntry[]
+-  editable: boolean
+-}) {
+-  const { t } = useTranslation("collections")
+-  const { t: tErrors } = useTranslation("errors")
+-  const queryClient = useQueryClient()
+-  const save = useCollectionsGlossaryPut()
+-  const [rows, setRows] = useState(() => entries.map(toRow))
+-  const labels: Labels = {
+-    term: t("glossary.term"),
+-    vietnamese: t("glossary.vietnamese"),
+-    english: t("glossary.english"),
+-    aliases: t("glossary.aliases"),
+-    category: t("glossary.category"),
+-  }
+-
+-  function change(key: number, patch: Partial<Row>) {
+-    setRows((current) =>
+-      current.map((row) => (row.key === key ? { ...row, ...patch } : row))
+-    )
+-  }
+-
+-  function remove(key: number) {
+-    setRows((current) => current.filter((other) => other.key !== key))
+-  }
+-
+-  function saveAll() {
+-    save.mutate(
+-      {
+-        collectionId,
+-        data: rows.filter((row) => row.term.trim() !== "").map(toEntry),
+-      },
+-      {
+-        onSuccess: (saved) => {
+-          queryClient.setQueryData(
+-            getCollectionsGlossaryGetQueryKey(collectionId),
+-            saved
+-          )
+-          toast.add({ type: "success", title: t("glossary.saved") })
+-        },
+-        onError: (error) =>
+-          toast.add({ type: "error", title: apiErrorMessage(error, tErrors) }),
+-      }
+-    )
+-  }
+-
+-  return (
+-    <div className="flex flex-col gap-4">
+-      {rows.length === 0 ? <EmptyRows text={t("glossary.empty")} /> : null}
+-      <ul className="flex flex-col gap-3">
+-        {rows.map((row) => (
+-          <GlossaryRow
+-            key={row.key}
+-            row={row}
+-            labels={labels}
+-            editable={editable}
+-            onChange={(patch) => change(row.key, patch)}
+-            onRemove={() => remove(row.key)}
+-          />
+-        ))}
+-      </ul>
+-      {editable ? (
+-        <RowListActions
+-          addLabel={t("glossary.add")}
+-          saveLabel={t("glossary.save")}
+-          saving={save.isPending}
+-          onAdd={() => setRows((current) => [...current, toRow({ term: "" })])}
+-          onSave={saveAll}
+-        />
+-      ) : null}
+-    </div>
+-  )
+-}
+-
+-/** The glossary is edited as one list and saved whole. */
+-export function GlossaryTab({
+-  collectionId,
+-  editable,
+-}: {
+-  collectionId: string
+-  editable: boolean
+-}) {
+-  const glossary = useCollectionsGlossaryGet(collectionId)
+-  if (glossary.data === undefined) {
+-    return <Spinner />
+-  }
+-  return (
+-    <GlossaryEditor
+-      collectionId={collectionId}
+-      entries={glossary.data}
+-      editable={editable}
+-    />
+-  )
+-}
+diff --git a/frontend/app/features/collections/components/RowListActions.tsx b/frontend/app/features/collections/components/RowListActions.tsx
+index 841453c..622828f 100644
+--- a/frontend/app/features/collections/components/RowListActions.tsx
++++ b/frontend/app/features/collections/components/RowListActions.tsx
+@@ -3,7 +3,7 @@ import { Empty, EmptyDescription, EmptyHeader } from "~/components/ui/empty"
+ 
+ /**
+  * The add and save buttons under a list that is edited row by row and saved
+- * whole, as in the glossary and colloquial tabs. Render it only for editors.
++ * whole, as in the colloquial tab. Render it only for editors.
+  */
+ export function RowListActions({
+   addLabel,
+diff --git a/frontend/app/features/legal/lib/content.ts b/frontend/app/features/legal/lib/content.ts
+index deba19d..bc42a47 100644
+--- a/frontend/app/features/legal/lib/content.ts
++++ b/frontend/app/features/legal/lib/content.ts
+@@ -51,7 +51,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           paragraphs: [
+             "Tài khoản: tên hiển thị, email, số điện thoại nếu bạn thêm, mật khẩu đã băm và liên kết Google nếu bạn đăng nhập bằng Google.",
+             "Hội thoại: câu hỏi, câu trả lời, nguồn đã trích và phản hồi bạn gửi.",
+-            "Nội dung bạn nạp: tài liệu, thuật ngữ và tên gọi dân gian trong các bộ tài liệu của bạn hoặc tổ chức của bạn.",
++            "Nội dung bạn nạp: tài liệu và tên gọi dân gian trong các bộ tài liệu của bạn hoặc tổ chức của bạn.",
+             "Nhật ký hoạt động: các thao tác thay đổi tổ chức và bộ tài liệu (ai làm gì, lúc nào), để thành viên thấy thay đổi của nhau.",
+           ],
+         },
+@@ -100,7 +100,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+           paragraphs: [
+             "Account: display name, email, phone number if you add one, a hashed password and your Google link if you sign in with Google.",
+             "Conversations: your questions, the answers, the cited sources and the feedback you send.",
+-            "Content you upload: documents, glossary terms and colloquial names in your own or your organization's collections.",
++            "Content you upload: documents and colloquial names in your own or your organization's collections.",
+             "Activity log: changes to organizations and collections (who did what, and when), so members can see each other's changes.",
+           ],
+         },
+diff --git a/frontend/app/i18n/resources/en/audit.json b/frontend/app/i18n/resources/en/audit.json
+index 84a9b23..1ce41d5 100644
+--- a/frontend/app/i18n/resources/en/audit.json
++++ b/frontend/app/i18n/resources/en/audit.json
+@@ -49,9 +49,6 @@
+       "updated": "{{actor}} edited the document {{document}} in {{title}}",
+       "deleted": "{{actor}} deleted the document {{document}} from {{title}}"
+     },
+-    "glossary": {
+-      "updated": "{{actor}} updated the glossary of {{title}}"
+-    },
+     "colloquial": {
+       "updated": "{{actor}} updated the colloquial names of {{title}}"
+     },
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index a488ffc..a597fdb 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -20,7 +20,6 @@
+   },
+   "tabs": {
+     "documents": "Documents",
+-    "glossary": "Glossary",
+     "colloquial": "Colloquial names",
+     "releases": "Releases"
+   },
+@@ -41,18 +40,6 @@
+     "updated": "Updated",
+     "delete": "Delete {{title}}"
+   },
+-  "glossary": {
+-    "term": "Term",
+-    "vietnamese": "Vietnamese meaning",
+-    "english": "English meaning",
+-    "aliases": "Other names",
+-    "category": "Category",
+-    "add": "Add a term",
+-    "remove": "Remove row",
+-    "save": "Save glossary",
+-    "saved": "Glossary saved.",
+-    "empty": "No terms yet."
+-  },
+   "colloquial": {
+     "key": "Colloquial name",
+     "aliases": "Other names",
+diff --git a/frontend/app/i18n/resources/vi/audit.json b/frontend/app/i18n/resources/vi/audit.json
+index 12cde5b..c551f71 100644
+--- a/frontend/app/i18n/resources/vi/audit.json
++++ b/frontend/app/i18n/resources/vi/audit.json
+@@ -49,9 +49,6 @@
+       "updated": "{{actor}} đã sửa tài liệu {{document}} trong {{title}}",
+       "deleted": "{{actor}} đã xoá tài liệu {{document}} khỏi {{title}}"
+     },
+-    "glossary": {
+-      "updated": "{{actor}} đã cập nhật thuật ngữ của {{title}}"
+-    },
+     "colloquial": {
+       "updated": "{{actor}} đã cập nhật tên gọi dân gian của {{title}}"
+     },
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index b474ccf..3da98fe 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -20,7 +20,6 @@
+   },
+   "tabs": {
+     "documents": "Tài liệu",
+-    "glossary": "Thuật ngữ",
+     "colloquial": "Tên gọi dân gian",
+     "releases": "Bản phát hành"
+   },
+@@ -41,18 +40,6 @@
+     "updated": "Cập nhật",
+     "delete": "Xoá {{title}}"
+   },
+-  "glossary": {
+-    "term": "Thuật ngữ",
+-    "vietnamese": "Nghĩa tiếng Việt",
+-    "english": "Nghĩa tiếng Anh",
+-    "aliases": "Tên khác",
+-    "category": "Phân loại",
+-    "add": "Thêm thuật ngữ",
+-    "remove": "Xoá dòng",
+-    "save": "Lưu thuật ngữ",
+-    "saved": "Đã lưu thuật ngữ.",
+-    "empty": "Chưa có thuật ngữ nào."
+-  },
+   "colloquial": {
+     "key": "Tên gọi dân gian",
+     "aliases": "Cách gọi khác",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..032d7d3 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -327,7 +327,6 @@
+           "document.created",
+           "document.updated",
+           "document.deleted",
+-          "glossary.updated",
+           "colloquial.updated",
+           "user.disabled",
+           "user.enabled",
+@@ -1509,62 +1508,6 @@
+         "title": "FeedbackView",
+         "type": "object"
+       },
+-      "GlossaryEntry": {
+-        "additionalProperties": false,
+-        "description": "One row of ``data/sources/term_glossary.json``.",
+-        "properties": {
+-          "aliases": {
+-            "items": {
+-              "type": "string"
+-            },
+-            "title": "Aliases",
+-            "type": "array"
+-          },
+-          "case_sensitive": {
+-            "default": false,
+-            "title": "Case Sensitive",
+-            "type": "boolean"
+-          },
+-          "category": {
+-            "default": "",
+-            "title": "Category",
+-            "type": "string"
+-          },
+-          "confidence": {
+-            "default": "",
+-            "title": "Confidence",
+-            "type": "string"
+-          },
+-          "english_expansions": {
+-            "items": {
+-              "type": "string"
+-            },
+-            "title": "English Expansions",
+-            "type": "array"
+-          },
+-          "source": {
+-            "default": "",
+-            "title": "Source",
+-            "type": "string"
+-          },
+-          "term": {
+-            "title": "Term",
+-            "type": "string"
+-          },
+-          "vietnamese_expansions": {
+-            "items": {
+-              "type": "string"
+-            },
+-            "title": "Vietnamese Expansions",
+-            "type": "array"
+-          }
+-        },
+-        "required": [
+-          "term"
+-        ],
+-        "title": "GlossaryEntry",
+-        "type": "object"
+-      },
+       "HealthResponse": {
+         "description": "Health of the service and of each dependency check.",
+         "properties": {
+@@ -6587,182 +6530,6 @@
+         ]
+       }
+     },
+-    "/api/v1/collections/{collection_id}/glossary": {
+-      "get": {
+-        "operationId": "collections:glossary.get",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "collection_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Collection Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "items": {
+-                    "$ref": "#/components/schemas/GlossaryEntry"
+-                  },
+-                  "title": "Response Collections:Glossary.Get",
+-                  "type": "array"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Collections:Glossary.Get",
+-        "tags": [
+-          "documents"
+-        ]
+-      },
+-      "put": {
+-        "operationId": "collections:glossary.put",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "collection_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Collection Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "requestBody": {
+-          "content": {
+-            "application/json": {
+-              "schema": {
+-                "items": {
+-                  "$ref": "#/components/schemas/GlossaryEntry"
+-                },
+-                "title": "Body",
+-                "type": "array"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "items": {
+-                    "$ref": "#/components/schemas/GlossaryEntry"
+-                  },
+-                  "title": "Response Collections:Glossary.Put",
+-                  "type": "array"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Collections:Glossary.Put",
+-        "tags": [
+-          "documents"
+-        ]
+-      }
+-    },
+     "/api/v1/collections/{collection_id}/publish": {
+       "post": {
+         "operationId": "collections:publish",

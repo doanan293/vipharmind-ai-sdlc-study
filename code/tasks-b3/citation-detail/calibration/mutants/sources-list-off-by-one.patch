@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/chat/components/SourcesList.tsx b/frontend/app/features/chat/components/SourcesList.tsx
+index 8b07b7d..bd165db 100644
+--- a/frontend/app/features/chat/components/SourcesList.tsx
++++ b/frontend/app/features/chat/components/SourcesList.tsx
+@@ -16,7 +16,7 @@ export function SourcesList({ sources, onSelect }: SourcesListProps) {
+   const cards = useMemo(
+     () =>
+       sources.map((source) => ({
+-        index: source.index,
++        index: source.index - 1,
+         source: source.source,
+         title: `${source.title} › ${source.section}`,
+         stale: !source.isCurrent,

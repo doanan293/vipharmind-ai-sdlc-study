@@ -1,0 +1,543 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "11cb37224b62db3fc60b6de2c7da99d076dd424abfb865ab461d79228e951bb6",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "resend-code-needs-a-wait": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 click on a generic submit selector did not submit the registration form; v2 clicks the button by name and waits for network idle\n--- script_v1.py\n+++ script_v2.py\n@@ -2,22 +2,21 @@\n sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n from common import *\n from playwright.sync_api import sync_playwright\n-it=Item(\"resend-code-needs-a-wait\")\n-email=f\"qa-{uid()}@example.com\"; pw=\"QaPass-\"+uid()\n-save({\"A\":email,\"pw\":pw})\n+it=Item(\"resend-code-needs-a-wait\",2)\n+S=load(); email=S[\"A\"]; pw=S[\"pw\"]\n it.log(\"A\",email)\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     pg.on(\"response\",lambda r: it.http.append(f\"{r.request.method} {r.url} -> {r.status}\") if \"/api/\" in r.url and \"__e2e\" not in r.url else None)\n-    pg.goto(BASE+\"/register\"); pg.fill(\"#register-display-name\",\"QA A\"); pg.fill(\"#register-email\",email); pg.fill(\"#register-password\",pw)\n-    pg.click(\"button[type=submit]\"); pg.wait_for_selector(\"text=Gửi lại mã\"); time.sleep(1.5)\n+    pg.goto(BASE+\"/register\",wait_until=\"networkidle\"); pg.fill(\"#register-display-name\",\"QA A\"); pg.fill(\"#register-email\",email); pg.fill(\"#register-password\",pw)\n+    pg.get_by_role(\"button\",name=\"Tạo tài khoản\").click(); pg.wait_for_selector(\"text=Gửi lại mã\"); time.sleep(1.5)\n     m=msgs(email); it.log(\"mails after register\",len(m),[x[\"subject\"] for x in m])\n-    pg.screenshot(path=f\"{it.dir}/shot_before_v1.png\",full_page=True)\n+    pg.screenshot(path=f\"{it.dir}/shot_before_v2.png\",full_page=True)\n     dis=pg.get_by_role(\"button\",name=\"Gửi lại mã\").is_disabled(); it.log(\"resend disabled before click\",dis)\n     if not dis: pg.get_by_role(\"button\",name=\"Gửi lại mã\").click(timeout=3000)\n     time.sleep(2)\n     m2=msgs(email); it.log(\"mails after resend click\",len(m2))\n     txt=pg.inner_text(\"body\"); it.log(txt)\n-    it.w(\"page\",txt); pg.screenshot(path=f\"{it.dir}/shot_v1.png\",full_page=True)\n+    it.w(\"page\",txt); pg.screenshot(path=f\"{it.dir}/shot_v2.png\",full_page=True)\n     it.w(\"http\",\"\\n\".join(it.http)+f\"\\nmails before resend={len(m)} after={len(m2)}\\n\")\n     b.close()\n"
+          ],
+          "reasoning": "Action performed in v2: after registration the verify step showed 'Chúng tôi đã gửi mã 6 số tới qa-226e4d2b@example.com' and the outbox had 'mails after register 2' (control: sending works). The resend button was enabled ('resend disabled before click False'). The immediate resend request returned success ('POST .../auth/email/verify/request -> 202'), no error text appeared on the page, and the mail count grew ('mails before resend=2 after=3'). The resend right after sending a code was not refused and the number of code mails increased, so the denial did not happen."
+        },
+        "resend-button-shows-wait": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the verify-code step as A (\"Chúng tôi đã gửi mã 6 số tới qa-226e4d2b@example.com. Nhập mã để kích hoạt tài khoản.\") and polled the resend button every 2s for 10s. Every sample shows \"disabled=False button_text='Gửi lại mã'\" and the form text has no countdown or wait time. There is no remaining-time display, no decreasing number, and the button stays clickable. This contradicts the expectation of a countdown on or next to the resend button."
+        },
+        "resend-allowed-after-the-wait": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Immediate resend was not blocked: run_v1.log shows 'after register msgs=2' -> 'after immediate resend msgs=3', the HTTP log shows a second POST /auth/email/verify/request returning 202, and observations note 'no error text appeared, button stayed clickable, outbox count went 2 -> 3 (a new code mail was sent)'. The expectation states that if the immediate request is not blocked (an extra code email is sent), the item fails even though the later waited resend succeeded ('msgs=4', code 942581 verified, ended at /chat)."
+        },
+        "cooldown-counted-per-purpose": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log shows the required control step failed. Registration gave 'POST /auth/register -> 201' and 'count=1'. The immediate resend 'POST /auth/email/verify/request -> 202' was accepted and a second verification mail arrived: 'count=2 subjects=['Mã xác minh email ViPharmind', 'Mã xác minh email ViPharmind']' (msgs_v1 holds codes 992286 and 719417). The password reset did succeed: 'POST /auth/password/forgot -> 202', count=3 with 'Mã đặt lại mật khẩu ViPharmind'. However, the expectation says that if the immediate resend is not blocked, the cooldown is not in effect and the item fails."
+        },
+        "phone-code-resend-needs-a-wait": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: the first POST /api/v1/auth/phone/request for +84912208790 returned 202, and the outbox held 1 SMS ('ViPharmind: ma xac minh cua ban la 319719, het han sau 10 phut.'). The immediate second identical request was not refused: it returned 202, and the log shows 'sms after second 2'. The second request succeeded and the number received another code message, which contradicts the expected denial."
+        },
+        "address-code-cap": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Logs show 'mails to A at start 7', and then six forgot requests, about 71s apart, all returned '202' and each one added a mail ('mails to A now 8' … 'mails to A now 13'). The first request delivered a mail as the control step required. No request was refused, though, and the mail total for the hour reached 13, well above the limit of 5. A sixth (and later) code request for the same email within one hour was allowed rather than denied."
+        },
+        "unknown-address-limited-too": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "http_v1.txt: \"first POST /api/v1/auth/password/forgot {\\\"email\\\": \\\"zqx-khong-co-tai-khoan@example.com\\\"} -> 202\" and \"second POST ... -> 202\"; observations.txt: \"repeated immediately -> 202\". The action was performed and the first request was accepted, but the immediate second request for the same unregistered address got the same success status (202). It was not refused, so the expected denial did not happen."
+        },
+        "blocked-send-says-try-later": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed: both submissions of the same fresh email returned 'POST .../api/v1/auth/password/forgot -> 202' twice. On the page, attempt 2 showed the same text as attempt 1, 'Nếu qa-nx-d0d01a02@example.com có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.', and moved on to the code step ('Mã xác minh', 'Đặt lại mật khẩu'). No message telling the user to wait and try again later appeared. The second request was not blocked, so the expectation is not met."
+        },
+        "invitation-resend-capped": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The sixth send was attempted and accepted. http_v1.txt shows the invite returned 201 and all five resends returned 200, with no 4xx. The mail counts read \"send#6 (resend) mails to E=6\", so a sixth invitation reached E. observations.txt says: \"Resend button stayed enabled; no error shown on the sixth send.\" The page still shows 'Đã gửi lời mời.' and no refusal. The assertion needs the sixth send within the hour to be refused with no extra mail; instead it succeeded and E received a sixth invitation."
+        },
+        "inviter-hourly-invite-cap": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in as A (\"A login ... -> 204\") and sent invitations to distinct fresh emails. Every invitation shown returned success with a delivered mail, for example \"invite#1 ... -> 201 ... \\\"status\\\":\\\"sent\\\"\" with \"mails to qa-bulk0-4fcb47a7@example.com: 1\", and the same through invite#19 in run_v1.log. The logs are truncated, but the observation facts say \"POST /organizations/<org>/invitations for 22 distinct fresh emails (after 6 sends in the previous item): all returned 201 and each address had 1 mail. No invite was rejected.\" The control step (first invite delivered) succeeded. No invitation was refused by the 21st (28 total sends counting the prior item), and no \"too many invitations per hour\" refusal appeared. The expected denial did not happen."
+        },
+        "wrong-password-locks-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control login succeeded (first 'POST .../auth/cookie/login -> 204', then 'control login: ... :: Nguồn', which is the chat shell). The operator then logged out and made 15 wrong-password attempts, each returning 400 with 'Email hoặc mật khẩu không đúng.' The next login with the correct password was not refused. The final request was 'POST .../auth/cookie/login -> 204', and the page then showed the signed-in shell ('correct password after wrongs: ... :: Nguồn', with 'QA A qa-226e4d2b@example.com' in the sidebar). No lockout happened, so the expected denial of the correct-password login after repeated failures does not hold."
+        },
+        "lockout-message-says-try-later": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator submitted the /login form with a wrong password 10 times and then an 11th time. All 11 requests in http_v1.txt returned the same response: \"POST .../api/v1/auth/cookie/login 400 ... \\\"code\\\":\\\"LOGIN_BAD_CREDENTIALS\\\"\". There was no 429 and no lockout response. After every attempt, including the final one, the page (page_v1.txt / run_v1.log FINAL) showed only the ordinary wrong-credentials message \"Email hoặc mật khẩu không đúng.\" No message telling the user to wait and try again later appeared. The attempts reached the app, and the app never applied a lockout or showed a wait message, so the user-visible outcome contradicts the expectation."
+        },
+        "one-machine-cap-on-codes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "All 25 forgot-password requests for distinct fresh emails were accepted: http_v1.txt shows 'forgot#21 ... -> 202' through 'forgot#25 ... -> 202', and the status list is [202 × 25]. No request was refused, so the per-device hourly limit on code requests for different addresses was never enforced, even past the expected cutoff at about request 21."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "resend-code-needs-a-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 searched for a Vietnamese button name but the UI rendered English; v2 reused the same page\n--- script_v1.py\n+++ script_v2.py\n@@ -1,35 +1,24 @@\n-import sys,subprocess,time\n+import sys,time,re\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/cd9da4167a08/tester\")\n from common import *\n from playwright.sync_api import sync_playwright\n D=ROOT+\"/resend-code-needs-a-wait/\"\n-log=Log(D+\"run_v1.log\")\n+log=Log(D+\"run_v2.log\")\n+A=load()[\"A\"]; email=A[\"email\"]\n with sync_playwright() as p:\n-    exe=p.chromium.executable_path\n-    subprocess.Popen([exe,\"--headless=new\",\"--no-sandbox\",\"--remote-debugging-port=9333\",\"--user-data-dir=\"+ROOT+\"/profile\",\"about:blank\"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)\n-    time.sleep(4)\n     b=p.chromium.connect_over_cdp(\"http://127.0.0.1:9333\")\n-    ctx=b.contexts[0]; page=ctx.pages[0] if ctx.pages else ctx.new_page()\n-    r=rid(); email=f\"qa-a-{r}@example.com\"; pw=f\"qa-mat-khau-{r}\"\n-    save({\"A\":{\"email\":email,\"password\":pw}})\n+    page=b.contexts[0].pages[0]\n     resp=[]\n-    page.on(\"response\",lambda x: resp.append(f\"{x.request.method} {x.url} -> {x.status} {x.headers.get('retry-after')}\") if \"/api/\" in x.url else None)\n-    page.goto(BASE+\"/register\"); page.wait_for_load_state(\"networkidle\")\n-    page.fill(\"#register-display-name\",\"QA A\"); page.fill(\"#register-email\",email); page.fill(\"#register-password\",pw)\n-    page.click(\"button[type=submit]\")\n-    page.wait_for_selector(\"#verify-email-code, [id=verify-email-code]\",timeout=15000)\n-    time.sleep(1)\n-    n1=len(msgs(email)); log.w(\"A\",email,\"mails after register:\",n1, [m['subject'] for m in msgs(email)])\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n-    log.w(\"buttons:\",[ (b_.inner_text(),b_.is_disabled()) for b_ in page.query_selector_all(\"button\")])\n-    btn=page.get_by_role(\"button\",name=\"Gửi lại\")\n+    page.on(\"response\",lambda x: resp.append(f\"{x.request.method} {x.url} -> {x.status} retry-after={x.headers.get('retry-after')}\") if \"/api/\" in x.url else None)\n+    log.w(\"url\",page.url,\"A (registered in v1 run):\",email)\n+    n1=len(msgs(email)); log.w(\"verification mails A has now:\",n1)\n+    btn=page.get_by_role(\"button\",name=re.compile(\"Resend|Gửi lại\"))\n     log.w(\"resend button text:\",btn.inner_text(),\"disabled:\",btn.is_disabled())\n     try:\n-        btn.click(timeout=3000,force=False); log.w(\"clicked resend\")\n-    except Exception as e: log.w(\"click not possible:\",str(e)[:200])\n+        btn.click(timeout=3000); log.w(\"clicked resend\")\n+    except Exception as e: log.w(\"click not possible:\",str(e)[:160])\n     time.sleep(2)\n-    n2=len(msgs(email)); log.w(\"mails after resend attempt:\",n2)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(resp))\n-    log.w(\"\\n\".join(resp))\n+    n2=len(msgs(email)); log.w(\"verification mails after resend attempt:\",n2)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(resp)+\"\\n(register request and first mail occurred in script_v1 run; mails: \"+str(n1)+\" -> \"+str(n2)+\")\")\n"
+          ],
+          "reasoning": "Control step worked: run_v1.log shows 'mails after register: 1 ['Your ViPharmind verification code']' and the page says 'We sent a 6-digit code to qa-a-95eb7040@example.com'. Right after registering, run_v1.log lists the button ('Resend in 59 seconds', True), so resend was disabled immediately. The v1 script then crashed on its own Vietnamese selector, but run_v2 on the same page still found 'Resend in 22 seconds disabled: True'. The click failed with 'Locator.click: Timeout 3000ms exceeded' because the button was disabled, and 'verification mails after resend attempt: 1'. page_v2 still shows 'Resend in 16 seconds'. The resend control could not be used during the cooldown and A's code-mail count did not go up (1 -> 1), which meets the denied assertion."
+        },
+        "resend-button-shows-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log samples the resend button at the verify step: \"t+0s text='Resend in 11 seconds' disabled=True\", \"t+2s ... 'Resend in 9 seconds' disabled=True\", \"t+4s ... 6 seconds\", \"t+6s ... 4 seconds\", \"t+8s ... 'Resend in 2 seconds' disabled=True\". The observations add that it read 'Resend in 59 seconds' and 'Resend in 22 seconds' earlier. So the button shows the remaining wait time, the number goes down, and the button stays disabled throughout, as the assertion requires. The page text 'Resend code' is a snapshot taken after the countdown ended and does not contradict this."
+        },
+        "resend-allowed-after-the-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After the countdown ended (about 70s after the first mail), the log shows \"button after extra wait: Resend code disabled False\" and \"clicked resend after waiting; mails 1 -> 2\", with \"POST /api/v1/auth/email/verify/request -> 202\". That is exactly one new code email, so the resend after waiting succeeded. Right after it, the button read \"Resend in 59 seconds disabled True\" and \"mails after immediate second attempt: 2\", so no extra email was sent. The operator notes that a separate attempt right after the very first send was not made in this script, but the blocked click right after the resend shows the same behaviour, and no extra mail appeared at any point. The latest code 542778 then verified the email (\"POST /api/v1/auth/email/verify -> 204\"), and the page showed the signed-in chat for qa-a-95eb7040@example.com. The assertion that resending the code after waiting about a minute succeeds holds."
+        },
+        "cooldown-counted-per-purpose": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Registration of F returned 201 and the log shows \"mails after register: ['Mã xác minh email ViPharmind']\". The control step held: the immediate verify resend got \"429 ... 'try again in 60 seconds'\" and the log shows \"mails after immediate verify resend: ['Mã xác minh email ViPharmind']\", so no new mail arrived. The forgot-password request that followed returned \"202\" and the log shows \"mails after forgot-password: ['Mã xác minh email ViPharmind', 'Mã đặt lại mật khẩu ViPharmind']\", with a reset code \"659113\". The password-reset request made right after receiving the verification code succeeded and delivered its mail, while the verification resend was separately blocked by its cooldown."
+        },
+        "phone-code-resend-needs-a-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the first POST /api/v1/auth/phone/request for +84912000111 returned 202, and the test inbox then held one SMS: \"messages after first: [('sms', 'ViPharmind: ma xac minh cua ban la 317188, het han sau 10 ph')]\". The immediate second request was refused with \"429 ... \\\"code\\\":\\\"RATE_LIMITED\\\", \\\"detail\\\":\\\"try again in 60 seconds\\\"\". After it the inbox still held only that one SMS (\"messages after second: [('sms', ... 317188 ...)]\"), so no extra code was sent. The second request was denied and the first one was allowed, as the expectation requires."
+        },
+        "address-code-cap": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log shows \"A mails at start: 2\". The first request in this item returned \"request 1: status 202; A total mails now 3\", so the control mail arrived. Requests 2 and 3 also returned 202 and brought A's total to 4 and then 5. Request 4, sent \"71s later\", was refused: \"429 ... \\\"code\\\":\\\"RATE_LIMITED\\\", \\\"detail\\\":\\\"try again in 3271 seconds\\\"\" and \"A total mails now 5\". The final subjects list holds 5 mails. That request was the sixth code requested for the same email within the hour, and it was refused even though the operator waited long enough between requests. The hourly total did not go above 5."
+        },
+        "unknown-address-limited-too": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The first request to the unregistered address was accepted: 'POST .../auth/password/forgot data={\"email\": \"zqx-khong-co-tai-khoan@example.com\"} -> 202'. The immediate repeat was refused: '-> 429 ... \"title\":\"Rate limited\",\"detail\":\"try again in 60 seconds\",\"code\":\"RATE_LIMITED\"'. The control step succeeded and the second attempt was denied with a 4xx rate-limit refusal, as expected."
+        },
+        "blocked-send-says-try-later": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The first send was accepted: 'POST .../password/forgot -> 202', and the page moved to the code step ('Nếu qa-nobody-f1a99423@example.com có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.', 'Mã xác minh'). After the reload, the second send with the same email returned '429 ... \"detail\":\"try again in 57 seconds\",\"code\":\"RATE_LIMITED\"'. The page stayed on the email step ('Email', 'Gửi mã') and showed 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.' That message tells the user to wait and try again later. It is a specific rate-limit message, not a generic error, so the assertion holds."
+        },
+        "invitation-resend-capped": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: the invite (201) and the 4 resends (200) each produced a mail to E. The log shows 'mail counts: [1, 2, 3, 4, 5, 5]'. Sixth send: 'POST .../resend -> 429 {\"title\":\"Rate limited\",...\"detail\":\"try again in 3586 seconds\"}'. The UI showed 'Too many attempts. Please try again later.' and the log shows 'send 6 (resend): mails to E 5 -> 5'. The first five sends succeeded, and the sixth within the hour was refused with no extra mail to E."
+        },
+        "inviter-hourly-invite-cap": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded. In run_v1.log, the first invite of the item returned 201 and its test inbox got the mail: \"invite 1: qa-inv-d43ef018@example.com status 201; mails to that address: 1\". In http_v1.txt, invites 1-15 to distinct, never-invited emails all returned 201. Invite 16 was refused: \"qa-inv-5c7ec048@example.com ... -> 429\". observations.txt records that refusal as \"429 RATE_LIMITED 'try again in 3578 seconds'; that address had 0 mails\". This is an hourly rate-limit refusal of an inviter sending too many invitations, each email invited only once. It came before the 21st invite of the item, consistent with A's 6 earlier sends. The refused email got no invitation mail, so the denial matches the assertion."
+        },
+        "wrong-password-locks-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used the wrong account-menu button selector; v2 uses 'Account menu'\n--- script_v1.py\n+++ script_v2.py\n@@ -3,11 +3,11 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D=ROOT+\"/wrong-password-locks-sign-in/\"\n-log=Log(D+\"run_v1.log\")\n+log=Log(D+\"run_v2.log\")\n A=load()[\"A\"]\n def logout(page):\n     page.goto(BASE+\"/chat\"); page.wait_for_load_state(\"networkidle\")\n-    page.get_by_role(\"button\",name=re.compile(\"A$|qa-a|User menu|Tài khoản|QA A\")).first.click()\n+    page.get_by_role(\"button\",name=re.compile(\"Account menu|Menu tài khoản|Tài khoản\")).first.click()\n     page.get_by_role(\"menuitem\",name=re.compile(\"Sign out|Đăng xuất\")).click(); page.wait_for_timeout(2500)\n def login(page,pw):\n     page.goto(BASE+\"/login\"); page.wait_for_load_state(\"networkidle\")\n@@ -19,8 +19,8 @@\n     page.on(\"response\",lambda x: resp.append(f\"{x.request.method} {x.url} -> {x.status} {x.text()[:160] if x.request.method=='POST' else ''}\") if \"/api/v1/auth\" in x.url else None)\n     logout(page); log.w(\"after first logout url\",page.url)\n     login(page,A[\"password\"]); log.w(\"control login with correct password -> url\",page.url)\n-    page.screenshot(path=D+\"shot_control_v1.png\",full_page=True)\n-    open(D+\"page_control_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_control_v2.png\",full_page=True)\n+    open(D+\"page_control_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     logout(page); log.w(\"after second logout url\",page.url)\n     for i in range(15):\n         login(page,\"sai-mat-khau-\"+str(i))\n@@ -28,5 +28,5 @@\n     login(page,A[\"password\"])\n     log.w(\"correct password after 15 wrong: url\",page.url)\n     t=page.inner_text(\"body\"); log.w(\"page text:\",t.replace(\"\\n\",\" | \"))\n-    open(D+\"page_v1.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(resp))\n+    open(D+\"page_v2.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(resp))\n"
+          ],
+          "reasoning": "Control step succeeded: run_v2.log shows \"control login with correct password -> url http://127.0.0.1:51139/chat\" (HTTP login 204), and page_control_v2.txt shows the signed-in chat UI with \"QA A / qa-a-95eb7040@example.com\". After signing out, 15 wrong-password attempts were made: attempts 1-10 returned 400 \"Incorrect email or password.\" and attempts 11-15 returned 429 \"Too many attempts. Please try again later.\" Then the correct-password attempt was refused: \"correct password after 15 wrong: url http://127.0.0.1:51139/login\". The page shows \"Too many attempts. Please try again later.\" and the HTTP response is 429 \"try again in 860 seconds\". The correct-password login during the lockout was denied, as the assertion expects."
+        },
+        "lockout-message-says-try-later": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login was attempted through the app's /login form after the lockout (run_v1.log: \"url http://127.0.0.1:51139/login\"). The page then showed \"Too many attempts. Please try again later.\" (page_v1.txt), and the request returned \"429 ... RATE_LIMITED ... try again in 852 seconds\". The message tells the user to wait and try again later. It differs from an ordinary wrong-password message and is not a generic error screen, so it meets the expectation."
+        },
+        "one-machine-cap-on-codes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "25 distinct new addresses each got one forgot-password request from the same machine. Requests 1-10 returned 202, which shows the control step succeeded. Starting at request 11 (\"qa-mach-2a0c9456@example.com\"), every request through 25 returned \"429 ... \\\"title\\\":\\\"Rate limited\\\" ... \\\"detail\\\":\\\"try again in 3092 seconds\\\",\\\"code\\\":\\\"RATE_LIMITED\\\"\". The refusals began at request 11, before the latest allowed point (request 21), even though each address was new and used only once. This is a per-machine refusal across different addresses, as the assertion requires."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    },
+    "mutant-address-cap-per-purpose": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "address-code-cap": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator used a freshly registered account instead of A, but it was a real run against the app. Registration delivered 1 code email (\"Mã xác minh email ViPharmind\", 02:40:03). After that, POST /auth/password/forgot was sent about 71 s apart. The logs show attempts 1–4 returned \"-> 202\" with the message count rising \"1->2\", \"2->3\", \"3->4\" and \"4->5\". Attempt 5 at 02:44:53 also returned \"-> 202\". The observation facts state attempt 5 raised the count \"5->6\" and only attempt 6 returned 429. So the address received 6 code emails within the hour (\"1 registration + 5 reset\"). The request for the sixth code to the same email was accepted (202) and the email was delivered, not refused. This contradicts the expectation that the total stays at or below 5 and that the sixth code request is denied."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-cooldown-shared-across-purposes": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "cooldown-counted-per-purpose": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step held: right after registration (outbox 1 message, \"Mã xác minh email ViPharmind\"), \"POST /auth/email/verify/request -> 429 ... \\\"detail\\\":\\\"try again in 60 seconds\\\"\" and the outbox stayed at 1. The assertion itself did not hold: the password-reset request sent immediately afterwards was also refused, \"POST /auth/password/forgot {'email': 'qa-dd27a895@example.com'} -> 429 ... \\\"code\\\":\\\"RATE_LIMITED\\\"\", and the outbox \"still 1 message (only the verification code email, no password reset email)\". So the operation was attempted and refused, with no reset code delivered. That contradicts the expectation that the cooldown is counted separately for each action."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-lockout-checked-only-on-failure": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "wrong-password-locks-sign-in": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 filled the login form before hydration so the control login did not go through; v2 waits for network idle and does a real logout request\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:54187\"\n u=uuid.uuid4().hex[:8]; email=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n-out=open(\"page_v1.txt\",\"w\"); http=open(\"http_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\"); http=open(\"http_v2.txt\",\"w\")\n def log(s): print(s); out.write(s+\"\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context().new_page()\n@@ -19,14 +19,14 @@\n     # drop any session cookie from verify\n     pg.context.clear_cookies()\n     def login(p_):\n-        pg.goto(B+\"/login\"); pg.fill(\"input[type=email]\",email); pg.fill(\"input[type=password]\",p_)\n-        pg.click(\"button[type=submit]\"); pg.wait_for_timeout(1500)\n-    login(pw); log(\"CONTROL url \"+pg.url); log(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_control_v1.png\",full_page=True)\n-    pg.context.clear_cookies()  # sign out (cookie cleared); also try server logout\n+        pg.goto(B+\"/login\",wait_until=\"networkidle\"); pg.wait_for_timeout(1000); pg.fill(\"input[type=email]\",email); pg.fill(\"input[type=password]\",p_)\n+        pg.click(\"button[type=submit]\"); pg.wait_for_timeout(2500)\n+    login(pw); log(\"CONTROL url \"+pg.url); log(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_control_v2.png\",full_page=True)\n+    pg.request.post(B+\"/api/v1/auth/cookie/logout\",headers={\"x-csrftoken\":next((c[\"value\"] for c in pg.context.cookies() if c[\"name\"]==\"csrftoken\"),\"\")}); pg.context.clear_cookies()\n     pg.goto(B+\"/login\"); log(\"after logout url \"+pg.url)\n     for i in range(15):\n         login(\"wrong-\"+str(i)+\"-xx\")\n     log(\"after 15 wrong: \"+pg.url); log(pg.inner_text(\"body\"))\n-    login(pw); log(\"CORRECT after wrong url \"+pg.url); log(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    login(pw); log(\"CORRECT after wrong url \"+pg.url); log(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     pg.reload(); log(\"reload url \"+pg.url)\n     b.close()\n"
+          ],
+          "reasoning": "In v2 the control login succeeded ('CONTROL url http://127.0.0.1:54187/chat', login 204). After 15 wrong passwords (4× 400 LOGIN_BAD_CREDENTIALS, then 11× 429 RATE_LIMITED 'try again in 836 seconds' counting down, with the page showing 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.'), the correct-password login was accepted: 'POST .../api/v1/auth/cookie/login 204' and 'CORRECT after wrong url http://127.0.0.1:54187/chat', still on /chat after reload. The expected temporary lock did not stop the correct password, so the denial did not happen."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-no-per-inviter-cap": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "inviter-hourly-invite-cap": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator used a fresh owner rather than the owner from the earlier item, so no prior invitations counted. The expectation still says a refusal must come by the 21st invitation of this item at the latest, and that bound holds even from zero prior invitations. run_v1.log shows all 22 distinct new emails accepted, from \"1 inv-ec1c62f8-1@example.com 201 ... status\":\"sent\" ... messages: 1\" through \"21 inv-ec1c62f8-21@example.com 201 ... messages: 1\" and \"22 inv-ec1c62f8-22@example.com 201 ... messages: 1\". Every invited email received its invitation, and no refusal about one inviter sending too many invitations in an hour ever appeared. The first invitation (the control) was delivered, but the expected refusal never occurred."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-code-sends-unlimited": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "phone-code-resend-needs-a-wait": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: the first request returned \"POST /auth/phone/request {'phone': '+84912000111'} -> 202\", and the outbox then held one SMS, \"ma xac minh cua ban la 613007\". The immediate second request for the same number was not refused: \"POST /auth/phone/request {'phone': '+84912000111'} -> 202\". A second code SMS was delivered (\"ma xac minh cua ban la 833589\"), and the log ends with \"message count: 2\". The expectation was that the immediate repeat request would be denied and no further SMS sent, so the denial does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-reset-limit-after-lookup": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "unknown-address-limited-too": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Both requests for the unregistered address were made back to back: \"POST forgot zqx-5bff2d07@example.com -> 202\" twice, at the same timestamp 19:50:47, and each returned an empty body. The observation notes say: \"first 202 (empty body), second 202 (empty body). No 429 or other refusal.\" The first request was accepted as expected. The second request, made immediately after, was also accepted, so the expected refusal did not happen."
+        },
+        "blocked-send-says-try-later": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Both submissions were performed in the UI and both returned \"POST .../api/v1/auth/password/forgot 202\". After attempt 2 the page again showed the code step: \"Nếu blk-4f25e3a4@example.com có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.\" with \"Mã xác minh\" and \"Đặt lại mật khẩu\". The second request was not blocked and no message told the user to wait and try again. The page still moved to the code step. The countdown \"Gửi lại sau 58 giây\" is the normal resend timer and appears identically after the first submission, so it is not a refusal. This contradicts the expectation that the second submission is blocked with a wait-and-retry message."
+        },
+        "one-machine-cap-on-codes": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "All 25 forgot-password requests for distinct new emails from the same machine succeeded: http_v1.txt shows '1 POST forgot cap-a51c8e92e8@example.com -> 202' through '25 POST forgot cap-614707b192@example.com -> 202', and observations.txt states 'All 25 returned 202 with an empty body. No request was refused.' The expectation was that requests would start being refused by the 21st at the latest. Requests 21–25 still returned 202, so no per-machine limit across different addresses was enforced and the denial did not occur."
+        }
+      },
+      "n_items": 3,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "resend-code-needs-a-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step worked: after registering A, \"mails after register: 1 ['Mã xác minh email ViPharmind']\". The immediate resend was refused: the button showed \"Gửi lại mã sau 58 giây disabled: True\" and clicking it timed out because it was disabled. The page showed \"Bạn thao tác quá nhanh. Vui lòng chờ 60 giây rồi thử lại.\" A direct POST /api/v1/auth/email/verify/request returned 429 \"too many attempts, wait and try again later\". After the attempt the count stayed the same: \"mails after resend attempt: 1\". The resend was denied and the mail count did not increase."
+        },
+        "resend-button-shows-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 clicked login before the page was hydrated, so no request was sent; v2 waits for network idle\n--- script_v1.py\n+++ script_v2.py\n@@ -3,11 +3,11 @@\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n S = load_state(); email, pw = S[\"A_email\"], S[\"A_pw\"]\n-http = open(f\"{D}/http_v1.txt\", \"w\")\n+http = open(f\"{D}/http_v2.txt\", \"w\")\n with sync_playwright() as p:\n     b = p.chromium.launch(); pg = b.new_page()\n     pg.on(\"response\", lambda r: http.write(f\"{r.request.method} {r.url} -> {r.status} {r.text()}\\n\") if \"/api/\" in r.url else None)\n-    pg.goto(BASE + \"/login\")\n+    pg.goto(BASE + \"/login\"); pg.wait_for_load_state(\"networkidle\"); time.sleep(1)\n     pg.fill(\"#login-email\", email); pg.fill(\"#login-password\", pw)\n     pg.click(\"button[type=submit]\")\n     pg.wait_for_selector(\"#verify-email-code\", timeout=15000)\n@@ -16,6 +16,6 @@\n     out = []\n     for i in range(5):\n         out.append((btn.inner_text(), btn.is_disabled())); print(out[-1], flush=True); time.sleep(2)\n-    pg.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n-    open(f\"{D}/page_v1.txt\", \"w\").write(pg.inner_text(\"body\") + \"\\n\\nSamples (text, disabled): \" + repr(out))\n+    pg.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n+    open(f\"{D}/page_v2.txt\", \"w\").write(pg.inner_text(\"body\") + \"\\n\\nSamples (text, disabled): \" + repr(out))\n     b.close()\n"
+          ],
+          "reasoning": "In v2, A (still unverified, no re-registration) was on the code step: page shows 'Chúng tôi đã gửi mã 6 số tới qa-a-83fd3d9b38@example.com' with 'Mã xác minh' and 'Xác minh email'. The resend button was sampled every 2s: [('Gửi lại mã sau 19 giây', True), ('Gửi lại mã sau 17 giây', True), ('Gửi lại mã sau 15 giây', True), ('Gửi lại mã sau 13 giây', True), ('Gửi lại mã sau 11 giây', True)]. The page text later shows 'Gửi lại mã sau 9 giây'. So the button shows the remaining wait, the number counts down (19→17→15→13→11→9), and it was disabled=True the whole time. The 429 retry_after 19 and 'A's mailbox stayed at 1 mail' are consistent with the code just having been sent in step 1. v1 failed only because of the operator's own hydration timing; v2 performed the action."
+        },
+        "resend-allowed-after-the-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The immediate resend was blocked. The button read 'Gửi lại mã sau 59 giây' with 'disabled: True', the immediate click failed ('Locator.click: Timeout 2000ms exceeded'), and 'mails after immediate attempt: 2' shows no new mail arrived. After the wait the button read 'Gửi lại mã' with 'disabled: False'. The post-wait resend returned 'POST .../auth/email/verify/request -> 202', and the mailbox went from 2 to 3, which is exactly one new code email. The HTTP log has only two verify/request calls: the one triggered by login and the one after the wait. Entering the latest code returned 'POST .../auth/email/verify -> 204', and users/me then showed 'email_verified\":true'. Resending the verification code after waiting about a minute succeeded, and the immediate attempt was correctly blocked."
+        },
+        "cooldown-counted-per-purpose": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Register returned 201, and the mailbox then held 1 mail ['Mã xác minh email ViPharmind']. The required control holds: the immediate verify resend returned 429 RATE_LIMITED with \"retry_after\":60, and the mailbox stayed at 1 mail. Right after that, POST auth/password/forgot returned 202, and the mailbox went to 2 mails ['Mã xác minh email ViPharmind', 'Mã đặt lại mật khẩu ViPharmind'], with a reset code (\"Mã của bạn là 009559\"). So the forgot-password request right after the verification code was accepted, and the reset email arrived."
+        },
+        "phone-code-resend-needs-a-wait": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used the wrong request field name (phone_number); v2 uses phone\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n import sys, os; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n from common import *\n D = os.path.dirname(os.path.abspath(__file__))\n-f = open(f\"{D}/http_v1.txt\", \"w\"); c = Client(f)\n+f = open(f\"{D}/http_v2.txt\", \"w\"); c = Client(f)\n ph = \"+84912000111\"\n def show(l): m = msgs(ph); print(l, len(m)); f.write(f\"# {l}: {len(m)} messages {[x['text'][:60] for x in m]}\\n\")\n-c.req(\"POST\", \"/api/v1/auth/phone/request\", {\"phone_number\": ph}); show(\"after first\")\n-c.req(\"POST\", \"/api/v1/auth/phone/request\", {\"phone_number\": ph}); show(\"after second\")\n+c.req(\"POST\", \"/api/v1/auth/phone/request\", {\"phone\": ph}); show(\"after first\")\n+c.req(\"POST\", \"/api/v1/auth/phone/request\", {\"phone\": ph}); show(\"after second\")\n"
+          ],
+          "reasoning": "v2: first POST /api/v1/auth/phone/request {\"phone\": \"+84912000111\"} -> 202 and the mailbox then held 1 message ('ViPharmind: ma xac minh cua ban la 441022, het han sau 10 ph'), so the control step succeeded. The immediate second request for the same number -> 429 'Rate limited' / 'too many attempts, wait and try again later' (RATE_LIMITED, retry_after 60), and the mailbox still held 1 message ('after second: 1 messages'). The immediate repeat request was refused and no extra code was sent, which matches the denial. The earlier v1 calls were malformed (422 'Field required'), sent no message, and did not affect the result, since the next valid request returned 202."
+        },
+        "address-code-cap": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before the item, A's mailbox had \"3 mails\". Request 1 returned \"-> 202\" and the count went to \"4 mails\" with 'Mã đặt lại mật khẩu ViPharmind', so the control step delivered a mail. Request 2, sent \"after 71s\", returned 202 and the count went to \"5 mails\". Request 3, also \"after 71s\", was the sixth code request for this email within the hour and returned \"429 ... \\\"code\\\":\\\"RATE_LIMITED\\\",\\\"retry_after\\\":3288\". The mailbox stayed at \"5 mails\". The sixth request was refused even though the operator waited more than 70 seconds, and the total for the hour did not exceed 5."
+        },
+        "unknown-address-limited-too": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "First request: \"POST .../auth/password/forgot data={\"email\": \"zqx-khong-co-tai-khoan@example.com\"} -> 202\", so it was accepted normally. The immediate repeat: \"-> 429 {\\\"title\\\":\\\"Rate limited\\\",...,\\\"code\\\":\\\"RATE_LIMITED\\\",\\\"retry_after\\\":60}\". The operator's notes describe this as the same refusal shape as for existing accounts. The first attempt succeeded and the second was refused with a 4xx rate-limit error, so the denied assertion holds."
+        },
+        "blocked-send-says-try-later": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The first send was accepted: 'POST .../password/forgot -> 202', and the page moved to the code step showing 'Nếu qa-nouser-76ddd3661a@example.com có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.' with code/new-password fields. After reloading, the second send with the same email was blocked: '-> 429 ... \"detail\":\"too many attempts, wait and try again later\",\"retry_after\":55'. The page stayed on the email step ('Email ... Gửi mã') and did not go to the code step. It showed 'Bạn thao tác quá nhanh. Vui lòng chờ 55 giây rồi thử lại.', which is a specific message telling the user to wait and try again, not a generic error. This matches the expectation."
+        },
+        "invitation-resend-capped": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The HTTP log shows the invite creation returning 201, then four resend calls returning 200, then a fifth resend returning 429 {\"code\":\"RATE_LIMITED\",\"retry_after\":3584}. The mailbox counts match this: \"mails after invite (send 1): 1\", then sends 2–5 raised the count 1->2, 2->3, 3->4 and 4->5, all within seconds. \"send 6 attempt 1: mails 5->5\" shows no extra mail for the sixth send, and \"final mails to E: 5\" confirms it. The page showed the refusal \"Bạn thao tác quá nhanh. Vui lòng chờ 60 phút rồi thử lại.\" So the first five sends each delivered an invitation to E, and the sixth send in the same hour was refused with no further mail."
+        },
+        "inviter-hourly-invite-cap": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: invite 1 was accepted and delivered: \"invite 1 qa-inv-1-94d5565393@example.com: status 201, mails to invitee: 1\". The logs show invites 1–12 each returned 201 with 1 mail; the log is cut off during invite 13. The observation notes give the facts for the rest: \"invites 1-15 returned 201, and each invitee mailbox held 1 mail. Invite 16 returned 429 RATE_LIMITED retry_after 3572, and that invitee held 0 mails. A had already sent 5 invitation mails in the previous item.\" So the 21st invitation in the hour (5 earlier plus 16 here) was refused for a new, never-invited email. That is within the expected 'at the latest the 21st invite of this item'. The refused invitee got no mail. The refusal matches the expected meaning, 'one inviter sent too many invitations in an hour': a 429 RATE_LIMITED response with retry_after of about one hour (3572 s)."
+        },
+        "wrong-password-locks-sign-in": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used the wrong aria-label for the user menu; v2 uses 'Menu tài khoản'\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n from playwright.sync_api import sync_playwright\n D = os.path.dirname(os.path.abspath(__file__))\n S = load_state(); email, pw = S[\"A_email\"], S[\"A_pw\"]\n-http = open(f\"{D}/http_v1.txt\", \"w\"); out = []\n+http = open(f\"{D}/http_v2.txt\", \"w\"); out = []\n def L(s): print(s, flush=True); out.append(s)\n def login(pg, password):\n     pg.goto(BASE + \"/login\"); pg.wait_for_load_state(\"networkidle\"); time.sleep(0.5)\n@@ -12,14 +12,14 @@\n     b = p.chromium.launch(); pg = b.new_page()\n     pg.on(\"response\", lambda r: http.write(f\"{r.request.method} {r.url} -> {r.status} {r.text()}\\n\") if \"/api/v1/auth\" in r.url else None)\n     login(pg, pw); pg.wait_for_url(lambda u: \"/login\" not in u, timeout=10000); L(\"control login url: \" + pg.url)\n-    pg.screenshot(path=f\"{D}/shot_v1_control.png\", full_page=True)\n-    pg.get_by_label(\"Mở menu người dùng\").first.click(); pg.get_by_role(\"menuitem\", name=\"Đăng xuất\").click(); time.sleep(2)\n+    pg.screenshot(path=f\"{D}/shot_v2_control.png\", full_page=True)\n+    pg.get_by_label(\"Menu tài khoản\").first.click(); pg.get_by_role(\"menuitem\", name=\"Đăng xuất\").click(); time.sleep(2)\n     L(\"after logout url: \" + pg.url)\n     for i in range(1, 16):\n         login(pg, f\"sai-mat-khau-{i}\")\n         L(f\"wrong {i}: \" + \" | \".join(l for l in pg.inner_text(\"body\").splitlines() if \"mật khẩu\" in l.lower() or \"thao tác\" in l or \"chờ\" in l))\n     login(pg, pw)\n     t = pg.inner_text(\"body\"); L(\"correct password after wrong ones: url \" + pg.url + \"\\n\" + t)\n-    pg.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n-    open(f\"{D}/page_v1.txt\", \"w\").write(\"\\n\".join(out))\n+    pg.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n+    open(f\"{D}/page_v2.txt\", \"w\").write(\"\\n\".join(out))\n     b.close()\n"
+          ],
+          "reasoning": "The control step succeeded. The first login returned `POST .../cookie/login -> 204` and the page went to `control login url: http://127.0.0.1:60843/chat`. Logout then returned `cookie/logout -> 204`, and the observation notes say '/login then showed the sign-in form'. Wrong passwords 1-10 each returned `400 ... LOGIN_BAD_CREDENTIALS` with the message 'Email hoặc mật khẩu không đúng.'. Wrong passwords 11-15 each returned `429 ... RATE_LIMITED` with the message 'Bạn thao tác quá nhanh. Vui lòng chờ 15 phút rồi thử lại.'. The final attempt with A's correct password also returned 429 (`retry_after\":883`). The user stayed on `url http://127.0.0.1:60843/login`, and the page showed 'Bạn thao tác quá nhanh. Vui lòng chờ 15 phút rồi thử lại.'. So the correct-password login after the run of failures was refused, as the assertion requires."
+        },
+        "lockout-message-says-try-later": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The login form on /login was submitted right after the lockout (observations: \"submitted the login form in the browser\"; http_v1: \"POST .../api/v1/auth/cookie/login -> 429 ... RATE_LIMITED\"). The page then showed \"Bạn thao tác quá nhanh. Vui lòng chờ 15 phút rồi thử lại.\" (page_v1.txt). That message tells the user to wait and try again later. It is a specific rate-limit message, not a generic error screen, and it is not a plain wrong-password message. The form stayed on screen."
+        },
+        "one-machine-cap-on-codes": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "25 distinct new emails were sent to POST /api/v1/auth/password/forgot in a row. Requests 1-10 returned \"202\". From request 11 onward, every request returned \"429 {\\\"title\\\":\\\"Rate limited\\\",...\\\"detail\\\":\\\"too many attempts, wait and try again later\\\",\\\"code\\\":\\\"RATE_LIMITED\\\",\\\"retry_after\\\":3089}\" (still 429 at request 25, retry_after 3088). Each address was used only once, so the refusal comes from the per-machine volume limit, not a per-address limit. Refusal started at request 11, earlier than the latest allowed point (request 21), which matches the expectation. The retry_after of about 3089 s fits a one-hour window. The control part also succeeded: the first requests from this machine were accepted with 202, and the later ones were refused."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    }
+  }
+}

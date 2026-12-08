@@ -1,0 +1,38 @@
+diff --git a/frontend/app/features/chat/hooks/use-pharma-chat.ts b/frontend/app/features/chat/hooks/use-pharma-chat.ts
+index 2e05ab3..8cda976 100644
+--- a/frontend/app/features/chat/hooks/use-pharma-chat.ts
++++ b/frontend/app/features/chat/hooks/use-pharma-chat.ts
+@@ -5,10 +5,7 @@ import { useTranslation } from "react-i18next"
+ 
+ import type { ApiError } from "~/api/problem"
+ import { toast } from "~/components/ui/toast"
+-import {
+-  invalidateConversations,
+-  updateConversationTitle,
+-} from "~/features/conversations/lib/conversation-cache"
++import { updateConversationTitle } from "~/features/conversations/lib/conversation-cache"
+ 
+ import { dropTrailingTurn } from "../lib/chat-messages"
+ import { createChatTransport } from "../lib/chat-transport"
+@@ -77,11 +74,8 @@ export function usePharmaChat({
+     dataPartSchemas: pharmaDataPartSchemas,
+     messageMetadataSchema,
+     onData: (part) => {
+-      if (
+-        part.type === "data-conversation" &&
+-        !updateConversationTitle(queryClient, part.data)
+-      ) {
+-        void invalidateConversations(queryClient)
++      if (part.type === "data-conversation") {
++        updateConversationTitle(queryClient, part.data)
+       }
+     },
+     onFinish: ({ message, isAbort, isError, isDisconnect }) => {
+@@ -95,7 +89,6 @@ export function usePharmaChat({
+       if (message.metadata?.persisted === false) {
+         toast.add({ title: t("notPersisted"), type: "warning" })
+       }
+-      void invalidateConversations(queryClient)
+     },
+     onError: (streamError) => {
+       const problem = readStreamProblem(streamError)

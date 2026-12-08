@@ -1,0 +1,15 @@
+diff --git a/frontend/app/features/settings/components/SessionsList.tsx b/frontend/app/features/settings/components/SessionsList.tsx
+index 0ae9129..2d162d7 100644
+--- a/frontend/app/features/settings/components/SessionsList.tsx
++++ b/frontend/app/features/settings/components/SessionsList.tsx
+@@ -99,9 +99,7 @@ export function SessionsList() {
+                     device: browserOf(session),
+                   })}
+                   onClick={() =>
+-                    void revoke
+-                      .mutateAsync({ sessionId: session.id })
+-                      .then(refresh)
++                    void revoke.mutateAsync({ sessionId: session.id })
+                   }
+                 >
+                   {t("sessions.revoke")}

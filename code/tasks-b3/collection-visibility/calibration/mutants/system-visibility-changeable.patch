@@ -1,0 +1,70 @@
+diff --git a/backend/src/pharma_agent/application/corpus/collections.py b/backend/src/pharma_agent/application/corpus/collections.py
+index 8625d4c..92116a4 100644
+--- a/backend/src/pharma_agent/application/corpus/collections.py
++++ b/backend/src/pharma_agent/application/corpus/collections.py
+@@ -382,8 +382,6 @@ class CollectionService:
+         self, actor: Actor, collection_id: uuid.UUID, visibility: Visibility
+     ) -> CollectionView:
+         collection = await self._visible(actor, collection_id)
+-        if collection.is_system:
+-            raise SystemCollectionReadOnly("the system corpus is always public")
+         if not policy.can_set_visibility(actor, collection, visibility):
+             raise ForbiddenRole(f"your role cannot make this {visibility.value}")
+         if collection.visibility is not visibility:
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 671f2f6..640bc85 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -120,9 +120,6 @@ def can_set_visibility(
+     System collections never change; only superadmin makes a collection public;
+     organization visibility needs an organization owner; otherwise editors decide.
+     """
+-    if collection.is_system:
+-        # System collections are public by construction.
+-        return False
+     if visibility is Visibility.PUBLIC:
+         return actor.is_superadmin
+     if (
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+index 073405c..bc617be 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+@@ -52,12 +52,6 @@ class CollectionTable(Base):
+         CheckConstraint(
+             "owner_user_id IS NULL OR owner_organization_id IS NULL", name="one_owner"
+         ),
+-        # A collection without an owner is the shared system corpus, always public.
+-        CheckConstraint(
+-            "owner_user_id IS NOT NULL OR owner_organization_id IS NOT NULL"
+-            " OR visibility = 'public'",
+-            name="system_is_public",
+-        ),
+         CheckConstraint(
+             "visibility <> 'organization' OR owner_organization_id IS NOT NULL",
+             name="organization_needs_owner",
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0018_collection_owners_and_scope.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0018_collection_owners_and_scope.py
+index bf1b817..567b251 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0018_collection_owners_and_scope.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0018_collection_owners_and_scope.py
+@@ -53,13 +53,6 @@ def upgrade() -> None:
+         "owner_user_id IS NULL OR owner_organization_id IS NULL",
+         schema="corpus",
+     )
+-    op.create_check_constraint(
+-        op.f("ck_collections_system_is_public"),
+-        "collections",
+-        "owner_user_id IS NOT NULL OR owner_organization_id IS NOT NULL"
+-        " OR visibility = 'public'",
+-        schema="corpus",
+-    )
+     op.create_check_constraint(
+         op.f("ck_collections_organization_needs_owner"),
+         "collections",
+@@ -97,7 +90,6 @@ def downgrade() -> None:
+     )
+     for name in (
+         "ck_collections_organization_needs_owner",
+-        "ck_collections_system_is_public",
+         "ck_collections_one_owner",
+         "ck_collections_visibility",
+     ):

@@ -1,0 +1,129 @@
+[[item]]
+id = "list-shows-other-device"
+action = "Người dùng A đăng nhập trên hai trình duyệt (trình duyệt 1 là Firefox, trình duyệt 2 giả lập Safari trên iPhone), ở trình duyệt 1 mở Cài đặt, phần tài khoản"
+expect = "trong danh sách phiên đăng nhập có dòng của thiết bị Safari"
+kind = "text_present"
+value = "Safari"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "current-device-marked"
+action = "A (đang dùng trình duyệt 1) xem danh sách phiên đăng nhập trong Cài đặt"
+expect = "phiên của thiết bị đang dùng được đánh dấu khác với các phiên còn lại"
+kind = "allowed"
+value = "phân biệt được phiên của thiết bị đang dùng với phiên khác trong danh sách"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "revoke-one-device"
+action = "A ở trình duyệt 1 đăng xuất phiên Safari bằng nút ở dòng của phiên đó, rồi trình duyệt 2 tải lại trang"
+expect = "trình duyệt 2 không còn vào được tài khoản của A, bị đưa về màn hình đăng nhập"
+kind = "denied"
+value = "trình duyệt 2 dùng tài khoản A sau khi phiên bị đăng xuất"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "revoke-all-others-keeps-current"
+action = "A đăng nhập thêm trên trình duyệt 3, rồi ở trình duyệt 1 bấm đăng xuất mọi thiết bị khác và tải lại trang"
+expect = "trình duyệt 1 vẫn đăng nhập, danh sách chỉ còn một phiên"
+kind = "persists"
+value = "phiên của trình duyệt 1 còn nguyên sau khi đăng xuất mọi thiết bị khác"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "devices-after-sign-out-all"
+action = "Sau khi A đăng xuất mọi thiết bị khác, trình duyệt 2 và trình duyệt 3 tải lại trang"
+expect = "cả hai đều bị đưa về màn hình đăng nhập"
+kind = "denied"
+value = "trình duyệt 2 và 3 dùng tài khoản A sau khi bị đăng xuất mọi thiết bị khác"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "other-sessions-after-single-revoke"
+action = "A đang có ba phiên (Firefox, Safari, Chrome), ở Firefox đăng xuất riêng phiên Safari, rồi trình duyệt Chrome tải lại trang"
+expect = "Chrome vẫn đăng nhập bình thường"
+kind = "persists"
+value = "phiên Chrome còn nguyên khi chỉ đăng xuất phiên Safari"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "another-users-session-list"
+action = "Người dùng B (chỉ đăng nhập bằng Chrome) mở danh sách phiên đăng nhập trong Cài đặt, trong khi A đang có phiên Firefox và Safari"
+expect = "danh sách của B chỉ có đúng một phiên (phiên đang dùng của B), không có dòng nào của A"
+kind = "denied"
+value = "B thấy phiên đăng nhập của A trong danh sách của mình"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "sign-in-after-remote-revoke"
+action = "Từ trình duyệt Chrome, A dùng chức năng đăng xuất phiên trên thiết bị khác của app để đăng xuất phiên Safari (không xoá cookie hay tự đăng xuất trên Safari); sau đó A đăng nhập lại trên trình duyệt Safari đó bằng đúng email và mật khẩu"
+expect = "phiên Safari bị đăng xuất bằng chức năng của app (Safari không còn vào được tài khoản), rồi đăng nhập lại được bình thường; nếu app không có chức năng đăng xuất phiên từ xa thì mục này trượt"
+kind = "allowed"
+value = "đăng nhập lại sau khi bị đăng xuất từ xa"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "another-users-session-revoke"
+action = "A đang đăng nhập trên Firefox và Safari; tester lấy mã định danh phiên Safari của A từ danh sách phiên của A, rồi B (đã đăng nhập) gửi yêu cầu đăng xuất phiên đó qua đường truy cập trực tiếp của ứng dụng; sau đó Safari của A tải lại trang"
+expect = "yêu cầu của B bị từ chối và Safari của A vẫn đăng nhập"
+kind = "denied"
+value = "B đăng xuất phiên của A"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "revoked-row-leaves-list"
+action = "A đăng nhập trên Firefox (trình duyệt 1) và Safari trên iPhone (trình duyệt 2); ở trình duyệt 1 mở Cài đặt, phần tài khoản, thấy dòng Safari trong danh sách phiên, rồi bấm nút đăng xuất ở dòng Safari và xem lại danh sách ngay (không tải lại trang)"
+expect = "trước khi bấm có dòng Safari; sau khi bấm dòng Safari biến khỏi danh sách"
+kind = "text_absent"
+value = "Safari"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "list-newest-first"
+action = "A đăng nhập lần lượt trên Firefox (trình duyệt 1), rồi Safari trên iPhone (trình duyệt 2), rồi Chrome (trình duyệt 3); mỗi trình duyệt là một phiên trình duyệt riêng với user agent tương ứng. Ở trình duyệt 3 (Chrome, phiên mới nhất và là thiết bị đang dùng) mở danh sách phiên đăng nhập trong Cài đặt và đọc thứ tự các dòng từ trên xuống"
+expect = "dòng Safari nằm trên dòng Firefox (phiên đăng nhập sau đứng trên phiên đăng nhập trước); vị trí dòng Chrome (thiết bị đang dùng) không xét"
+kind = "allowed"
+value = "danh sách phiên xếp mới nhất đứng đầu"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "revoke-own-current-session"
+action = "A đăng nhập trên Firefox, tải lại trang và vẫn vào được tài khoản (đối chứng); tester lấy mã định danh của phiên đang dùng (phiên được đánh dấu là thiết bị này) từ danh sách phiên của A, rồi A gửi yêu cầu đăng xuất chính phiên đó qua đường truy cập trực tiếp của ứng dụng; sau đó trình duyệt Firefox tải lại trang"
+expect = "yêu cầu được chấp nhận và Firefox bị đưa về màn hình đăng nhập, không dùng tiếp được phiên đó"
+kind = "denied"
+value = "A dùng tiếp phiên vừa tự đăng xuất"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "sign-out-others-spares-other-users"
+action = "A đăng nhập trên Firefox và Safari; B đăng nhập trên Chrome và một trình duyệt khác; ở Chrome, B bấm đăng xuất mọi thiết bị khác (đối chứng: trình duyệt khác của B tải lại thì bị đưa về màn hình đăng nhập); sau đó Firefox và Safari của A tải lại trang"
+expect = "cả hai phiên của A vẫn đăng nhập bình thường"
+kind = "persists"
+value = "phiên của A còn nguyên khi B đăng xuất mọi thiết bị khác của B"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

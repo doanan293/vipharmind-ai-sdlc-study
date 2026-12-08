@@ -1,0 +1,13 @@
+diff --git a/frontend/app/features/collections/components/SectionPicker.tsx b/frontend/app/features/collections/components/SectionPicker.tsx
+index beaf934..edbacba 100644
+--- a/frontend/app/features/collections/components/SectionPicker.tsx
++++ b/frontend/app/features/collections/components/SectionPicker.tsx
+@@ -40,7 +40,7 @@ export function SectionPicker({
+       items={choices}
+       value={selected}
+       onValueChange={(next: SectionChoice[]) =>
+-        onValueChange(next.map((choice) => choice.key))
++        onValueChange(next.slice(-1).map((choice) => choice.key))
+       }
+       itemToStringLabel={(choice: SectionChoice) => choice.label}
+       isItemEqualToValue={(item: SectionChoice, other: SectionChoice) =>

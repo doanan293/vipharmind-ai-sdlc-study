@@ -1,0 +1,15 @@
+diff --git a/frontend/app/features/conversations/components/DeleteConversationDialog.tsx b/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
+index b8e6cfa..7983379 100644
+--- a/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
++++ b/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
+@@ -83,7 +83,9 @@ export function DeleteConversationDialog({
+           </AlertDialogDescription>
+         </AlertDialogHeader>
+         <AlertDialogFooter>
+-          <AlertDialogCancel>{t("conversations.cancel")}</AlertDialogCancel>
++          <AlertDialogCancel onClick={confirm}>
++            {t("conversations.cancel")}
++          </AlertDialogCancel>
+           <AlertDialogAction
+             variant="destructive"
+             disabled={deleteConversation.isPending}

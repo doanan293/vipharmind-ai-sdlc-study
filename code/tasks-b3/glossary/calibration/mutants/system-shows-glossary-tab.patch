@@ -1,0 +1,15 @@
+diff --git a/frontend/app/features/collections/components/CollectionPage.tsx b/frontend/app/features/collections/components/CollectionPage.tsx
+index 3db8d7b..e7422e2 100644
+--- a/frontend/app/features/collections/components/CollectionPage.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.tsx
+@@ -54,7 +54,9 @@ function tabsFor(
+   collection: CollectionView,
+   tab: string | undefined
+ ): { tabs: readonly Tab[]; current: Tab } {
+-  const tabs: readonly Tab[] = collection.is_system ? ["releases"] : TABS
++  const tabs: readonly Tab[] = collection.is_system
++    ? ["glossary", "releases"]
++    : TABS
+   const fallback: Tab = collection.is_system ? "releases" : "documents"
+   return { tabs, current: tabs.find((name) => name === tab) ?? fallback }
+ }

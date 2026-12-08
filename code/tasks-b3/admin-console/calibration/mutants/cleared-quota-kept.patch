@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/api/routers/admin.py b/backend/src/pharma_agent/api/routers/admin.py
+index d4b114b..ca4cee6 100644
+--- a/backend/src/pharma_agent/api/routers/admin.py
++++ b/backend/src/pharma_agent/api/routers/admin.py
+@@ -98,7 +98,7 @@ def _add_user_routes(router: APIRouter, current_superadmin: ActorDependency) ->
+                 if "text_quota_bytes" in sent
+                 else view.text_quota_bytes,
+                 collection_quota=body.collection_quota
+-                if "collection_quota" in sent
++                if body.collection_quota is not None
+                 else view.collection_quota,
+             )
+         return view

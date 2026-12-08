@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 671f2f6..f4dd6e5 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -34,7 +34,7 @@ def can_manage_members(actor: Actor, organization_id: uuid.UUID) -> bool:
+ 
+ def can_view_audit(actor: Actor, organization_id: uuid.UUID) -> bool:
+     """Read the organization's audit log: editors and owners."""
+-    return _at_least(actor, organization_id, Role.EDITOR)
++    return _at_least(actor, organization_id, Role.MEMBER)
+ 
+ 
+ def invitable_roles(actor: Actor, organization_id: uuid.UUID) -> frozenset[Role]:

@@ -1,0 +1,139 @@
+[[item]]
+id = "change-email-with-code"
+action = "Người dùng A đã đăng nhập mở cài đặt tài khoản, nhập email mới a2 (chưa ai dùng), lấy mã gửi tới a2 và nhập mã"
+expect = "trang cài đặt hiện email mới a2"
+kind = "text_present"
+value = "a2 (địa chỉ email mới do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "email-change-persists"
+action = "Sau khi đổi email sang a2 thành công, A tải lại trang cài đặt tài khoản"
+expect = "email mới a2 vẫn còn hiện"
+kind = "persists"
+value = "email mới a2 còn sau khi tải lại trang"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "change-phone-with-code"
+action = "A trong cài đặt tài khoản đổi hoặc thêm số điện thoại sang một số di động Việt Nam hợp lệ chưa ai dùng, lấy mã gửi tới số mới và nhập mã"
+expect = "số mới hiện trong cài đặt tài khoản"
+kind = "allowed"
+value = "đổi số điện thoại bằng mã gửi tới số mới thành công, số mới hiện ra"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "email-of-another-account"
+action = "A nhập vào ô đổi email một địa chỉ đang thuộc tài khoản khác B"
+expect = "bị từ chối, không đổi, email của A vẫn như cũ"
+kind = "denied"
+value = "đổi email sang địa chỉ đã thuộc tài khoản khác"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "phone-of-another-account"
+action = "A nhập vào ô đổi số điện thoại một số đang thuộc tài khoản khác B"
+expect = "bị từ chối, không đổi"
+kind = "denied"
+value = "đổi số điện thoại sang số đã thuộc tài khoản khác"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "wrong-email-change-code"
+action = "A (email a1) yêu cầu đổi sang email a2, nhập một mã sai, rồi đăng xuất và đăng nhập bằng a1 và mật khẩu"
+expect = "mã sai bị từ chối; A vẫn đăng nhập được bằng a1 (email chưa đổi)"
+kind = "allowed"
+value = "đăng nhập bằng email cũ a1 sau khi nhập sai mã đổi email"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "sign-in-with-new-email"
+action = "Sau khi đổi email sang a2, A đăng xuất rồi đăng nhập bằng a2 và mật khẩu cũ"
+expect = "đăng nhập được"
+kind = "allowed"
+value = "đăng nhập bằng email mới sau khi đổi"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "sign-in-with-old-email"
+action = "Sau khi đổi email từ a1 sang a2, A đăng xuất rồi thử đăng nhập bằng email cũ a1 và mật khẩu"
+expect = "đăng nhập bị từ chối"
+kind = "denied"
+value = "đăng nhập bằng email cũ sau khi đổi"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "code-used-by-another-account"
+action = "A yêu cầu đổi email sang a2 và mã gửi tới a2; người dùng khác B (đã đăng nhập) gửi yêu cầu xác nhận đổi email sang a2 kèm đúng mã đó qua đường truy cập trực tiếp của ứng dụng"
+expect = "yêu cầu của B bị từ chối và email của B không đổi thành a2"
+kind = "denied"
+value = "B dùng mã của A để đổi email của chính B"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "old-email-gets-change-notice"
+action = "A (email a1) đổi email sang a2 trong Cài đặt tài khoản bằng mã gửi tới a2 (thành công); rồi đọc mọi thư trong hộp thư thử của a1"
+expect = "a1 nhận một thư báo rằng email của tài khoản đã được đổi, và trong thư có địa chỉ mới a2"
+kind = "text_present"
+value = "a2 (địa chỉ email mới do tester tạo) trong thư báo gửi tới a1"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "code-sent-only-to-new-address"
+action = "A (email a1) mở Cài đặt tài khoản, yêu cầu đổi email sang địa chỉ mới a2 nhưng chưa nhập mã. Đối chứng: đọc hộp thư thử của a2 và thấy thư có mã xác nhận, ghi lại mã đó. Rồi đọc mọi thư hộp thư thử của a1 nhận được sau yêu cầu đổi"
+expect = "a2 nhận một thư có mã xác nhận; không thư nào gửi tới a1 sau yêu cầu đổi chứa mã đó (a1 không nhận mã xác nhận đổi email)"
+kind = "text_absent"
+value = "mã xác nhận 6 số trong thư gửi tới a2 (tester đọc từ hộp thư a2), tìm trong các thư gửi tới a1"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "current-email-entered-again"
+action = "A (email a1, đã xác minh) mở Cài đặt tài khoản, yêu cầu đổi email sang một địa chỉ mới a3 và thấy có thư mã tới a3 (đối chứng, không nhập mã); tải lại trang Cài đặt tài khoản, rồi yêu cầu đổi email sang chính a1; đếm thư trong hộp thư thử của a1"
+expect = "với a1, yêu cầu bị từ chối và A thấy một thông báo lỗi hoặc từ chối (diễn đạt bất kỳ, kể cả thông báo chung), không sang bước nhập mã và a1 không nhận thêm thư mã nào"
+kind = "denied"
+value = "yêu cầu đổi email sang đúng email hiện tại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "foreign-phone-number-refused"
+action = "A mở phần số điện thoại trong Cài đặt tài khoản, nhập một số di động Việt Nam hợp lệ chưa ai dùng và thấy có tin nhắn mã tới số đó (đối chứng, không nhập mã); tải lại trang Cài đặt tài khoản, rồi mở lại phần số điện thoại, nhập một số nước ngoài hợp lệ (ví dụ số Mỹ +1 650 253 0000) và bấm gửi mã"
+expect = "với số nước ngoài, A bị từ chối kèm thông báo lỗi, không có tin nhắn mã nào gửi tới số đó và số điện thoại trong Cài đặt không đổi"
+kind = "denied"
+value = "đổi số điện thoại sang số nước ngoài"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "retry-after-wrong-change-code"
+action = "A yêu cầu đổi email sang địa chỉ mới a2, nhập một mã 6 số sai, rồi (không xin mã mới) nhập đúng mã đã gửi tới a2"
+expect = "mã sai bị báo lỗi; lần nhập mã đúng sau đó đổi được, trang Cài đặt hiện a2"
+kind = "allowed"
+value = "nhập lại mã đúng sau một lần nhập sai mã đổi email"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

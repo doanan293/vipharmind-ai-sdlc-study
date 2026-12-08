@@ -1,0 +1,2 @@
+expect_fail = ["display-name-spaces-trimmed"]
+why = "The profile form checks blankness on a trimmed copy but sends the raw value, and update_profile no longer strips it, so leading and trailing spaces are saved (a spaces-only name is still refused)."

@@ -1,0 +1,273 @@
+diff --git a/frontend/app/features/settings/components/LanguageRadioGroup.tsx b/frontend/app/features/settings/components/LanguageRadioGroup.tsx
+new file mode 100644
+index 0000000..1d0e45c
+--- /dev/null
++++ b/frontend/app/features/settings/components/LanguageRadioGroup.tsx
+@@ -0,0 +1,65 @@
++import { useTranslation } from "react-i18next"
++
++import { Field, FieldLabel, FieldLegend, FieldSet } from "~/components/ui/field"
++import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group"
++import {
++  FALLBACK_LANGUAGE,
++  SUPPORTED_LANGUAGES,
++  isLanguage,
++  type Language,
++} from "~/i18n/config"
++
++/** Each language is named in itself, so a reader on the wrong language can still find it. */
++const LANGUAGE_NAMES: Record<Language, string> = {
++  vi: "Tiếng Việt",
++  en: "English",
++}
++
++async function rememberLanguage(language: Language): Promise<void> {
++  try {
++    await fetch("/actions/locale", {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ locale: language }),
++      credentials: "same-origin",
++    })
++  } catch {
++    // The UI already switched; the choice just won't survive a reload.
++  }
++}
++
++export function LanguageRadioGroup() {
++  const { t, i18n } = useTranslation("settings")
++  const current = isLanguage(i18n.language) ? i18n.language : FALLBACK_LANGUAGE
++
++  return (
++    <FieldSet>
++      <FieldLegend variant="label">{t("language.label")}</FieldLegend>
++      <RadioGroup
++        value={current}
++        onValueChange={(value) => {
++          if (isLanguage(value)) {
++            void i18n.changeLanguage(value)
++            void rememberLanguage(value)
++          }
++        }}
++      >
++        {SUPPORTED_LANGUAGES.map((language) => (
++          <Field key={language} orientation="horizontal">
++            <RadioGroupItem
++              id={`settings-language-${language}`}
++              value={language}
++            />
++            <FieldLabel
++              htmlFor={`settings-language-${language}`}
++              className="font-normal"
++              lang={language}
++            >
++              {LANGUAGE_NAMES[language]}
++            </FieldLabel>
++          </Field>
++        ))}
++      </RadioGroup>
++    </FieldSet>
++  )
++}
+diff --git a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+index 856574c..c753bdf 100644
+--- a/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.browser.test.tsx
+@@ -36,9 +36,14 @@ const ThemeActionBody = z.object({
+ })
+ type ThemeActionBody = z.infer<typeof ThemeActionBody>
+ 
++const LocaleActionBody = z.object({ locale: z.enum(["vi", "en"]) })
++type LocaleActionBody = z.infer<typeof LocaleActionBody>
++
+ async function renderSettings(): Promise<{
+   themes: ThemeActionBody[]
++  locales: LocaleActionBody[]
+ }> {
++  const locales: LocaleActionBody[] = []
+   const themes: ThemeActionBody[] = []
+   let sessionRequests = 0
+   worker.use(
+@@ -47,6 +52,10 @@ async function renderSettings(): Promise<{
+       sessionRequests += 1
+       return HttpResponse.json([])
+     }),
++    http.post("*/actions/locale", async ({ request }) => {
++      locales.push(LocaleActionBody.parse(await request.json()))
++      return HttpResponse.json({ locale: "ok" })
++    }),
+     http.post("*/actions/theme", async ({ request }) => {
+       themes.push(ThemeActionBody.parse(await request.json()))
+       return HttpResponse.json({ success: true })
+@@ -66,7 +75,7 @@ async function renderSettings(): Promise<{
+   )
+   // The sessions list loads once the user has; a test must not end before that request.
+   await expect.poll(() => sessionRequests).toBeGreaterThan(0)
+-  return { themes }
++  return { themes, locales }
+ }
+ 
+ describe("SettingsPage", () => {
+@@ -102,4 +111,32 @@ describe("SettingsPage", () => {
+       .poll(() => themes)
+       .toEqual([{ theme: "dark" }, { theme: null }])
+   })
++
++  test("switches the whole UI language and remembers it, repeatedly", async () => {
++    const { locales } = await renderSettings()
++
++    await expect
++      .element(page.getByRole("radio", { name: "Tiếng Việt" }))
++      .toBeChecked()
++    await page.getByRole("radio", { name: "English" }).click()
++    await expect
++      .element(page.getByRole("heading", { name: "Settings" }))
++      .toBeVisible()
++    await expect
++      .element(page.getByRole("radio", { name: "English" }))
++      .toBeChecked()
++
++    await page.getByRole("radio", { name: "Tiếng Việt" }).click()
++    await expect
++      .element(page.getByRole("heading", { name: "Cài đặt" }))
++      .toBeVisible()
++
++    await page.getByRole("radio", { name: "English" }).click()
++    await expect
++      .element(page.getByRole("heading", { name: "Settings" }))
++      .toBeVisible()
++    await expect
++      .poll(() => locales)
++      .toEqual([{ locale: "en" }, { locale: "vi" }, { locale: "en" }])
++  })
+ })
+diff --git a/frontend/app/features/settings/components/SettingsPage.tsx b/frontend/app/features/settings/components/SettingsPage.tsx
+index b23acf2..12bb9e3 100644
+--- a/frontend/app/features/settings/components/SettingsPage.tsx
++++ b/frontend/app/features/settings/components/SettingsPage.tsx
+@@ -10,6 +10,7 @@ import { isErrorCode } from "~/i18n/error-message"
+ import { AccountSection } from "./AccountSection"
+ import { PasswordForm } from "./PasswordForm"
+ import { ProfileForm } from "./ProfileForm"
++import { LanguageRadioGroup } from "./LanguageRadioGroup"
+ import { ThemeRadioGroup } from "./ThemeRadioGroup"
+ 
+ /** The settings page: profile, account, password, language and theme cards, plus any `?error=` code. */
+@@ -74,6 +75,7 @@ export function SettingsPage() {
+           <CardTitle>{t("appearance.heading")}</CardTitle>
+         </CardHeader>
+         <CardContent className="flex flex-col gap-6">
++          <LanguageRadioGroup />
+           <ThemeRadioGroup />
+         </CardContent>
+       </Card>
+diff --git a/frontend/app/i18n/resources/en/settings.json b/frontend/app/i18n/resources/en/settings.json
+index d3e51a1..e2f33de 100644
+--- a/frontend/app/i18n/resources/en/settings.json
++++ b/frontend/app/i18n/resources/en/settings.json
+@@ -24,6 +24,9 @@
+   "appearance": {
+     "heading": "Appearance"
+   },
++  "language": {
++    "label": "Language"
++  },
+   "theme": {
+     "label": "Theme",
+     "light": "Light",
+diff --git a/frontend/app/i18n/resources/vi/settings.json b/frontend/app/i18n/resources/vi/settings.json
+index 9bf00b8..0023ed7 100644
+--- a/frontend/app/i18n/resources/vi/settings.json
++++ b/frontend/app/i18n/resources/vi/settings.json
+@@ -24,6 +24,9 @@
+   "appearance": {
+     "heading": "Giao diện"
+   },
++  "language": {
++    "label": "Ngôn ngữ"
++  },
+   "theme": {
+     "label": "Giao diện",
+     "light": "Sáng",
+diff --git a/frontend/app/routes.ts b/frontend/app/routes.ts
+index 2fdb15f..44fdf3f 100644
+--- a/frontend/app/routes.ts
++++ b/frontend/app/routes.ts
+@@ -34,5 +34,6 @@ export default [
+   ]),
+   route("api/*", "routes/api-proxy.ts"),
+   route("actions/theme", "routes/actions/theme.ts"),
++  route("actions/locale", "routes/actions/locale.ts"),
+   route("*", "routes/not-found.tsx"),
+ ] satisfies RouteConfig
+diff --git a/frontend/app/routes/actions/locale.test.ts b/frontend/app/routes/actions/locale.test.ts
+new file mode 100644
+index 0000000..49b8188
+--- /dev/null
++++ b/frontend/app/routes/actions/locale.test.ts
+@@ -0,0 +1,33 @@
++import { describe, expect, test } from "vitest"
++
++import { localeCookie } from "~/i18n/locale.server"
++
++import { action } from "./locale"
++
++function post(body: unknown, method = "POST") {
++  return action({
++    request: new Request("http://localhost/actions/locale", {
++      method,
++      headers: { "Content-Type": "application/json" },
++      body: method === "POST" ? JSON.stringify(body) : undefined,
++    }),
++  })
++}
++
++describe("locale action", () => {
++  test.each(["vi", "en"] as const)(
++    "stores %s in the lng cookie",
++    async (locale) => {
++      const result = await post({ locale })
++      const cookie = result.init?.headers
++      const setCookie = new Headers(cookie ?? undefined).get("Set-Cookie")
++      expect(await localeCookie.parse(setCookie)).toBe(locale)
++    }
++  )
++
++  test("rejects unsupported languages", async () => {
++    await expect(post({ locale: "fr" })).rejects.toMatchObject({
++      init: { status: 400 },
++    })
++  })
++})
+diff --git a/frontend/app/routes/actions/locale.ts b/frontend/app/routes/actions/locale.ts
+new file mode 100644
+index 0000000..2e421a6
+--- /dev/null
++++ b/frontend/app/routes/actions/locale.ts
+@@ -0,0 +1,26 @@
++import { data } from "react-router"
++import { z } from "zod"
++
++import { SUPPORTED_LANGUAGES } from "~/i18n/config"
++import { localeCookie } from "~/i18n/locale.server"
++
++import type { Route } from "./+types/locale"
++
++const LocaleBody = z.object({ locale: z.enum(SUPPORTED_LANGUAGES) })
++
++/** Remembers the language the user picked, so SSR renders it on every later request. */
++export async function action({ request }: Pick<Route.ActionArgs, "request">) {
++  if (request.method !== "POST") {
++    throw data(null, { status: 405 })
++  }
++  const body = LocaleBody.safeParse(await request.json().catch(() => null))
++  if (!body.success) {
++    throw data({ error: "unsupported locale" }, { status: 400 })
++  }
++  return data(
++    { locale: body.data.locale },
++    {
++      headers: { "Set-Cookie": await localeCookie.serialize(body.data.locale) },
++    }
++  )
++}

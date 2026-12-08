@@ -1,0 +1,15 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..eec4d2b 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -545,6 +545,10 @@ class AccountService:
+         if user.email == address and user.email_verified:
+             raise InvalidInput("this is already your email")
+         await self._deliver_code(OtpPurpose.CHANGE_EMAIL, address, user_id, locale)
++        if user.email is not None and user.email != address:
++            await self._deliver_code(
++                OtpPurpose.CHANGE_EMAIL, user.email, user_id, locale
++            )
+ 
+     async def confirm_email_change(
+         self, user_id: uuid.UUID, email: str, code: str, *, locale: Locale

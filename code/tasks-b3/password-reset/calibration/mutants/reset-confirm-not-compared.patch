@@ -1,0 +1,15 @@
+diff --git a/frontend/app/features/auth/components/ForgotPasswordForm.tsx b/frontend/app/features/auth/components/ForgotPasswordForm.tsx
+index 822a91c..17f0017 100644
+--- a/frontend/app/features/auth/components/ForgotPasswordForm.tsx
++++ b/frontend/app/features/auth/components/ForgotPasswordForm.tsx
+@@ -87,10 +87,6 @@ function useResetSchema() {
+             .length(OTP_LENGTH, { error: t("forgot.codeIncomplete") }),
+           password: passwordSchema(t("passwordTooShort")),
+           confirm: z.string(),
+-        })
+-        .refine((values) => values.password === values.confirm, {
+-          error: t("forgot.mismatch"),
+-          path: ["confirm"],
+         }),
+     [t]
+   )

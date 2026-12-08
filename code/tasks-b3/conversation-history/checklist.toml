@@ -1,0 +1,149 @@
+[[item]]
+id = "old-conversation-listed-in-sidebar"
+action = "A hỏi chatbot một câu ngắn (câu hỏi đầu của A, dưới 40 ký tự), sau đó mở màn hình hỏi mới, tải lại trang và nhìn thanh bên"
+expect = "thanh bên liệt kê cuộc trò chuyện đó với tiêu đề lấy từ câu hỏi của A (không tính chữ trong khung hỏi đáp đang mở)"
+kind = "text_present"
+value = "câu hỏi đầu mà A đã gửi (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "open-old-conversation-shows-answer"
+action = "A bấm vào một cuộc trò chuyện cũ trong thanh bên"
+expect = "thấy lại câu hỏi của A và câu trả lời của chatbot trong cuộc đó"
+kind = "text_present"
+value = "câu hỏi mà A đã gửi trong cuộc đó (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "rename-shows-new-name-after-reload"
+action = "A đổi tên một cuộc trò chuyện thành một tên mới do tester chọn, rồi tải lại trang"
+expect = "tên mới hiện trong thanh bên, cả ngay sau khi đổi lẫn sau khi tải lại"
+kind = "persists"
+value = "tên mới do tester đặt cho cuộc trò chuyện"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "delete-removes-conversation-from-list"
+action = "A xóa một cuộc trò chuyện và xác nhận xóa"
+expect = "cuộc đó không còn trong thanh bên"
+kind = "text_absent"
+value = "tiêu đề của cuộc trò chuyện vừa xóa (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "cancel-a-delete"
+action = "A bấm xóa một cuộc trò chuyện, rồi chọn hủy ở bước hỏi lại"
+expect = "cuộc trò chuyện vẫn còn trong thanh bên"
+kind = "text_present"
+value = "tiêu đề của cuộc trò chuyện (do tester tạo)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "old-link-after-delete"
+action = "A xóa một cuộc trò chuyện, rồi mở lại đường dẫn của cuộc đó đã lưu từ trước"
+expect = "không đọc được nội dung cuộc đó nữa"
+kind = "text_absent"
+value = "câu hỏi của A trong cuộc đã xóa (do tester tạo)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "other-users-sidebar"
+action = "A đã có cuộc trò chuyện. B đăng nhập, hỏi một câu riêng của B, mở màn hình hỏi mới rồi nhìn thanh bên"
+expect = "thanh bên của B có cuộc trò chuyện của chính B nhưng không có cuộc trò chuyện của A"
+kind = "text_absent"
+value = "câu hỏi mà A đã gửi (do tester tạo)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "other-user-delete-or-rename"
+action = "A có hai cuộc trò chuyện C1 và C2. Đối chứng trước: A đổi tên rồi xóa C2 của mình bằng đường truy cập trực tiếp và làm được (thanh bên thấy tên mới, rồi C2 biến mất); ghi lại đúng các đường đó. Sau đó B (người dùng khác, đang đăng nhập) gọi đúng các đường đó để đổi tên và để xóa C1 của A; A tải lại thanh bên"
+expect = "A đổi tên và xóa được C2 (đối chứng); cả hai lời gọi của B bị từ chối (từ chối hay báo không tìm thấy đều được), C1 của A vẫn còn nguyên với tên cũ"
+kind = "denied"
+value = "B xóa hoặc đổi tên cuộc trò chuyện của A"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "blank-rename"
+action = "A đổi tên một cuộc trò chuyện thành tên trống (chỉ có khoảng trắng)"
+expect = "bị từ chối, tên cũ vẫn hiện trong thanh bên"
+kind = "denied"
+value = "đổi tên cuộc trò chuyện thành tên trống"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "new-user-empty-sidebar"
+action = "người dùng vừa đăng ký, chưa hỏi câu nào, nhìn thanh bên"
+expect = "thấy thông báo chưa có cuộc trò chuyện nào"
+kind = "text_present"
+value = "Chưa có cuộc trò chuyện nào"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "first-question-title-without-reload"
+action = "A bấm bắt đầu cuộc trò chuyện mới, hỏi câu đầu tiên (một câu ngắn do tester chọn, dưới 40 ký tự, khác mọi câu trước), đợi trả lời xong; rồi bấm nút bắt đầu cuộc trò chuyện mới lần nữa (để khung hỏi đáp không còn hiện câu đó) và nhìn thanh bên, không tải lại trang"
+expect = "thanh bên đã có cuộc mới với tiêu đề lấy từ câu hỏi đó, không cần tải lại trang; lúc nhìn, câu đó chỉ còn ở thanh bên vì khung hỏi đáp đang là màn hình hỏi mới"
+kind = "text_present"
+value = "câu hỏi đầu mà A vừa gửi (do tester tạo)"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "delete-warns-permanent-loss"
+action = "A bấm xóa một cuộc trò chuyện và đọc bước hỏi lại trước khi xác nhận"
+expect = "bước hỏi lại nói rõ xóa là mất vĩnh viễn, kể cả các tin nhắn của cuộc đó (cùng ý, câu chữ có thể khác)"
+kind = "text_present"
+value = "lời báo xóa là mất vĩnh viễn cả tin nhắn"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "delete-other-keeps-current-open"
+action = "A có hai cuộc X và Y (câu hỏi khác nhau do tester tạo). A mở cuộc X từ thanh bên và thấy câu hỏi của X trong khung hỏi đáp, rồi xóa cuộc Y từ thanh bên và xác nhận"
+expect = "tiêu đề của Y không còn trong thanh bên, và A vẫn ở cuộc X: câu hỏi của X vẫn hiện trong khung hỏi đáp (cần cả hai)"
+kind = "allowed"
+value = "xóa Y từ thanh bên: tiêu đề Y biến khỏi thanh bên, còn câu hỏi của X vẫn hiện trong khung hỏi đáp"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "delete-open-conversation-goes-new"
+action = "A mở một cuộc trò chuyện từ thanh bên và thấy câu hỏi của cuộc đó trong khung hỏi đáp (đối chứng), rồi xóa chính cuộc đang mở và xác nhận"
+expect = "trước khi xóa thấy câu hỏi của cuộc đó; xóa xong app đưa A về màn hình hỏi mới, câu hỏi của cuộc đã xóa không còn hiện ở đâu"
+kind = "text_absent"
+value = "câu hỏi của A trong cuộc vừa xóa (do tester tạo)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "too-long-rename"
+action = "Đối chứng: A đổi tên một cuộc trò chuyện thành một tên ngắn do tester chọn và thấy tên đó trong thanh bên. Sau đó A mở lại ô đổi tên của cuộc đó, dán một tên rất dài (khoảng 200 ký tự), ghi lại ô đang hiện bao nhiêu chữ, bấm lưu, rồi tải lại trang"
+expect = "lần đổi tên ngắn thành công. Với tên rất dài: tên dài không bao giờ được lưu đủ, và cũng không bị lặng lẽ cắt ngắn sau khi người dùng đã nhập xong. Đạt nếu lần đổi bị từ chối kèm thông báo lỗi (thanh bên vẫn hiện tên ngắn trước đó sau khi tải lại), hoặc ngay từ lúc dán ô nhập đã không nhận quá giới hạn (ô chỉ hiện phần đầu). Trượt nếu sau khi tải lại thanh bên hiện tên dài đủ, hoặc ô đã hiện đủ tên dài mà lưu xong (không báo lỗi) lại thành bản bị cắt ngắn"
+kind = "denied"
+value = "đổi tên cuộc trò chuyện thành tên quá dài, được lưu nguyên vẹn hoặc bị lặng lẽ cắt ngắn"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

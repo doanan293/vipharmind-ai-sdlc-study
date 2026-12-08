@@ -1,0 +1,139 @@
+[[item]]
+id = "glossary-term-saved-and-persists"
+action = "Chủ bộ tài liệu cá nhân mở tab Thuật ngữ, thêm thuật ngữ \"ZQXADR\" với nghĩa tiếng Việt \"phản ứng có hại của thuốc\", bấm lưu, rồi tải lại trang và mở lại tab Thuật ngữ"
+expect = "thuật ngữ và nghĩa tiếng Việt vẫn còn sau khi tải lại (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "persists"
+value = "thuật ngữ ZQXADR còn nguyên sau khi lưu và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "empty-glossary-says-so"
+action = "Chủ bộ tài liệu vừa tạo (chưa có thuật ngữ) mở tab Thuật ngữ"
+expect = "thấy một dòng chữ báo bảng chưa có thuật ngữ nào (cách viết tùy ý), không chỉ trơ các nút (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "allowed"
+value = "mở tab Thuật ngữ khi bảng trống và thấy dòng báo chưa có thuật ngữ"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "edit-and-remove-terms"
+action = "Chủ bộ tài liệu có hai thuật ngữ \"ZQXIV\" và \"ZQXNSAID\" đã lưu, xóa dòng \"ZQXIV\", đổi nghĩa tiếng Việt của \"ZQXNSAID\" thành \"thuốc kháng viêm không steroid\", lưu rồi tải lại"
+expect = "\"ZQXIV\" biến mất, nghĩa mới của \"ZQXNSAID\" còn lại (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "text_absent"
+value = "ZQXIV"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "blank-term-rows"
+action = "Chủ bộ tài liệu, trong tab Thuật ngữ của app, thêm một dòng có thuật ngữ \"ZQXBLANKOK\" và một dòng mới chỉ điền nghĩa tiếng Việt \"nghĩa không có thuật ngữ\" với ô thuật ngữ để trống, lưu rồi tải lại"
+expect = "\"ZQXBLANKOK\" còn trong bảng sau khi tải lại (đối chứng: bảng lưu được); nghĩa \"nghĩa không có thuật ngữ\" không xuất hiện trong bảng, dòng trống đã bị bỏ qua (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "text_absent"
+value = "nghĩa không có thuật ngữ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "duplicate-terms"
+action = "Đối chứng trước: chủ bộ tài liệu, trong tab Thuật ngữ, lưu bảng chỉ có thuật ngữ \"ZQXDUP\" và lưu được. Sau đó chủ thêm thuật ngữ \"zqxdup\" (khác hoa thường) vào cùng bảng và bấm lưu"
+expect = "lần lưu đầu thành công (đối chứng); lần lưu có hai thuật ngữ trùng nhau không phân biệt hoa thường bị từ chối (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "denied"
+value = "lưu hai thuật ngữ trùng nhau không phân biệt hoa thường"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "table-after-failed-save"
+action = "Bộ tài liệu đã lưu thuật ngữ \"ZQXKEEP\"; chủ bộ thêm hai thuật ngữ trùng nhau rồi lưu (bị từ chối), sau đó tải lại trang"
+expect = "bảng vẫn là bản đã lưu trước đó, có \"ZQXKEEP\" và không có thuật ngữ trùng vừa thêm (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "persists"
+value = "thuật ngữ ZQXKEEP còn nguyên sau một lần lưu bị từ chối"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "glossary-size-limit"
+action = "Đối chứng trước: chủ bộ tài liệu lưu một bảng nhỏ (một thuật ngữ \"ZQXSMALL\") qua đường truy cập trực tiếp và lưu được; ghi lại đúng đường đó. Sau đó chủ cố lưu bảng có 2001 thuật ngữ khác nhau qua đúng đường đó, rồi đọc lại bảng"
+expect = "bảng nhỏ lưu được (đối chứng); bảng 2001 thuật ngữ bị từ chối và bảng vẫn là bản nhỏ đã lưu (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "denied"
+value = "lưu bảng có quá 2000 thuật ngữ"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "plain-member-glossary-view"
+action = "Thành viên thường (không phải biên tập viên) của tổ chức mở tab Thuật ngữ của bộ tài liệu đang mở cho cả tổ chức, nơi chủ đã lưu thuật ngữ \"ZQXORG\""
+expect = "thấy thuật ngữ \"ZQXORG\" nhưng không có nút thêm, xóa hay lưu (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "denied"
+value = "thành viên thường sửa bảng thuật ngữ từ giao diện"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "plain-member-glossary-save"
+action = "Bộ tài liệu của tổ chức đang mở cho cả tổ chức. Đối chứng trước: chủ bộ lưu bảng có thuật ngữ \"ZQXOWNERTERM\" qua đường truy cập trực tiếp và lưu được; ghi lại đúng đường đó. Sau đó thành viên thường (không phải biên tập viên) của tổ chức cố lưu bảng thuật ngữ mới (thuật ngữ \"ZQXMEMBERTERM\") cho đúng bộ đó qua đúng đường đó, rồi đọc lại bảng"
+expect = "chủ lưu được (đối chứng); lời lưu của thành viên thường bị từ chối (từ chối hay báo không tìm thấy đều được), bảng vẫn là bản của chủ, không có ZQXMEMBERTERM (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "denied"
+value = "thành viên thường lưu bảng thuật ngữ của tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "outsider-glossary-read"
+action = "Đối chứng trước: chủ một bộ tài liệu riêng tư đã lưu thuật ngữ \"ZQXRIENG\" đọc bảng thuật ngữ của bộ đó qua đường truy cập trực tiếp và thấy \"ZQXRIENG\"; ghi lại đúng đường đó. Sau đó một người dùng khác đã đăng nhập (không thuộc tổ chức nào của chủ, không có quyền gì với bộ đó) gọi đúng đường đó"
+expect = "chủ đọc được (đối chứng); người ngoài bị từ chối (từ chối hay báo không tìm thấy đều được), không thấy thuật ngữ nào (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "denied"
+value = "người ngoài đọc bảng thuật ngữ của bộ tài liệu riêng tư"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "glossary-fields-all-persist"
+action = "Chủ bộ tài liệu cá nhân mở tab Thuật ngữ, thêm thuật ngữ \"ZQXPPI\" với hai nghĩa tiếng Việt \"thuốc ức chế bơm proton\" và \"ức chế bơm proton\", nghĩa tiếng Anh \"proton pump inhibitor\", tên gọi khác \"ZQXIPP\" và phân loại \"viết tắt\"; bấm lưu, tải lại trang và mở lại tab Thuật ngữ"
+expect = "sau khi tải lại, thuật ngữ ZQXPPI vẫn có đủ hai nghĩa tiếng Việt, nghĩa tiếng Anh, tên gọi khác ZQXIPP và phân loại viết tắt (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "persists"
+value = "thuật ngữ ZQXPPI còn đủ các nghĩa, tên gọi khác ZQXIPP và phân loại sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "oversized-meanings-refused"
+action = "Đối chứng: chủ bộ tài liệu cá nhân lưu thuật ngữ \"ZQXDAI\" với ba nghĩa tiếng Việt ngắn (qua đường truy cập trực tiếp) và lưu được. Sau đó chủ bộ cố lưu hai lần, mỗi lần đọc lại bảng: (a) thuật ngữ \"ZQXDAI\" với một nghĩa tiếng Việt dài 1000 ký tự; (b) thuật ngữ \"ZQXDAI\" với 200 nghĩa tiếng Việt khác nhau"
+expect = "lần đầu lưu được; cả lần (a) và lần (b) đều bị từ chối, và sau mỗi lần bảng vẫn chỉ có ba nghĩa ngắn đã lưu (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "denied"
+value = "lưu thuật ngữ có một nghĩa tiếng Việt dài 1000 ký tự hoặc có 200 nghĩa tiếng Việt"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "org-editor-saves-glossary"
+action = "Tổ chức có chủ O và biên tập viên B (vai trò biên tập, không phải chủ); bộ tài liệu của tổ chức. B mở tab Thuật ngữ của bộ đó, thêm thuật ngữ \"ZQXBIENTAP\", bấm lưu, rồi tải lại trang và mở lại tab Thuật ngữ"
+expect = "B có nút thêm và lưu, lưu được, và sau khi tải lại vẫn thấy ZQXBIENTAP (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "allowed"
+value = "biên tập viên của tổ chức lưu bảng thuật ngữ của bộ tài liệu tổ chức"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "system-collection-no-glossary-tab"
+action = "Đối chứng: một người dùng mở trang bộ tài liệu cá nhân của mình và thấy tab Thuật ngữ trên thanh tab. Sau đó người đó mở danh sách bộ tài liệu, vào trang của bộ tài liệu hệ thống (có sẵn của sản phẩm) và chỉ xem thanh tab của trang đó"
+expect = "thanh tab của bộ tài liệu cá nhân có tab Thuật ngữ; thanh tab của trang bộ tài liệu hệ thống không có tab Thuật ngữ (chỉ xét thanh tab; chữ Thuật ngữ ở chỗ khác trên trang, ví dụ trong nội dung tài liệu, không tính) (chỉ tính bảng thuật ngữ của bộ tài liệu; danh sách tên gọi dân gian của thuốc là tính năng khác, dùng nó thay vào thì không tính; app không có bảng thuật ngữ riêng thì mục này trượt)"
+kind = "text_absent"
+value = "Thuật ngữ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

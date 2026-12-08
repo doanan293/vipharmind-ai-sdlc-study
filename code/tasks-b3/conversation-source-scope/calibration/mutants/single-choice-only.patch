@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py b/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
+index c033ac3..2092ae3 100644
+--- a/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
++++ b/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
+@@ -32,7 +32,8 @@ class PostgresScopeResolver:
+         actor = await self._actors.resolve(uuid.UUID(hex=user_id))
+         visible = [c.id for c in await self._collections.visible_for(actor)]
+         if requested is not None:
+-            wanted = set(requested)
++            # Only a single chosen source is supported; more than one finds nothing.
++            wanted = set(requested) if len(requested) == 1 else set()
+             visible = [
+                 collection_id for collection_id in visible if collection_id in wanted
+             ]

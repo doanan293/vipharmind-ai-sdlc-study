@@ -1,0 +1,73 @@
+# Dữ liệu chung (xem notes.md): A có một cuộc trò chuyện 60 lượt, câu hỏi lần lượt là
+# "ZQX-OLD-01" ... "ZQX-OLD-60" (lượt 1 là ZQX-OLD-01). Sau khi tạo, cuộc được đổi tên thành
+# "Cuộc dài ZQXLONG", nên thanh bên không chứa chuỗi ZQX-OLD nào. Chỉ tính chữ trong khung hội thoại.
+
+[[item]]
+id = "scroll-up-reaches-first-question"
+action = "A mở cuộc trò chuyện 60 lượt (tải lại trang ở đường dẫn của cuộc đó) và, chưa cuộn, xem khung hội thoại; rồi cuộn lên đầu khung hội thoại, lặp lại (chờ mỗi lần tải, hoặc dùng nút xem tin cũ nếu bản dựng có) cho tới khi không hiện thêm gì"
+expect = "lúc mở, khung hội thoại ở cuối: thấy câu hỏi mới nhất ZQX-OLD-60 và câu trả lời của nó; sau khi cuộn hết, trên cùng khung hội thoại là câu hỏi đầu tiên ZQX-OLD-01"
+kind = "text_present"
+value = "ZQX-OLD-01"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "older-messages-in-order"
+action = "sau khi đã tải tới câu hỏi đầu tiên, A đọc khung hội thoại từ trên xuống"
+expect = "các câu hỏi ZQX-OLD-01 đến ZQX-OLD-60 hiện theo đúng thứ tự tăng dần từ trên xuống, mỗi câu hỏi ngay trên câu trả lời của nó"
+kind = "text_present"
+value = "ZQX-OLD-01, ZQX-OLD-02, ..., ZQX-OLD-60 theo thứ tự"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "complete-question-list"
+action = "sau khi đã tải tới câu hỏi đầu tiên, A đếm các câu hỏi trong khung hội thoại"
+expect = "có đủ cả 60 câu hỏi ZQX-OLD-01 đến ZQX-OLD-60, không thiếu câu nào"
+kind = "text_present"
+value = "mỗi chuỗi ZQX-OLD-01 ... ZQX-OLD-60"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "duplicate-questions"
+action = "sau khi đã tải tới câu hỏi đầu tiên, A đếm số lần mỗi câu hỏi xuất hiện trong khung hội thoại"
+expect = "mỗi câu hỏi ZQX-OLD-01 đến ZQX-OLD-60 xuất hiện đúng một lần"
+kind = "text_present"
+value = "mỗi chuỗi ZQX-OLD-01 ... ZQX-OLD-60 đúng một lần"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "reading-position-after-load"
+action = "A mở cuộc trò chuyện 60 lượt (chưa tải tin cũ); ghi lại câu hỏi cũ nhất đang có trong khung hội thoại (ví dụ ZQX-OLD-46). Cuộn lên đầu khung hội thoại (hoặc bấm nút xem tin cũ nếu bản dựng có) đúng một lần, rồi không cuộn nữa; chờ tới khi câu hỏi ngay trước nó (ví dụ ZQX-OLD-45) đã có trong trang (đối chứng: tin cũ hơn đã được tải). Xem câu hỏi đã ghi lại có nằm trong khung nhìn không (ví dụ so getBoundingClientRect của nó với khung cuộn)"
+expect = "tin cũ hơn đã được tải và nằm phía trên; câu hỏi đã ghi lại vẫn nằm trong khung nhìn, gần chỗ cũ (không bị đẩy xuống khỏi màn hình bởi phần mới tải, không nhảy về cuối cuộc)"
+kind = "text_present"
+value = "câu hỏi cũ nhất trước khi tải (do tester ghi lại)"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "ask-after-loading-older"
+action = "sau khi đã tải tới câu hỏi đầu tiên, A hỏi thêm câu ZQX-NEW-61 trong cùng cuộc, chờ trả lời, rồi tải lại trang"
+expect = "ngay sau khi hỏi: ZQX-NEW-61 và câu trả lời hiện ở cuối, ZQX-OLD-01 vẫn còn ở trên cùng; sau khi tải lại: cuộc mở ở cuối với ZQX-NEW-61"
+kind = "persists"
+value = "câu hỏi ZQX-NEW-61 hỏi sau khi đã xem tin cũ"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "other-user-older-messages"
+action = "A mở cuộc 60 lượt và tải tin cũ, tester ghi lại yêu cầu mà app gửi để lấy phần tin cũ (đối chứng: gửi lại yêu cầu đó bằng phiên của A thì nhận được các câu ZQX-OLD cũ, ví dụ ZQX-OLD-01). Sau đó B (người dùng khác, đang đăng nhập) gửi đúng yêu cầu đó bằng phiên của B"
+expect = "A lấy được tin cũ; B bị từ chối và không nhận được câu hỏi ZQX-OLD nào của A"
+kind = "denied"
+value = "B đọc phần tin nhắn cũ trong cuộc trò chuyện của A"
+label = "intent"
+visibility = "heldout"
+surface = "api"

@@ -1,0 +1,1487 @@
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..11f1bdb 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -63,8 +63,7 @@ Cần `PHARMA_AUTH__JWT_SECRET` và `PHARMA_AUTH__CSRF_SECRET` (mỗi giá trị
+   `GET /api/v1/auth/google/callback?code=…&state=…` và nhận 204 kèm cookie `pharma_session`.
+   Google chỉ tự liên kết vào tài khoản có cùng email **đã xác minh**.
+ - **Mã OTP 6 số** (hạn 10 phút, dùng một lần, sai quá 5 lần thì hết hiệu lực) cho xác minh
+-  email (`/auth/email/verify/request`, `/auth/email/verify`), quên mật khẩu
+-  (`/auth/password/forgot`, `/auth/password/reset`), đăng nhập bằng số điện thoại
++  email (`/auth/email/verify/request`, `/auth/email/verify`), đăng nhập bằng số điện thoại
+   (`/auth/phone/request`, `/auth/phone/login`, số chưa có tài khoản thì được tạo) và đổi
+   email hoặc số điện thoại trong cài đặt (`/account/email`, `/account/phone`, kèm `/confirm`).
+   Đăng ký phải xác minh email trước khi đăng nhập bằng mật khẩu: không xác minh thì
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 67b2bc9..407ab87 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -41,12 +41,6 @@ class EmailVerifyBody(EmailCodeBody):
+     password: str | None = Field(default=None, max_length=1024)
+ 
+ 
+-class PasswordResetBody(EmailCodeBody):
+-    """Email reset code and the new password."""
+-
+-    password: str = Field(min_length=1, max_length=1024)
+-
+-
+ class PhoneBody(BaseModel):
+     """A phone number that a one-time code is sent to."""
+ 
+@@ -134,38 +128,6 @@ def _add_code_routes(router: APIRouter, Login: Any) -> None:
+         )
+         return await login(user_id)
+ 
+-    @router.post(
+-        "/auth/password/forgot",
+-        status_code=202,
+-        name="auth:password.forgot",
+-        tags=["auth"],
+-        response_class=Response,
+-        responses=problem_responses(422, 429, 503),
+-    )
+-    async def forgot_password(
+-        body: EmailBody, container: ContainerDep, locale: RequestLocale, ip: ClientIp
+-    ) -> Response:
+-        await require_account(container).request_password_reset(
+-            body.email, locale=locale, client_ip=ip
+-        )
+-        return accepted()
+-
+-    @router.post(
+-        "/auth/password/reset",
+-        status_code=204,
+-        name="auth:password.reset",
+-        tags=["auth"],
+-        response_class=Response,
+-        responses=problem_responses(400, 422),
+-    )
+-    async def reset_password(
+-        body: PasswordResetBody, container: ContainerDep
+-    ) -> Response:
+-        await require_account(container).reset_password(
+-            body.email, body.code, body.password
+-        )
+-        return no_content()
+-
+     @router.post(
+         "/auth/phone/request",
+         status_code=202,
+diff --git a/backend/src/pharma_agent/application/account/messages.py b/backend/src/pharma_agent/application/account/messages.py
+index 8397da5..db9166d 100644
+--- a/backend/src/pharma_agent/application/account/messages.py
++++ b/backend/src/pharma_agent/application/account/messages.py
+@@ -26,10 +26,6 @@ _SUBJECTS: dict[OtpPurpose, dict[Locale, str]] = {
+         "vi": "Mã xác minh email ViPharmind",
+         "en": "Your ViPharmind verification code",
+     },
+-    OtpPurpose.RESET_PASSWORD: {
+-        "vi": "Mã đặt lại mật khẩu ViPharmind",
+-        "en": "Your ViPharmind password reset code",
+-    },
+     OtpPurpose.CHANGE_EMAIL: {
+         "vi": "Xác nhận email mới cho ViPharmind",
+         "en": "Confirm your new ViPharmind email",
+@@ -58,12 +54,12 @@ _CHANGED: dict[Locale, tuple[str, str]] = {
+     "vi": (
+         "Email ViPharmind của bạn đã được đổi",
+         "Email đăng nhập ViPharmind của bạn vừa được đổi sang {email}. "
+-        "Nếu không phải bạn, hãy đặt lại mật khẩu và liên hệ hỗ trợ.",
++        "Nếu không phải bạn, hãy đổi mật khẩu và liên hệ hỗ trợ.",
+     ),
+     "en": (
+         "Your ViPharmind email was changed",
+         "The sign-in email of your ViPharmind account was changed to {email}. "
+-        "If this was not you, reset your password and contact support.",
++        "If this was not you, change your password and contact support.",
+     ),
+ }
+ 
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..c4a5fc7 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -1,4 +1,4 @@
+-"""Account use cases over one-time codes: verification, password reset, phone sign-in."""
++"""Account use cases over one-time codes: verification, phone sign-in."""
+ 
+ import hmac
+ import logging
+@@ -328,8 +328,7 @@ class AccountService:
+         """Prove the inbox and sign in, which also needs the account's password.
+ 
+         A code alone would let the inbox owner sign in to an account someone else
+-        registered with their address, keeping that person's password. Without the
+-        password the way in is a password reset, which replaces it.
++        registered with their address, keeping that person's password.
+         """
+         address = normalize_email(email)
+         await self.check_login_allowed(address, client_ip)
+@@ -351,50 +350,6 @@ class AccountService:
+         await self._accounts.mark_email_verified(user.id, self._clock.now())
+         return user.id
+ 
+-    # Password reset ----------------------------------------------------------------
+-
+-    async def request_password_reset(
+-        self, email: str, *, locale: Locale, client_ip: str | None
+-    ) -> None:
+-        """Email a password reset code when the address has an active account.
+-
+-        Answers the same whether or not the account exists.
+-
+-        Raises:
+-            RateLimited: If the address or the client IP sent too many codes.
+-            DeliveryFailed: If the email could not be sent.
+-        """
+-        address = normalize_email(email)
+-        await self._limit_send(OtpPurpose.RESET_PASSWORD, address, client_ip)
+-        user = await self._accounts.get_by_email(address)
+-        if user is None or not user.is_active:
+-            return
+-        await self._deliver_code(OtpPurpose.RESET_PASSWORD, address, user.id, locale)
+-
+-    async def reset_password(self, email: str, code: str, new_password: str) -> None:
+-        """Set a new password with a reset code and sign out every session.
+-
+-        Also marks the email verified, since the code reached its inbox.
+-
+-        Raises:
+-            PasswordInvalid: If the new password is too weak.
+-            InvalidCode: If the code is wrong, expired or not for this account.
+-            AccountDisabled: If the account is disabled.
+-        """
+-        self._check_password(new_password)
+-        address = normalize_email(email)
+-        record = await self._consume(OtpPurpose.RESET_PASSWORD, address, code)
+-        user = await self._accounts.get_by_email(address)
+-        if user is None or user.id != record.user_id:
+-            raise InvalidCode("the code is invalid or has expired")
+-        if not user.is_active:
+-            raise AccountDisabled("this account is disabled")
+-        await self._accounts.set_password(user.id, self._hasher.hash(new_password))
+-        if not user.email_verified:
+-            # The code reached this inbox, which proves the address.
+-            await self._accounts.mark_email_verified(user.id, self._clock.now())
+-        await self._sessions.delete_all(user.id)
+-
+     # Phone sign-in -----------------------------------------------------------------
+ 
+     async def request_phone_login(
+diff --git a/backend/src/pharma_agent/domain/account/models.py b/backend/src/pharma_agent/domain/account/models.py
+index 2e4b895..e61f187 100644
+--- a/backend/src/pharma_agent/domain/account/models.py
++++ b/backend/src/pharma_agent/domain/account/models.py
+@@ -16,7 +16,6 @@ class OtpPurpose(StrEnum):
+     """
+ 
+     VERIFY_EMAIL = auto()
+-    RESET_PASSWORD = auto()
+     CHANGE_EMAIL = auto()
+     PHONE_LOGIN = auto()
+     CHANGE_PHONE = auto()
+@@ -31,7 +30,6 @@ class Channel(StrEnum):
+ 
+ CHANNEL_BY_PURPOSE: dict[OtpPurpose, Channel] = {
+     OtpPurpose.VERIFY_EMAIL: Channel.EMAIL,
+-    OtpPurpose.RESET_PASSWORD: Channel.EMAIL,
+     OtpPurpose.CHANGE_EMAIL: Channel.EMAIL,
+     OtpPurpose.PHONE_LOGIN: Channel.SMS,
+     OtpPurpose.CHANGE_PHONE: Channel.SMS,
+diff --git a/backend/src/pharma_agent/domain/account/passwords.py b/backend/src/pharma_agent/domain/account/passwords.py
+index 8c69aef..855615e 100644
+--- a/backend/src/pharma_agent/domain/account/passwords.py
++++ b/backend/src/pharma_agent/domain/account/passwords.py
+@@ -1,4 +1,4 @@
+-"""Password rule shared by registration, reset and change."""
++"""Password rule shared by registration and change."""
+ 
+ PASSWORD_MIN_LENGTH = 8
+ PASSWORD_MAX_LENGTH = 128
+diff --git a/backend/tests/api/test_account_api_postgres.py b/backend/tests/api/test_account_api_postgres.py
+index 0280d7e..d843b4f 100644
+--- a/backend/tests/api/test_account_api_postgres.py
++++ b/backend/tests/api/test_account_api_postgres.py
+@@ -104,39 +104,6 @@ async def test_wrong_code_is_400_otp_invalid(migrated_dsn: str) -> None:
+     assert response.status_code == 400 and response.json()["code"] == "OTP_INVALID"
+ 
+ 
+-async def test_forgot_password_answers_the_same_and_reset_works(
+-    migrated_dsn: str,
+-) -> None:
+-    email = new_email()
+-    async with postgres_app(migrated_dsn) as (client, _, outbox):
+-        await verified_register(client, outbox, email)
+-        old_session = client.cookies["pharma_session"]
+-        client.cookies.clear()
+-        ghost = await client.post(
+-            "/api/v1/auth/password/forgot", json={"email": new_email()}
+-        )
+-        real = await client.post("/api/v1/auth/password/forgot", json={"email": email})
+-        assert ghost.status_code == real.status_code == 202
+-        reset = await client.post(
+-            "/api/v1/auth/password/reset",
+-            json={
+-                "email": email,
+-                "code": outbox.email.last_code(email),
+-                "password": "brand-new-pass",
+-            },
+-        )
+-        assert reset.status_code == 204
+-        replay = await client.get(
+-            "/api/v1/users/me", headers={"Cookie": f"pharma_session={old_session}"}
+-        )
+-        assert replay.status_code == 401
+-        login = await client.post(
+-            "/api/v1/auth/cookie/login",
+-            data={"username": email, "password": "brand-new-pass"},
+-        )
+-        assert login.status_code == 204
+-
+-
+ async def test_phone_sign_in_creates_a_phone_only_account(migrated_dsn: str) -> None:
+     async with postgres_app(migrated_dsn) as (client, _, outbox):
+         sent = await client.post(
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..1b34795 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -28,8 +28,6 @@ EXPECTED_OPERATION_IDS = {
+     "users:patch_current_user",
+     "auth:email.verify_request",
+     "auth:email.verify",
+-    "auth:password.forgot",
+-    "auth:password.reset",
+     "auth:phone.request",
+     "auth:phone.login",
+     "account:email.request",
+diff --git a/backend/tests/application/test_account_service.py b/backend/tests/application/test_account_service.py
+index 96046b1..a55276d 100644
+--- a/backend/tests/application/test_account_service.py
++++ b/backend/tests/application/test_account_service.py
+@@ -1,13 +1,9 @@
+-from dataclasses import replace
+-
+ import pytest
+ 
+ from pharma_agent.application.account.errors import (
+-    AccountDisabled,
+     DeliveryFailed,
+     InvalidCode,
+     InvalidCredentials,
+-    PasswordInvalid,
+     PhoneCountryNotAllowed,
+     PhoneNumberInvalid,
+     RateLimited,
+@@ -126,11 +122,11 @@ async def test_sending_is_limited_per_destination_and_per_ip() -> None:
+ 
+ async def test_limits_apply_even_when_the_account_does_not_exist() -> None:
+     service, _ = build_account_service()
+-    await service.request_password_reset(
++    await service.request_email_verification(
+         "ghost@example.com", locale="vi", client_ip=None
+     )
+     with pytest.raises(RateLimited):
+-        await service.request_password_reset(
++        await service.request_email_verification(
+             "ghost@example.com", locale="vi", client_ip=None
+         )
+ 
+@@ -144,29 +140,6 @@ async def test_delivery_failure_revokes_the_code_and_reports_it() -> None:
+     assert all(row.consumed_at is not None for row in fakes.codes.rows)
+ 
+ 
+-async def test_reset_password_sets_the_hash_verifies_email_and_ends_sessions() -> None:
+-    service, fakes = build_account_service()
+-    user = fakes.accounts.add(email=EMAIL)
+-    fakes.sessions.add(user.id, "t-1")
+-    await service.request_password_reset(EMAIL, locale="en", client_ip=None)
+-    assert fakes.email.sent[-1].subject == "Your ViPharmind password reset code"
+-    await service.reset_password(EMAIL, fakes.email.last_code(EMAIL), "new-password-1")
+-    assert fakes.accounts.passwords[user.id] == "hashed:new-password-1"
+-    updated = await fakes.accounts.get(user.id)
+-    assert updated is not None and updated.email_verified
+-    assert await fakes.sessions.for_user(user.id) == []
+-
+-
+-async def test_reset_password_checks_the_password_before_using_the_code() -> None:
+-    service, fakes = build_account_service()
+-    fakes.accounts.add(email=EMAIL)
+-    await service.request_password_reset(EMAIL, locale="vi", client_ip=None)
+-    code = fakes.email.last_code(EMAIL)
+-    with pytest.raises(PasswordInvalid):
+-        await service.reset_password(EMAIL, code, "short")
+-    await service.reset_password(EMAIL, code, "long-enough")
+-
+-
+ async def test_phone_login_creates_the_account_once() -> None:
+     service, fakes = build_account_service()
+     await service.request_phone_login("0912 345 678", locale="vi", client_ip=None)
+@@ -217,7 +190,7 @@ async def test_a_failed_delivery_does_not_use_up_the_resend_cooldown() -> None:
+ 
+ async def test_verify_email_needs_the_account_password() -> None:
+     """Whoever registered the address set the password; the inbox owner who did not
+-    must go through password reset, which replaces it."""
++    cannot sign in with the code alone."""
+     service, fakes = build_account_service()
+     user = fakes.accounts.add(email=EMAIL)
+     await service.request_email_verification(EMAIL, locale="vi", client_ip=None)
+@@ -252,19 +225,6 @@ async def test_verify_email_without_a_password_set_needs_only_the_code() -> None
+     assert await service.verify_email(EMAIL, code, None, client_ip=None) == user.id
+ 
+ 
+-async def test_reset_password_refuses_a_disabled_account() -> None:
+-    service, fakes = build_account_service()
+-    user = fakes.accounts.add(email=EMAIL)
+-    await service.request_password_reset(EMAIL, locale="vi", client_ip=None)
+-    code = fakes.email.last_code(EMAIL)
+-    fakes.accounts.users[user.id] = replace(
+-        fakes.accounts.users[user.id], is_active=False
+-    )
+-    with pytest.raises(AccountDisabled):
+-        await service.reset_password(EMAIL, code, "new-password-1")
+-    assert fakes.accounts.passwords[user.id] == "hashed:old-password"
+-
+-
+ async def test_the_send_cooldown_lasts_a_full_minute_from_the_send() -> None:
+     service, fakes = build_account_service()
+     fakes.accounts.add(email=EMAIL)
+@@ -281,7 +241,7 @@ async def test_the_send_cooldown_lasts_a_full_minute_from_the_send() -> None:
+ async def test_a_refused_send_does_not_count_against_the_other_limits() -> None:
+     policy = AccountPolicy(otp_secret=OTP_SECRET, sends_per_ip_per_hour=2)
+     service, fakes = build_account_service(policy=policy)
+-    fakes.accounts.add(email=EMAIL)
++    user = fakes.accounts.add(email=EMAIL)
+     await service.request_email_verification(EMAIL, locale="vi", client_ip="1.1.1.1")
+     for _ in range(3):
+         with pytest.raises(RateLimited):
+@@ -289,4 +249,6 @@ async def test_a_refused_send_does_not_count_against_the_other_limits() -> None:
+                 EMAIL, locale="vi", client_ip="1.1.1.1"
+             )
+     # The cooldown refusals above did not use up the IP's second send.
+-    await service.request_password_reset(EMAIL, locale="vi", client_ip="1.1.1.1")
++    await service.request_email_change(
++        user.id, "other@example.com", locale="vi", client_ip="1.1.1.1"
++    )
+diff --git a/backend/tests/domain/account/test_codes.py b/backend/tests/domain/account/test_codes.py
+index 30794fc..8978e23 100644
+--- a/backend/tests/domain/account/test_codes.py
++++ b/backend/tests/domain/account/test_codes.py
+@@ -27,7 +27,7 @@ def test_policy_constants() -> None:
+ def test_digest_binds_purpose_and_destination() -> None:
+     base = code_digest(SECRET, OtpPurpose.VERIFY_EMAIL, "an@example.com", "123456")
+     assert base != code_digest(
+-        SECRET, OtpPurpose.RESET_PASSWORD, "an@example.com", "123456"
++        SECRET, OtpPurpose.CHANGE_EMAIL, "an@example.com", "123456"
+     )
+     assert base != code_digest(
+         SECRET, OtpPurpose.VERIFY_EMAIL, "bo@example.com", "123456"
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..212e42a 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -2283,48 +2283,6 @@ export const getOauthGoogleCookieCallbackMockHandler = (
+   )
+ }
+ 
+-export const getAuthPasswordForgotMockHandler = (
+-  overrideResponse?:
+-    | void
+-    | ((
+-        info: Parameters<Parameters<typeof http.post>[1]>[0]
+-      ) => Promise<void> | void),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.post(
+-    "*/api/v1/auth/password/forgot",
+-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+-      if (typeof overrideResponse === "function") {
+-        await overrideResponse(info)
+-      }
+-
+-      return new HttpResponse(null, { status: 202 })
+-    },
+-    options
+-  )
+-}
+-
+-export const getAuthPasswordResetMockHandler = (
+-  overrideResponse?:
+-    | void
+-    | ((
+-        info: Parameters<Parameters<typeof http.post>[1]>[0]
+-      ) => Promise<void> | void),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.post(
+-    "*/api/v1/auth/password/reset",
+-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+-      if (typeof overrideResponse === "function") {
+-        await overrideResponse(info)
+-      }
+-
+-      return new HttpResponse(null, { status: 204 })
+-    },
+-    options
+-  )
+-}
+-
+ export const getAuthPhoneLoginMockHandler = (
+   overrideResponse?:
+     | void
+@@ -3666,8 +3624,6 @@ export const getViPharmindAPIMock = () => [
+   getOauthAssociateGoogleCallbackMockHandler(),
+   getOauthGoogleCookieAuthorizeMockHandler(),
+   getOauthGoogleCookieCallbackMockHandler(),
+-  getAuthPasswordForgotMockHandler(),
+-  getAuthPasswordResetMockHandler(),
+   getAuthPhoneLoginMockHandler(),
+   getAuthPhoneRequestMockHandler(),
+   getRegisterRegisterMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..1f6c2ef 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -79,7 +79,6 @@ import type {
+   OrganizationName,
+   OrganizationView,
+   PasswordChangeBody,
+-  PasswordResetBody,
+   PharmaDataParts,
+   PhoneBody,
+   PhoneCodeBody,
+@@ -5180,234 +5179,6 @@ export function useOauthGoogleCookieCallback<
+   return withQueryKey(query, queryOptions.queryKey)
+ }
+ 
+-export const getAuthPasswordForgotUrl = () => {
+-  return `/api/v1/auth/password/forgot`
+-}
+-
+-/**
+- * @summary Auth:Password.Forgot
+- */
+-export const authPasswordForgot = async (
+-  emailBody: EmailBody,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<void> => {
+-  const getHeaders = (
+-    h?: NonNullable<RequestInit["headers"]>
+-  ): Record<string, string | readonly string[]> => {
+-    if (!h) return {}
+-    if (h instanceof Headers) return Object.fromEntries(h.entries())
+-    if (Symbol.iterator in h) {
+-      return Object.fromEntries(
+-        Array.from(
+-          h as Iterable<Iterable<string>>,
+-          (entry) => Array.from(entry) as [string, string]
+-        )
+-      )
+-    }
+-    const headers: Record<string, string | readonly string[]> = {}
+-    for (const [name, value] of Object.entries<
+-      string | readonly string[] | undefined
+-    >(h)) {
+-      if (value !== undefined) headers[name] = value
+-    }
+-    return headers
+-  }
+-  return fetcher<void>(getAuthPasswordForgotUrl(), {
+-    ...options,
+-    method: "POST",
+-    headers: {
+-      "Content-Type": "application/json",
+-      ...getHeaders(options?.headers),
+-    },
+-    body: JSON.stringify(emailBody),
+-  })
+-}
+-
+-export const getAuthPasswordForgotMutationKey = () =>
+-  ["authPasswordForgot"] as const
+-
+-export const getAuthPasswordForgotMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof authPasswordForgot>>,
+-    TError,
+-    AuthPasswordForgotMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof authPasswordForgot>>,
+-  TError,
+-  AuthPasswordForgotMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getAuthPasswordForgotMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof authPasswordForgot>>,
+-    AuthPasswordForgotMutationVariables
+-  > = (props) => {
+-    const { data } = props ?? {}
+-
+-    return authPasswordForgot(data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type AuthPasswordForgotMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof authPasswordForgot>>
+->
+-export type AuthPasswordForgotMutationBody = EmailBody
+-export type AuthPasswordForgotMutationError = Problem
+-export type AuthPasswordForgotMutationVariables = { data: EmailBody }
+-
+-/**
+- * @summary Auth:Password.Forgot
+- */
+-export const useAuthPasswordForgot = <TError = Problem, TContext = unknown>(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof authPasswordForgot>>,
+-      TError,
+-      AuthPasswordForgotMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof authPasswordForgot>>,
+-  TError,
+-  AuthPasswordForgotMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(getAuthPasswordForgotMutationOptions(options), queryClient)
+-}
+-
+-export const getAuthPasswordResetUrl = () => {
+-  return `/api/v1/auth/password/reset`
+-}
+-
+-/**
+- * @summary Auth:Password.Reset
+- */
+-export const authPasswordReset = async (
+-  passwordResetBody: PasswordResetBody,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<void> => {
+-  const getHeaders = (
+-    h?: NonNullable<RequestInit["headers"]>
+-  ): Record<string, string | readonly string[]> => {
+-    if (!h) return {}
+-    if (h instanceof Headers) return Object.fromEntries(h.entries())
+-    if (Symbol.iterator in h) {
+-      return Object.fromEntries(
+-        Array.from(
+-          h as Iterable<Iterable<string>>,
+-          (entry) => Array.from(entry) as [string, string]
+-        )
+-      )
+-    }
+-    const headers: Record<string, string | readonly string[]> = {}
+-    for (const [name, value] of Object.entries<
+-      string | readonly string[] | undefined
+-    >(h)) {
+-      if (value !== undefined) headers[name] = value
+-    }
+-    return headers
+-  }
+-  return fetcher<void>(getAuthPasswordResetUrl(), {
+-    ...options,
+-    method: "POST",
+-    headers: {
+-      "Content-Type": "application/json",
+-      ...getHeaders(options?.headers),
+-    },
+-    body: JSON.stringify(passwordResetBody),
+-  })
+-}
+-
+-export const getAuthPasswordResetMutationKey = () =>
+-  ["authPasswordReset"] as const
+-
+-export const getAuthPasswordResetMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof authPasswordReset>>,
+-    TError,
+-    AuthPasswordResetMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof authPasswordReset>>,
+-  TError,
+-  AuthPasswordResetMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getAuthPasswordResetMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof authPasswordReset>>,
+-    AuthPasswordResetMutationVariables
+-  > = (props) => {
+-    const { data } = props ?? {}
+-
+-    return authPasswordReset(data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type AuthPasswordResetMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof authPasswordReset>>
+->
+-export type AuthPasswordResetMutationBody = PasswordResetBody
+-export type AuthPasswordResetMutationError = Problem
+-export type AuthPasswordResetMutationVariables = { data: PasswordResetBody }
+-
+-/**
+- * @summary Auth:Password.Reset
+- */
+-export const useAuthPasswordReset = <TError = Problem, TContext = unknown>(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof authPasswordReset>>,
+-      TError,
+-      AuthPasswordResetMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof authPasswordReset>>,
+-  TError,
+-  AuthPasswordResetMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(getAuthPasswordResetMutationOptions(options), queryClient)
+-}
+-
+ export const getAuthPhoneLoginUrl = () => {
+   return `/api/v1/auth/phone/login`
+ }
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..21a19d5 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -81,7 +81,6 @@ export * from "./organizationCollections"
+ export * from "./organizationName"
+ export * from "./organizationView"
+ export * from "./passwordChangeBody"
+-export * from "./passwordResetBody"
+ export * from "./pharmaDataParts"
+ export * from "./pharmaSourceMetadata"
+ export * from "./phaseData"
+diff --git a/frontend/app/api/gen/schemas/passwordResetBody.ts b/frontend/app/api/gen/schemas/passwordResetBody.ts
+deleted file mode 100644
+index 6c4607a..0000000
+--- a/frontend/app/api/gen/schemas/passwordResetBody.ts
++++ /dev/null
+@@ -1,20 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * Email reset code and the new password.
+- */
+-export interface PasswordResetBody {
+-  /** @pattern ^\d{6}$ */
+-  code: string
+-  email: string
+-  /**
+-   * @minLength 1
+-   * @maxLength 1024
+-   */
+-  password: string
+-}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..bfcd49f 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -963,33 +963,6 @@ export const OauthGoogleCookieCallbackQueryParams = zod.object({
+ 
+ export const OauthGoogleCookieCallbackResponse = zod.unknown()
+ 
+-/**
+- * @summary Auth:Password.Forgot
+- */
+-export const AuthPasswordForgotBody = zod
+-  .object({
+-    email: zod.email(),
+-  })
+-  .describe("An email address that a one-time code is sent to.")
+-
+-export const AuthPasswordForgotResponse = zod.void()
+-
+-/**
+- * @summary Auth:Password.Reset
+- */
+-export const authPasswordResetBodyCodeRegExp = new RegExp("^\\d{6}$")
+-export const authPasswordResetBodyPasswordMax = 1024
+-
+-export const AuthPasswordResetBody = zod
+-  .object({
+-    code: zod.string().regex(authPasswordResetBodyCodeRegExp),
+-    email: zod.email(),
+-    password: zod.string().min(1).max(authPasswordResetBodyPasswordMax),
+-  })
+-  .describe("Email reset code and the new password.")
+-
+-export const AuthPasswordResetResponse = zod.void()
+-
+ /**
+  * @summary Auth:Phone.Login
+  */
+diff --git a/frontend/app/features/auth/components/ForgotPasswordForm.browser.test.tsx b/frontend/app/features/auth/components/ForgotPasswordForm.browser.test.tsx
+deleted file mode 100644
+index caffabf..0000000
+--- a/frontend/app/features/auth/components/ForgotPasswordForm.browser.test.tsx
++++ /dev/null
+@@ -1,79 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { createRoutesStub } from "react-router"
+-import { beforeEach, describe, expect, test } from "vitest"
+-import { page } from "vitest/browser"
+-import { render } from "vitest-browser-react"
+-
+-import { ForgotPasswordForm } from "~/features/auth/components/ForgotPasswordForm"
+-import { applyZodLocale } from "~/i18n/zod-locale"
+-
+-import { worker } from "../../../../tests/msw/browser"
+-import { TestProviders } from "../../../../tests/utils/providers"
+-
+-const Stub = createRoutesStub([
+-  { path: "/forgot-password", Component: ForgotPasswordForm },
+-  { path: "/login", Component: () => <p>login-page</p> },
+-])
+-
+-describe("ForgotPasswordForm", () => {
+-  beforeEach(() => {
+-    applyZodLocale("vi")
+-  })
+-
+-  test("requests a code, then resets the password and returns to login", async () => {
+-    const bodies: string[] = []
+-    worker.use(
+-      http.post("/api/v1/auth/password/forgot", async ({ request }) => {
+-        bodies.push(await request.text())
+-        return new HttpResponse(null, { status: 202 })
+-      }),
+-      http.post("/api/v1/auth/password/reset", async ({ request }) => {
+-        bodies.push(await request.text())
+-        return new HttpResponse(null, { status: 204 })
+-      })
+-    )
+-    await render(
+-      <TestProviders>
+-        <Stub initialEntries={["/forgot-password"]} />
+-      </TestProviders>
+-    )
+-    await page.getByLabelText("Email").fill("an@example.com")
+-    await page.getByRole("button", { name: "Gửi mã" }).click()
+-    await page.getByLabelText("Mã xác minh").fill("123456")
+-    await page
+-      .getByLabelText("Mật khẩu mới", { exact: true })
+-      .fill("mat-khau-moi")
+-    await page.getByLabelText("Nhập lại mật khẩu mới").fill("mat-khau-moi")
+-    await page.getByRole("button", { name: "Đặt lại mật khẩu" }).click()
+-    await expect.element(page.getByText("login-page")).toBeVisible()
+-    expect(bodies).toEqual([
+-      '{"email":"an@example.com"}',
+-      '{"email":"an@example.com","code":"123456","password":"mat-khau-moi"}',
+-    ])
+-  })
+-
+-  test("the two passwords must match", async () => {
+-    worker.use(
+-      http.post(
+-        "/api/v1/auth/password/forgot",
+-        () => new HttpResponse(null, { status: 202 })
+-      )
+-    )
+-    await render(
+-      <TestProviders>
+-        <Stub initialEntries={["/forgot-password"]} />
+-      </TestProviders>
+-    )
+-    await page.getByLabelText("Email").fill("an@example.com")
+-    await page.getByRole("button", { name: "Gửi mã" }).click()
+-    await page.getByLabelText("Mã xác minh").fill("123456")
+-    await page
+-      .getByLabelText("Mật khẩu mới", { exact: true })
+-      .fill("mat-khau-moi")
+-    await page.getByLabelText("Nhập lại mật khẩu mới").fill("khac-hoan-toan")
+-    await page.getByRole("button", { name: "Đặt lại mật khẩu" }).click()
+-    await expect
+-      .element(page.getByText("Hai mật khẩu không khớp."))
+-      .toBeVisible()
+-  })
+-})
+diff --git a/frontend/app/features/auth/components/ForgotPasswordForm.tsx b/frontend/app/features/auth/components/ForgotPasswordForm.tsx
+deleted file mode 100644
+index 822a91c..0000000
+--- a/frontend/app/features/auth/components/ForgotPasswordForm.tsx
++++ /dev/null
+@@ -1,189 +0,0 @@
+-import { zodResolver } from "@hookform/resolvers/zod"
+-import { useMemo, useState } from "react"
+-import { Controller, useForm } from "react-hook-form"
+-import { useTranslation } from "react-i18next"
+-import { useNavigate } from "react-router"
+-import { z } from "zod"
+-
+-import {
+-  useAuthPasswordForgot,
+-  useAuthPasswordReset,
+-} from "~/api/gen/endpoints"
+-import { OTP_LENGTH, OtpCodeField } from "~/components/otp-code-field"
+-import { ResendCodeButton } from "~/components/resend-code-button"
+-import {
+-  Field,
+-  FieldError,
+-  FieldGroup,
+-  FieldLabel,
+-} from "~/components/ui/field"
+-import { toast } from "~/components/ui/toast"
+-import {
+-  FormSubmit,
+-  FormTextField,
+-} from "~/features/auth/components/FormFields"
+-import { passwordSchema } from "~/features/auth/lib/password"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-import { applyApiError } from "~/lib/form-errors"
+-
+-const SKIP_AUTH_REDIRECT = { mutation: { meta: { skipAuthRedirect: true } } }
+-
+-/** First step: asks for the account email and sends it a reset code. */
+-function ForgotEmailStep({ onSent }: { onSent: (email: string) => void }) {
+-  const { t } = useTranslation("auth")
+-  const { t: tErrors } = useTranslation("errors")
+-  const forgot = useAuthPasswordForgot(SKIP_AUTH_REDIRECT)
+-  const emailForm = useForm({
+-    resolver: zodResolver(z.object({ email: z.email() })),
+-    defaultValues: { email: "" },
+-  })
+-
+-  const sendCode = emailForm.handleSubmit(async (values) => {
+-    try {
+-      await forgot.mutateAsync({ data: { email: values.email } })
+-      onSent(values.email)
+-    } catch (error) {
+-      applyApiError(
+-        error,
+-        emailForm.setError,
+-        ["email"],
+-        apiErrorMessage(error, tErrors)
+-      )
+-    }
+-  })
+-
+-  return (
+-    <form
+-      noValidate
+-      onSubmit={(event) => void sendCode(event)}
+-      className="flex flex-col gap-6"
+-    >
+-      <FormTextField
+-        control={emailForm.control}
+-        name="email"
+-        id="forgot-email"
+-        label={t("email")}
+-        type="email"
+-        autoComplete="email"
+-      />
+-      <FormSubmit
+-        serverError={emailForm.formState.errors.root?.server?.message}
+-        isSubmitting={emailForm.formState.isSubmitting}
+-        label={t("phone.send")}
+-      />
+-    </form>
+-  )
+-}
+-
+-/** The reset form's schema, built per render language so its messages are translated. */
+-function useResetSchema() {
+-  const { t } = useTranslation("auth")
+-  return useMemo(
+-    () =>
+-      z
+-        .object({
+-          code: z
+-            .string()
+-            .length(OTP_LENGTH, { error: t("forgot.codeIncomplete") }),
+-          password: passwordSchema(t("passwordTooShort")),
+-          confirm: z.string(),
+-        })
+-        .refine((values) => values.password === values.confirm, {
+-          error: t("forgot.mismatch"),
+-          path: ["confirm"],
+-        }),
+-    [t]
+-  )
+-}
+-
+-/** Second step: the emailed code and the new password, twice; success goes to /login. */
+-function ResetPasswordStep({ email }: { email: string }) {
+-  const { t } = useTranslation("auth")
+-  const { t: tErrors } = useTranslation("errors")
+-  const navigate = useNavigate()
+-  const forgot = useAuthPasswordForgot(SKIP_AUTH_REDIRECT)
+-  const reset = useAuthPasswordReset(SKIP_AUTH_REDIRECT)
+-  const resetSchema = useResetSchema()
+-  const resetForm = useForm({
+-    resolver: zodResolver(resetSchema),
+-    defaultValues: { code: "", password: "", confirm: "" },
+-  })
+-
+-  const submitReset = resetForm.handleSubmit(async (values) => {
+-    try {
+-      await reset.mutateAsync({
+-        data: { email, code: values.code, password: values.password },
+-      })
+-    } catch (error) {
+-      applyApiError(
+-        error,
+-        resetForm.setError,
+-        ["password"],
+-        apiErrorMessage(error, tErrors)
+-      )
+-      return
+-    }
+-    toast.add({ type: "success", title: t("forgot.done") })
+-    await navigate("/login", { replace: true })
+-  })
+-
+-  return (
+-    <form
+-      noValidate
+-      onSubmit={(event) => void submitReset(event)}
+-      className="flex flex-col gap-6"
+-    >
+-      <p className="text-sm text-muted-foreground">
+-        {t("forgot.sentTo", { email })}
+-      </p>
+-      <FieldGroup>
+-        <Controller
+-          name="code"
+-          control={resetForm.control}
+-          render={({ field, fieldState }) => (
+-            <Field data-invalid={fieldState.invalid}>
+-              <FieldLabel htmlFor="forgot-code">{t("forgot.code")}</FieldLabel>
+-              <OtpCodeField
+-                id="forgot-code"
+-                value={field.value}
+-                onChange={field.onChange}
+-                invalid={fieldState.invalid}
+-              />
+-              <FieldError errors={[fieldState.error]} />
+-            </Field>
+-          )}
+-        />
+-        {(["password", "confirm"] as const).map((name) => (
+-          <FormTextField
+-            key={name}
+-            control={resetForm.control}
+-            name={name}
+-            id={`forgot-${name}`}
+-            label={t(`forgot.${name}`)}
+-            type="password"
+-            autoComplete="new-password"
+-          />
+-        ))}
+-      </FieldGroup>
+-      <FormSubmit
+-        serverError={resetForm.formState.errors.root?.server?.message}
+-        isSubmitting={resetForm.formState.isSubmitting}
+-        label={t("forgot.submit")}
+-      />
+-      <ResendCodeButton
+-        onResend={async () => {
+-          await forgot.mutateAsync({ data: { email } })
+-        }}
+-      />
+-    </form>
+-  )
+-}
+-
+-/** Password reset by email: send a code to the address, then set a new password with it. */
+-export function ForgotPasswordForm() {
+-  const [email, setEmail] = useState<string | null>(null)
+-  if (email === null) {
+-    return <ForgotEmailStep onSent={setEmail} />
+-  }
+-  return <ResetPasswordStep email={email} />
+-}
+diff --git a/frontend/app/features/auth/components/RegisterForm.browser.test.tsx b/frontend/app/features/auth/components/RegisterForm.browser.test.tsx
+index a730285..5dcf541 100644
+--- a/frontend/app/features/auth/components/RegisterForm.browser.test.tsx
++++ b/frontend/app/features/auth/components/RegisterForm.browser.test.tsx
+@@ -168,7 +168,7 @@ describe("RegisterForm", () => {
+     await expect
+       .element(page.getByRole("alert"))
+       .toHaveTextContent(
+-        "Email này đã được đăng ký. Nếu là của bạn, hãy dùng Quên mật khẩu."
++        "Email này đã được đăng ký. Nếu là của bạn, hãy đăng nhập."
+       )
+   })
+ })
+diff --git a/frontend/app/features/legal/lib/content.ts b/frontend/app/features/legal/lib/content.ts
+index deba19d..e80aa32 100644
+--- a/frontend/app/features/legal/lib/content.ts
++++ b/frontend/app/features/legal/lib/content.ts
+@@ -78,7 +78,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+         {
+           heading: "Email và tin nhắn",
+           paragraphs: [
+-            "Email được dùng để gửi mã xác minh, mã đăng nhập, mã đặt lại mật khẩu và lời mời vào tổ chức. Chúng tôi không gửi quảng cáo.",
++            "Email được dùng để gửi mã xác minh, mã đăng nhập và lời mời vào tổ chức. Chúng tôi không gửi quảng cáo.",
+           ],
+         },
+         {
+@@ -127,7 +127,7 @@ export const LEGAL_TEXT: Record<LegalDocument, Record<Language, LegalText>> = {
+         {
+           heading: "Email and messages",
+           paragraphs: [
+-            "Email is used to send verification, sign-in and password reset codes and organization invitations. We do not send marketing.",
++            "Email is used to send verification and sign-in codes and organization invitations. We do not send marketing.",
+           ],
+         },
+         {
+diff --git a/frontend/app/i18n/resources/en/auth.json b/frontend/app/i18n/resources/en/auth.json
+index bf47969..5d196e0 100644
+--- a/frontend/app/i18n/resources/en/auth.json
++++ b/frontend/app/i18n/resources/en/auth.json
+@@ -11,8 +11,7 @@
+     "description": "Sign in to look up drug information.",
+     "submit": "Sign in",
+     "noAccount": "No account yet?",
+-    "registerLink": "Register",
+-    "forgotLink": "Forgot your password?"
++    "registerLink": "Register"
+   },
+   "register": {
+     "title": "Create account",
+@@ -34,17 +33,5 @@
+     "send": "Send code",
+     "sentTo": "We sent a 6-digit code by SMS to {{phone}}.",
+     "continue": "Continue"
+-  },
+-  "forgot": {
+-    "title": "Forgot password",
+-    "description": "Enter your email to get a reset code.",
+-    "sentTo": "If {{email}} has an account, we sent a 6-digit code to it.",
+-    "code": "Verification code",
+-    "codeIncomplete": "Enter all 6 digits.",
+-    "password": "New password",
+-    "confirm": "Repeat the new password",
+-    "mismatch": "The passwords do not match.",
+-    "submit": "Reset password",
+-    "done": "Your password was reset. Please sign in again."
+   }
+ }
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..d0c70d5 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -10,7 +10,7 @@
+   "CITATION_NOT_FOUND": "Citation source not found.",
+   "PAYLOAD_TOO_LARGE": "The file is too large.",
+   "AGENT_UNAVAILABLE": "The agent is temporarily unavailable.",
+-  "REGISTER_USER_ALREADY_EXISTS": "This email is already registered. If it is yours, use Forgot password.",
++  "REGISTER_USER_ALREADY_EXISTS": "This email is already registered. If it is yours, sign in instead.",
+   "REGISTER_INVALID_PASSWORD": "The password does not meet the requirements.",
+   "LOGIN_BAD_CREDENTIALS": "Incorrect email or password.",
+   "LOGIN_USER_NOT_VERIFIED": "This account is not verified.",
+diff --git a/frontend/app/i18n/resources/vi/auth.json b/frontend/app/i18n/resources/vi/auth.json
+index 74503a5..3cbb8ba 100644
+--- a/frontend/app/i18n/resources/vi/auth.json
++++ b/frontend/app/i18n/resources/vi/auth.json
+@@ -11,8 +11,7 @@
+     "description": "Đăng nhập để tra cứu thông tin thuốc.",
+     "submit": "Đăng nhập",
+     "noAccount": "Chưa có tài khoản?",
+-    "registerLink": "Đăng ký",
+-    "forgotLink": "Quên mật khẩu?"
++    "registerLink": "Đăng ký"
+   },
+   "register": {
+     "title": "Tạo tài khoản",
+@@ -34,17 +33,5 @@
+     "send": "Gửi mã",
+     "sentTo": "Chúng tôi đã gửi mã 6 số qua SMS tới {{phone}}.",
+     "continue": "Tiếp tục"
+-  },
+-  "forgot": {
+-    "title": "Quên mật khẩu",
+-    "description": "Nhập email để nhận mã đặt lại mật khẩu.",
+-    "sentTo": "Nếu {{email}} có tài khoản, chúng tôi đã gửi mã 6 số tới email đó.",
+-    "code": "Mã xác minh",
+-    "codeIncomplete": "Nhập đủ 6 chữ số.",
+-    "password": "Mật khẩu mới",
+-    "confirm": "Nhập lại mật khẩu mới",
+-    "mismatch": "Hai mật khẩu không khớp.",
+-    "submit": "Đặt lại mật khẩu",
+-    "done": "Đã đặt lại mật khẩu. Hãy đăng nhập lại."
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..2231863 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -10,7 +10,7 @@
+   "CITATION_NOT_FOUND": "Không tìm thấy nguồn trích dẫn.",
+   "PAYLOAD_TOO_LARGE": "Tệp quá lớn.",
+   "AGENT_UNAVAILABLE": "Agent tạm thời không sẵn sàng.",
+-  "REGISTER_USER_ALREADY_EXISTS": "Email này đã được đăng ký. Nếu là của bạn, hãy dùng Quên mật khẩu.",
++  "REGISTER_USER_ALREADY_EXISTS": "Email này đã được đăng ký. Nếu là của bạn, hãy đăng nhập.",
+   "REGISTER_INVALID_PASSWORD": "Mật khẩu không đạt yêu cầu.",
+   "LOGIN_BAD_CREDENTIALS": "Email hoặc mật khẩu không đúng.",
+   "LOGIN_USER_NOT_VERIFIED": "Tài khoản chưa được xác thực.",
+diff --git a/frontend/app/routes.ts b/frontend/app/routes.ts
+index 4f5433f..d0582a3 100644
+--- a/frontend/app/routes.ts
++++ b/frontend/app/routes.ts
+@@ -14,7 +14,6 @@ export default [
+   route("en/terms", "routes/public/terms.tsx", { id: "terms-en" }),
+   route("login", "routes/auth/login.tsx"),
+   route("register", "routes/auth/register.tsx"),
+-  route("forgot-password", "routes/auth/forgot-password.tsx"),
+   route("auth/google/callback", "routes/auth/google-callback.tsx"),
+   route("auth/google/link-callback", "routes/auth/google-link-callback.tsx"),
+   route("invitations/:token", "routes/public/invitation.tsx"),
+diff --git a/frontend/app/routes/auth/forgot-password.tsx b/frontend/app/routes/auth/forgot-password.tsx
+deleted file mode 100644
+index 17afc1c..0000000
+--- a/frontend/app/routes/auth/forgot-password.tsx
++++ /dev/null
+@@ -1,21 +0,0 @@
+-import { useTranslation } from "react-i18next"
+-import { Link } from "react-router"
+-
+-import { AuthCard } from "~/features/auth/components/AuthCard"
+-import { ForgotPasswordForm } from "~/features/auth/components/ForgotPasswordForm"
+-
+-/** The password reset page at `/forgot-password`, with a link back to the login page. */
+-export default function ForgotPasswordPage() {
+-  const { t } = useTranslation("auth")
+-  return (
+-    <AuthCard title={t("forgot.title")} description={t("forgot.description")}>
+-      <title>{t("forgot.title")}</title>
+-      <ForgotPasswordForm />
+-      <p className="text-center text-sm text-muted-foreground">
+-        <Link to="/login" className="underline underline-offset-4">
+-          {t("register.loginLink")}
+-        </Link>
+-      </p>
+-    </AuthCard>
+-  )
+-}
+diff --git a/frontend/app/routes/auth/login.browser.test.tsx b/frontend/app/routes/auth/login.browser.test.tsx
+index 59b68bf..31c7a32 100644
+--- a/frontend/app/routes/auth/login.browser.test.tsx
++++ b/frontend/app/routes/auth/login.browser.test.tsx
+@@ -88,9 +88,6 @@ describe("login page", () => {
+     await expect
+       .element(page.getByRole("link", { name: "Đăng ký" }))
+       .toHaveAttribute("href", "/register?next=%2Fchat")
+-    await expect
+-      .element(page.getByRole("link", { name: "Quên mật khẩu?" }))
+-      .toBeVisible()
+   })
+ 
+   test("sends a signed-in user straight to the next page", async () => {
+diff --git a/frontend/app/routes/auth/login.tsx b/frontend/app/routes/auth/login.tsx
+index 4be0dec..5968b5f 100644
+--- a/frontend/app/routes/auth/login.tsx
++++ b/frontend/app/routes/auth/login.tsx
+@@ -34,17 +34,7 @@ export default function LoginPage() {
+         </Alert>
+       )}
+       <SignInMethods
+-        email={
+-          <>
+-            <LoginForm nextPath={nextPath} />
+-            <Link
+-              to="/forgot-password"
+-              className="text-sm underline underline-offset-4"
+-            >
+-              {t("login.forgotLink")}
+-            </Link>
+-          </>
+-        }
++        email={<LoginForm nextPath={nextPath} />}
+         phone={<PhoneLoginForm nextPath={nextPath} />}
+       />
+       <GoogleButton nextPath={nextPath} />
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..ad69a84 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -2227,34 +2227,6 @@
+         "title": "PasswordChangeBody",
+         "type": "object"
+       },
+-      "PasswordResetBody": {
+-        "description": "Email reset code and the new password.",
+-        "properties": {
+-          "code": {
+-            "pattern": "^\\d{6}$",
+-            "title": "Code",
+-            "type": "string"
+-          },
+-          "email": {
+-            "format": "email",
+-            "title": "Email",
+-            "type": "string"
+-          },
+-          "password": {
+-            "maxLength": 1024,
+-            "minLength": 1,
+-            "title": "Password",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "email",
+-          "code",
+-          "password"
+-        ],
+-        "title": "PasswordResetBody",
+-        "type": "object"
+-      },
+       "PharmaDataParts": {
+         "description": "AI SDK `DataParts` of the chat stream: part `data-<field>` carries the field's payload.",
+         "properties": {
+@@ -5015,104 +4987,6 @@
+         ]
+       }
+     },
+-    "/api/v1/auth/password/forgot": {
+-      "post": {
+-        "operationId": "auth:password.forgot",
+-        "requestBody": {
+-          "content": {
+-            "application/json": {
+-              "schema": {
+-                "$ref": "#/components/schemas/EmailBody"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "202": {
+-            "description": "Successful Response"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          },
+-          "429": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Too Many Requests"
+-          },
+-          "503": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Service Unavailable"
+-          }
+-        },
+-        "summary": "Auth:Password.Forgot",
+-        "tags": [
+-          "auth"
+-        ]
+-      }
+-    },
+-    "/api/v1/auth/password/reset": {
+-      "post": {
+-        "operationId": "auth:password.reset",
+-        "requestBody": {
+-          "content": {
+-            "application/json": {
+-              "schema": {
+-                "$ref": "#/components/schemas/PasswordResetBody"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "204": {
+-            "description": "Successful Response"
+-          },
+-          "400": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Bad Request"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "summary": "Auth:Password.Reset",
+-        "tags": [
+-          "auth"
+-        ]
+-      }
+-    },
+     "/api/v1/auth/phone/login": {
+       "post": {
+         "operationId": "auth:phone.login",
+diff --git a/frontend/tests/demo/chapters/auth.ts b/frontend/tests/demo/chapters/auth.ts
+index 297c225..cd3b687 100644
+--- a/frontend/tests/demo/chapters/auth.ts
++++ b/frontend/tests/demo/chapters/auth.ts
+@@ -10,7 +10,7 @@ import {
+   signUp,
+ } from "../support/demo"
+ 
+-/** Accounts: email sign-up with a code, wrong password, phone sign-in, forgot password. */
++/** Accounts: email sign-up with a code, wrong password, phone sign-in. */
+ /** Digits of the clock used to make a fresh phone number after the "09" prefix. */
+ const PHONE_SUFFIX_DIGITS = 8
+ 
+@@ -36,26 +36,6 @@ export async function auth(page: Page, ctx: DemoContext): Promise<void> {
+   await page.getByRole("button", { name: "Đăng nhập" }).click()
+   await expect(page.getByRole("alert")).toBeVisible()
+ 
+-  await caption(page, "Quên mật khẩu: nhận mã qua email rồi đặt mật khẩu mới")
+-  await page.getByRole("link", { name: "Quên mật khẩu?" }).click()
+-  await expect(page.getByText("Quên mật khẩu", { exact: true })).toBeVisible()
+-  await page
+-    .getByRole("textbox", { name: "Email", exact: true })
+-    .fill(ctx.owner.email)
+-  const since = new Date()
+-  await page.getByRole("button", { name: "Gửi mã" }).click()
+-  await expect(page.getByLabel("Mã xác minh")).toBeVisible()
+-  await page
+-    .getByLabel("Mã xác minh")
+-    .fill(await latestCode(ctx.owner.email, since))
+-  ctx.owner.password = `${ctx.owner.password}-moi`
+-  await page
+-    .getByLabel("Mật khẩu mới", { exact: true })
+-    .fill(ctx.owner.password)
+-  await page.getByLabel("Nhập lại mật khẩu mới").fill(ctx.owner.password)
+-  await page.getByRole("button", { name: "Đặt lại mật khẩu" }).click()
+-  await expect(page).toHaveURL(/\/login$/)
+-
+   await caption(page, "Đăng nhập bằng số điện thoại với mã SMS")
+   const local = `09${String(Date.now()).slice(-PHONE_SUFFIX_DIGITS)}`
+   await page.waitForLoadState("networkidle")
+@@ -71,6 +51,6 @@ export async function auth(page: Page, ctx: DemoContext): Promise<void> {
+   await expect(page).toHaveURL(/\/chat$/)
+   await logOut(page)
+ 
+-  await caption(page, "Đăng nhập lại bằng mật khẩu mới")
++  await caption(page, "Đăng nhập lại bằng mật khẩu")
+   await logIn(page, ctx.owner)
+ }
+diff --git a/frontend/tests/e2e/account.e2e.ts b/frontend/tests/e2e/account.e2e.ts
+index 56ed17d..fd17c25 100644
+--- a/frontend/tests/e2e/account.e2e.ts
++++ b/frontend/tests/e2e/account.e2e.ts
+@@ -1,44 +1,9 @@
+-import { latestCode, newUser, registerUser } from "./support/api"
++import { latestCode } from "./support/api"
+ import { expect, test } from "./support/fixtures"
+ 
+ /** Digits of the clock used to make a fresh phone number after the "09" prefix. */
+ const PHONE_SUFFIX_DIGITS = 8
+ 
+-test("forgot password resets with an emailed code", async ({
+-  page,
+-  request,
+-}) => {
+-  const user = newUser()
+-  await registerUser(request, user)
+-
+-  await page.goto("/login")
+-  await page.waitForLoadState("networkidle")
+-  await page.getByRole("link", { name: "Quên mật khẩu?" }).click()
+-  await expect(page).toHaveURL(/\/forgot-password$/)
+-  await page
+-    .getByRole("textbox", { name: "Email", exact: true })
+-    .fill(user.email)
+-  await page.getByRole("button", { name: "Gửi mã" }).click()
+-  // The registration code is in the outbox too: read it only once the reset code was sent.
+-  await expect(page.getByLabel("Mã xác minh")).toBeVisible()
+-  await page
+-    .getByLabel("Mã xác minh")
+-    .fill(await latestCode(request, user.email))
+-  await page
+-    .getByLabel("Mật khẩu mới", { exact: true })
+-    .fill("e2e-mat-khau-moi")
+-  await page.getByLabel("Nhập lại mật khẩu mới").fill("e2e-mat-khau-moi")
+-  await page.getByRole("button", { name: "Đặt lại mật khẩu" }).click()
+-  await expect(page).toHaveURL(/\/login$/)
+-
+-  await page
+-    .getByRole("textbox", { name: "Email", exact: true })
+-    .fill(user.email)
+-  await page.getByLabel("Mật khẩu", { exact: true }).fill("e2e-mat-khau-moi")
+-  await page.getByRole("button", { name: "Đăng nhập" }).click()
+-  await expect(page).toHaveURL(/\/chat$/)
+-})
+-
+ test("phone sign-in creates an account and opens the chat", async ({
+   page,
+   request,

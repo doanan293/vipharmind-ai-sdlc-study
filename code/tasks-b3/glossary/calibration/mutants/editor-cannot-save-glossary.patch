@@ -1,0 +1,16 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..f22a687 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -335,6 +335,11 @@ class ContentService:
+         self, actor: Actor, collection_id: uuid.UUID, entries: list[GlossaryEntry]
+     ) -> list[GlossaryEntry]:
+         collection = await self._writable(actor, collection_id)
++        from pharma_agent.domain.access.models import Role
++
++        org = collection.owner_organization_id
++        if org is not None and not policy._at_least(actor, org, Role.OWNER):  # noqa
++            raise ForbiddenRole("only organization owners can change the glossary")
+         _check_sizes("glossary", entries)
+         seen: set[str] = set()
+         for entry in entries:

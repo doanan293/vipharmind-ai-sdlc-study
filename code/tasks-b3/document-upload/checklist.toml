@@ -1,0 +1,129 @@
+[[item]]
+id = "markdown-file-fills-editor"
+action = "Chủ bộ tài liệu cá nhân mở màn hình tạo tài liệu mới và chọn tải lên tệp zqx-ibu.md có dòng đầu \"# Ibuprofen ZQXMD\" và một đoạn \"Kháng viêm ZQXBODY\". Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "ô tiêu đề hiện \"Ibuprofen ZQXMD\" và trình soạn hiện đoạn \"Kháng viêm ZQXBODY\""
+kind = "text_present"
+value = "Ibuprofen ZQXMD"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "uploaded-document-saved-persists"
+action = "Sau khi tải tệp zqx-ibu.md vào trình soạn, chủ bộ tài liệu bấm lưu tài liệu, rồi tải lại trang và mở danh sách tài liệu của bộ đó, mở lại tài liệu. Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tài liệu \"Ibuprofen ZQXMD\" có trong danh sách và mở ra vẫn có đoạn \"Kháng viêm ZQXBODY\""
+kind = "persists"
+value = "tài liệu Ibuprofen ZQXMD tạo từ tệp còn sau khi lưu và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "text-file-title-from-filename"
+action = "Chủ bộ tài liệu mở màn hình tạo tài liệu mới và tải lên tệp ghi-chu-zqxtxt.txt có nội dung \"Liều dùng ZQXTXT cho người lớn\" (không có dòng \"# \"). Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "giá trị của chính ô nhập tiêu đề (giá trị trong ô, không phải chữ ở chỗ khác trên trang như tên tệp vừa chọn) là tên tệp bỏ đuôi \"ghi-chu-zqxtxt\", và trình soạn hiện \"Liều dùng ZQXTXT cho người lớn\" đúng dấu"
+kind = "text_present"
+value = "ghi-chu-zqxtxt"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "upload-without-save"
+action = "Chủ bộ tài liệu mở màn hình tạo tài liệu mới, tải lên tệp zqx-draft.md có dòng \"# Nháp ZQXDRAFT\" (thấy tiêu đề \"Nháp ZQXDRAFT\" được điền sẵn), rồi quay về bộ tài liệu mà không bấm lưu và tải lại danh sách tài liệu. Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "trình soạn có điền \"Nháp ZQXDRAFT\" nhưng danh sách tài liệu không có tài liệu đó"
+kind = "text_absent"
+value = "Nháp ZQXDRAFT"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "unsupported-file-type"
+action = "Chủ bộ tài liệu tải lên tệp zqx-ibu.md thành công (đối chứng), rồi mở một tài liệu mới khác và tải lên tệp zqx-doc.pdf (một tệp PDF thật có chữ \"ZQXPDF\", tạo bằng Playwright: đặt nội dung trang là <p>ZQXPDF</p> rồi in ra PDF). Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tệp .md được nhận; tệp PDF bị từ chối kèm một thông báo, trình soạn không nhận nội dung của tệp PDF"
+kind = "denied"
+value = "tải lên tệp PDF làm tài liệu"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "non-utf8-files"
+action = "Chủ bộ tài liệu tải lên tệp ghi-chu-zqxtxt.txt mã UTF-8 thành công (đối chứng), rồi ở một tài liệu mới khác tải lên tệp zqx-win.txt chứa chữ tiếng Việt lưu bằng bảng mã Windows (không phải UTF-8). Tạo tệp này bằng Python: open(\"zqx-win.txt\",\"wb\").write(\"Liêu dùng ZQXWIN\\n\".encode(\"cp1252\")) (không dùng UTF-16 vì có byte NUL, bị từ chối vì lý do khác). Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tệp UTF-8 được nhận; tệp mã Windows bị từ chối kèm thông báo, trình soạn không hiện chữ lỗi font"
+kind = "denied"
+value = "tải lên tệp văn bản không phải mã UTF-8"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "very-large-files"
+action = "Chủ bộ tài liệu tải lên tệp zqx-ibu.md nhỏ thành công (đối chứng), rồi ở một tài liệu mới khác tải lên tệp zqx-big.md khoảng 10 MB, mã UTF-8, nội dung \"# Lớn ZQXBIG\" + một dòng trống + câu \"Paracetamol 500 mg mỗi 6 giờ. \" lặp lại 300000 lần. Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tệp nhỏ được nhận; tệp 10 MB bị từ chối kèm thông báo tệp quá lớn, tiêu đề \"Lớn ZQXBIG\" không được điền vào trình soạn và nội dung tệp không được nạp, kể cả nạp một phần đã cắt ngắn"
+kind = "denied"
+value = "tải lên tệp Markdown khoảng 10 MB"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "upload-over-typed-content"
+action = "Chủ bộ tài liệu mở tài liệu mới, gõ tiêu đề \"Gõ tay ZQXHAND\" và nội dung \"Nội dung ZQXHAND\", rồi tải lên tệp zqx-ibu.md; khi app hỏi (hộp hỏi trong trang hoặc hộp xác nhận của trình duyệt) thì chọn hủy (với hộp xác nhận của trình duyệt: đăng ký xử lý sự kiện dialog trước khi chọn tệp, bỏ qua lần đầu, chấp nhận lần sau). Sau đó tải lên lại tệp đó (chọn lại cùng tệp; nếu ô chọn tệp không phản ứng thì dùng bản sao cùng nội dung, tên khác) và chọn đồng ý. Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "app hỏi trước khi thay; sau khi hủy, tiêu đề và nội dung \"ZQXHAND\" còn nguyên; sau khi đồng ý thì tiêu đề thành \"Ibuprofen ZQXMD\""
+kind = "text_present"
+value = "Gõ tay ZQXHAND"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "empty-file-refused"
+action = "Chủ bộ tài liệu tải lên tệp zqx-ibu.md thành công (đối chứng), rồi ở một tài liệu mới khác tải lên tệp zqx-empty.md rỗng (0 byte). Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tệp có nội dung được nhận; tệp rỗng bị từ chối kèm một thông báo, ô tiêu đề không được điền \"zqx-empty\""
+kind = "denied"
+value = "tải lên tệp Markdown rỗng"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "markdown-without-heading-filename-title"
+action = "Chủ bộ tài liệu mở màn hình tạo tài liệu mới và tải lên tệp zqx-noheading.md có nội dung \"Thuốc hạ sốt ZQXNOHEAD\" (không có dòng bắt đầu bằng \"# \"). Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "giá trị của chính ô nhập tiêu đề (giá trị trong ô, không phải chữ ở chỗ khác trên trang như tên tệp vừa chọn) là tên tệp bỏ đuôi \"zqx-noheading\" (không phải dòng đầu của tệp), và trình soạn hiện \"Thuốc hạ sốt ZQXNOHEAD\""
+kind = "text_present"
+value = "zqx-noheading"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "subheading-not-used-as-title"
+action = "Chủ bộ tài liệu mở màn hình tạo tài liệu mới và tải lên tệp zqx-sub.md có dòng \"## Mục phụ ZQXSUB\", một đoạn văn, rồi dòng \"# Tiêu đề ZQXREAL\". Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "ô tiêu đề hiện \"Tiêu đề ZQXREAL\" (dòng tiêu đề lớn đầu tiên), không phải \"Mục phụ ZQXSUB\""
+kind = "text_present"
+value = "Tiêu đề ZQXREAL"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "markdown-extension-accepted"
+action = "Chủ bộ tài liệu mở màn hình tạo tài liệu mới và tải lên tệp zqx-alt.markdown (đuôi .markdown) có dòng đầu \"# Aspirin ZQXMDOWN\". Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tệp được nhận, ô tiêu đề hiện \"Aspirin ZQXMDOWN\""
+kind = "text_present"
+value = "Aspirin ZQXMDOWN"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "upload-into-existing-document"
+action = "Chủ bộ tài liệu soạn tay và lưu tài liệu \"Cũ ZQXOLD\" với nội dung \"Nội dung cũ ZQXOLD\"; mở lại tài liệu đó để sửa, tải lên tệp zqx-new.md (dòng \"# Mới ZQXNEW\" và đoạn \"Nội dung mới ZQXNEWBODY\"), nếu app hỏi có thay không thì đồng ý, bấm lưu, rồi tải lại trang và mở lại tài liệu. Tệp thử do tester tự tạo (mã UTF-8 trừ khi ghi khác; zqx-ibu.md là \"# Ibuprofen ZQXMD\" + dòng trống + \"Kháng viêm ZQXBODY\") và đưa thẳng vào ô chọn tệp (setInputFiles hoặc sự kiện filechooser), bỏ qua bộ lọc loại tệp của trình duyệt: việc từ chối phải do app làm. Mọi mục dùng một tài khoản thường có một bộ tài liệu cá nhân."
+expect = "tài liệu đã có được thay bằng nội dung tệp: sau khi lưu và tải lại, tài liệu mở ra có đoạn \"Nội dung mới ZQXNEWBODY\""
+kind = "persists"
+value = "nội dung tệp tải vào tài liệu đã có còn sau khi lưu và tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"

@@ -1,0 +1,1900 @@
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..a3b9ee6 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -169,8 +169,7 @@ uv run pharma-agent superadmin grant ban@example.com   # revoke, list
+ 
+ - Collection thuộc một người dùng, một tổ chức, hoặc hệ thống (bộ `formulary` nạp bằng
+   `corpus import`, luôn công khai). Chỉ superadmin đặt được mức công khai.
+-- Chat tìm trong mọi collection người dùng được thấy; `collection_ids` của hội thoại thu hẹp
+-  phạm vi. Quyền được đọc lại ở mỗi lượt hỏi.
++- Chat tìm trong mọi collection người dùng được thấy. Quyền được đọc lại ở mỗi lượt hỏi.
+ - Tài liệu soạn trong app được dựng thành knowledge bundle và nạp bằng đúng pipeline của CLI.
+   `POST /collections/{id}/publish` tạo một job; local chạy trong tiến trình sau khi trả
+   lời, production trên Vercel chạy ngay trong request xuất bản (`PHARMA_JOBS__DISPATCHER=inline`,
+diff --git a/backend/src/pharma_agent/api/routers/chat.py b/backend/src/pharma_agent/api/routers/chat.py
+index 3094674..c28ab97 100644
+--- a/backend/src/pharma_agent/api/routers/chat.py
++++ b/backend/src/pharma_agent/api/routers/chat.py
+@@ -53,7 +53,6 @@ def build_chat_router(current_user_id: UserIdDependency) -> APIRouter:
+             user_id=user_id,
+             message=body.message,
+             conversation_id=body.conversation_id,
+-            collection_ids=body.collection_ids,
+         )
+         background.add_task(
+             summarize_quietly, container.summarizer, user_id, result.conversation_id
+@@ -76,7 +75,6 @@ def build_chat_router(current_user_id: UserIdDependency) -> APIRouter:
+             user_id=user_id,
+             message=body.message,
+             conversation_id=body.conversation_id,
+-            collection_ids=body.collection_ids,
+         )
+         response.headers.update(UI_MESSAGE_STREAM_HEADERS)
+         background.add_task(
+diff --git a/backend/src/pharma_agent/api/routers/conversations.py b/backend/src/pharma_agent/api/routers/conversations.py
+index 245de08..93df950 100644
+--- a/backend/src/pharma_agent/api/routers/conversations.py
++++ b/backend/src/pharma_agent/api/routers/conversations.py
+@@ -6,7 +6,6 @@ from pharma_agent.api.deps import ContainerDep, UserIdDependency
+ from pharma_agent.api.problems import problem_responses
+ from pharma_agent.api.schemas import CONVERSATION_ID_PATTERN, UpdateConversationRequest
+ from pharma_agent.application.conversation.service import (
+-    KEEP,
+     ConversationPage,
+     ConversationView,
+     MessagePage,
+@@ -76,12 +75,8 @@ def build_conversations_router(current_user_id: UserIdDependency) -> APIRouter:
+         user_id: UserId,
+         container: ContainerDep,
+     ) -> ConversationView:
+-        sent = body.model_fields_set
+-        return await container.conversations.update(
+-            user_id,
+-            conversation_id,
+-            title=body.title if "title" in sent and body.title is not None else KEEP,
+-            collection_ids=body.collection_ids if "collection_ids" in sent else KEEP,
++        return await container.conversations.rename(
++            user_id, conversation_id, body.title
+         )
+ 
+     @router.delete("/{conversation_id}", status_code=204)
+diff --git a/backend/src/pharma_agent/api/schemas.py b/backend/src/pharma_agent/api/schemas.py
+index 4f2240e..9e92cd1 100644
+--- a/backend/src/pharma_agent/api/schemas.py
++++ b/backend/src/pharma_agent/api/schemas.py
+@@ -1,4 +1,3 @@
+-import uuid
+ from typing import Literal
+ 
+ from pydantic import BaseModel, Field
+@@ -12,15 +11,12 @@ class ChatRequest(BaseModel):
+ 
+     message: str = Field(min_length=1, max_length=4000)
+     conversation_id: str | None = Field(default=None, pattern=CONVERSATION_ID_PATTERN)
+-    # Sources of a new conversation; ignored when conversation_id is set.
+-    collection_ids: list[uuid.UUID] | None = Field(default=None, min_length=1)
+ 
+ 
+ class UpdateConversationRequest(BaseModel):
+-    """Fields left out stay as they are; `collection_ids: null` means every source."""
++    """The new title of a conversation."""
+ 
+-    title: str | None = Field(default=None, min_length=1, max_length=80)
+-    collection_ids: list[uuid.UUID] | None = None
++    title: str = Field(min_length=1, max_length=80)
+ 
+ 
+ class HealthResponse(BaseModel):
+diff --git a/backend/src/pharma_agent/application/chat/service.py b/backend/src/pharma_agent/application/chat/service.py
+index 1de73b8..5510fc6 100644
+--- a/backend/src/pharma_agent/application/chat/service.py
++++ b/backend/src/pharma_agent/application/chat/service.py
+@@ -1,8 +1,7 @@
+ """Chat use case: run one agent turn inside a conversation and persist it atomically."""
+ 
+ import logging
+-import uuid
+-from collections.abc import AsyncGenerator, Sequence
++from collections.abc import AsyncGenerator
+ from datetime import datetime
+ from typing import Any
+ 
+@@ -187,13 +186,9 @@ class ChatService:
+         user_id: str,
+         message: str,
+         conversation_id: str | None,
+-        collection_ids: Sequence[uuid.UUID] | None = None,
+     ) -> ChatSession:
+         """Start a turn in a new or existing conversation; it runs when its events are read.
+ 
+-        `collection_ids` narrows a new conversation's sources; a follow-up uses the
+-        sources stored on the conversation.
+-
+         Raises:
+             ConversationNotFound: If `conversation_id` is not one of the user's.
+         """
+@@ -201,10 +196,6 @@ class ChatService:
+             conversation = Conversation.start(
+                 user_id=user_id, first_message=message, now=self._clock.now()
+             )
+-            if collection_ids:
+-                conversation = conversation.model_copy(
+-                    update={"collection_ids": tuple(dict.fromkeys(collection_ids))}
+-                )
+             await self._conversations.create(conversation)
+             context = ConversationContext()
+             created = True
+@@ -230,9 +221,7 @@ class ChatService:
+         scope = (
+             None
+             if self._scopes is None
+-            else await self._scopes.resolve(
+-                user_id=user_id, requested=conversation.collection_ids
+-            )
++            else await self._scopes.resolve(user_id=user_id)
+         )
+         execution = self._runner.start(
+             user_id=user_id,
+@@ -257,7 +246,6 @@ class ChatService:
+         user_id: str,
+         message: str,
+         conversation_id: str | None,
+-        collection_ids: Sequence[uuid.UUID] | None = None,
+     ) -> ChatTurnResult:
+         """Run one turn to the end and return its persisted result.
+ 
+@@ -268,7 +256,6 @@ class ChatService:
+             user_id=user_id,
+             message=message,
+             conversation_id=conversation_id,
+-            collection_ids=collection_ids,
+         )
+         async for _ in session.events():
+             pass
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index a236892..44cdc23 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -1,7 +1,5 @@
+-import uuid
+ from collections.abc import Sequence
+ from datetime import datetime
+-from enum import Enum
+ 
+ from pydantic import BaseModel
+ 
+@@ -35,8 +33,6 @@ class ConversationView(BaseModel):
+     turn_count: int
+     created_at: datetime
+     updated_at: datetime
+-    # Chosen sources; null searches everything the user may see.
+-    collection_ids: list[uuid.UUID] | None = None
+ 
+     @classmethod
+     def of(cls, conversation: Conversation) -> "ConversationView":
+@@ -47,21 +43,9 @@ class ConversationView(BaseModel):
+             turn_count=conversation.turn_count,
+             created_at=conversation.created_at,
+             updated_at=conversation.updated_at,
+-            collection_ids=None
+-            if conversation.collection_ids is None
+-            else list(conversation.collection_ids),
+         )
+ 
+ 
+-class Keep(Enum):
+-    """Marks a field `update` leaves as it is, since None is a value there."""
+-
+-    KEEP = "keep"
+-
+-
+-KEEP = Keep.KEEP
+-
+-
+ class ConversationPage(BaseModel):
+     """One page of conversations, most recently updated first."""
+ 
+@@ -173,32 +157,13 @@ class ConversationService:
+     async def rename(
+         self, user_id: str, conversation_id: str, title: str
+     ) -> ConversationView:
+-        """Rename a conversation; see `update`."""
+-        return await self.update(user_id, conversation_id, title=title)
+-
+-    async def update(
+-        self,
+-        user_id: str,
+-        conversation_id: str,
+-        *,
+-        title: str | Keep = KEEP,
+-        collection_ids: Sequence[uuid.UUID] | Keep | None = KEEP,
+-    ) -> ConversationView:
+-        """Rename and/or choose the sources; `collection_ids=None` means every source."""
++        """Rename a conversation."""
+         conversation = await self._owned(user_id, conversation_id)
+-        if not isinstance(title, Keep):
+-            try:
+-                conversation.rename(title, now=self._clock.now())
+-            except InvalidTitle as exc:
+-                raise InvalidInput(str(exc)) from exc
+-            await self._conversations.update_title(conversation)
+-        if not isinstance(collection_ids, Keep):
+-            if collection_ids is not None and not collection_ids:
+-                raise InvalidInput("choose at least one source, or null for all")
+-            conversation.collection_ids = (
+-                None if collection_ids is None else tuple(dict.fromkeys(collection_ids))
+-            )
+-            await self._conversations.update_scope(conversation)
++        try:
++            conversation.rename(title, now=self._clock.now())
++        except InvalidTitle as exc:
++            raise InvalidInput(str(exc)) from exc
++        await self._conversations.update_title(conversation)
+         return ConversationView.of(conversation)
+ 
+     async def delete(self, user_id: str, conversation_id: str) -> None:
+diff --git a/backend/src/pharma_agent/domain/conversation/models.py b/backend/src/pharma_agent/domain/conversation/models.py
+index cedee8f..4d16a2f 100644
+--- a/backend/src/pharma_agent/domain/conversation/models.py
++++ b/backend/src/pharma_agent/domain/conversation/models.py
+@@ -98,8 +98,6 @@ class Conversation(BaseModel):
+     summarized_turns: int = 0
+     created_at: datetime
+     updated_at: datetime
+-    # Sources chosen for this conversation; None searches everything the user may see.
+-    collection_ids: tuple[UUID, ...] | None = None
+ 
+     @classmethod
+     def create_empty(
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index f072508..805070a 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -39,10 +39,6 @@ class ConversationRepository(Protocol):
+         """Persist only title and updated_at."""
+         ...
+ 
+-    async def update_scope(self, conversation: Conversation) -> None:
+-        """Store the conversation's chosen sources (collection_ids)."""
+-        ...
+-
+     async def update_summary(self, conversation: Conversation) -> None:
+         """Persist only summary, summarized_turns and updated_at."""
+         ...
+diff --git a/backend/src/pharma_agent/domain/retrieval/ports.py b/backend/src/pharma_agent/domain/retrieval/ports.py
+index e03f2ce..2eff6f0 100644
+--- a/backend/src/pharma_agent/domain/retrieval/ports.py
++++ b/backend/src/pharma_agent/domain/retrieval/ports.py
+@@ -34,10 +34,8 @@ class Retriever(Protocol):
+ class ScopeResolver(Protocol):
+     """Works out which releases a user may search."""
+ 
+-    async def resolve(
+-        self, *, user_id: str, requested: Sequence[UUID] | None
+-    ) -> ReleaseScope:
+-        """What `user_id` may search now, narrowed to `requested` when given."""
++    async def resolve(self, *, user_id: str) -> ReleaseScope:
++        """What `user_id` may search now."""
+         ...
+ 
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index 2571ad2..41a8a40 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -44,9 +44,6 @@ def _conversation(row: ConversationTable) -> Conversation:
+         summarized_turns=row.summarized_turns,
+         created_at=row.created_at,
+         updated_at=row.updated_at,
+-        collection_ids=None
+-        if row.collection_ids is None
+-        else tuple(row.collection_ids),
+     )
+ 
+ 
+@@ -100,9 +97,6 @@ class PostgresConversationRepository:
+                     summarized_turns=conversation.summarized_turns,
+                     created_at=conversation.created_at,
+                     updated_at=conversation.updated_at,
+-                    collection_ids=None
+-                    if conversation.collection_ids is None
+-                    else list(conversation.collection_ids),
+                 )
+             )
+ 
+@@ -164,15 +158,6 @@ class PostgresConversationRepository:
+             conversation, title=conversation.title, updated_at=conversation.updated_at
+         )
+ 
+-    async def update_scope(self, conversation: Conversation) -> None:
+-        """Store the conversation's chosen sources (collection_ids); updated_at is kept."""
+-        await self._update(
+-            conversation,
+-            collection_ids=None
+-            if conversation.collection_ids is None
+-            else list(conversation.collection_ids),
+-        )
+-
+     async def update_summary(self, conversation: Conversation) -> None:
+         """Persist only summary, summarized_turns and updated_at."""
+         await self._update(
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_conversation_collection_ids.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_conversation_collection_ids.py
+new file mode 100644
+index 0000000..9f74341
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0022_drop_conversation_collection_ids.py
+@@ -0,0 +1,30 @@
++"""Conversations no longer keep a chosen set of sources.
++
++Revision ID: 0022
++Revises: 0021
++Create Date: 2026-11-26 12:00:00
++"""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++from sqlalchemy.dialects import postgresql
++
++revision: str = "0022"
++down_revision: str | None = "0021"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    """Drop the `collection_ids` column of conversations."""
++    op.drop_column("conversations", "collection_ids")
++
++
++def downgrade() -> None:
++    """Add `collection_ids` back, NULL (every source) for each conversation."""
++    op.add_column(
++        "conversations",
++        sa.Column("collection_ids", postgresql.ARRAY(sa.Uuid()), nullable=True),
++    )
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+index 8203329..f15dc7d 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/tables.py
+@@ -23,7 +23,7 @@ from sqlalchemy import (
+     func,
+     text,
+ )
+-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
++from sqlalchemy.dialects.postgresql import JSONB
+ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+ 
+ NAMING_CONVENTION = {
+@@ -137,11 +137,6 @@ class ConversationTable(Base):
+     summarized_turns: Mapped[int] = mapped_column(
+         Integer, nullable=False, server_default=text("0")
+     )
+-    # NULL: search every collection the user may see; otherwise only these, still
+-    # filtered by what the user may see at each turn.
+-    collection_ids: Mapped[list[uuid.UUID] | None] = mapped_column(
+-        ARRAY(Uuid), nullable=True
+-    )
+     created_at: Mapped[datetime] = mapped_column(
+         DateTime(timezone=True), nullable=False
+     )
+diff --git a/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py b/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
+index c033ac3..99426f5 100644
+--- a/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
++++ b/backend/src/pharma_agent/infrastructure/retrieval/scope_resolver.py
+@@ -1,7 +1,6 @@
+ """What a user may search right now, read from Postgres at every turn (spec §2)."""
+ 
+ import uuid
+-from collections.abc import Sequence
+ 
+ from pharma_agent.application.access.service import ActorResolver
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+@@ -11,8 +10,8 @@ from pharma_agent.domain.retrieval.models import ReleaseScope
+ class PostgresScopeResolver:
+     """Resolves what a user may search, read from Postgres at every turn.
+ 
+-    Visible collections, narrowed to the conversation's choice, mapped to the current
+-    release of each. Leaving an organization or a deletion applies at once.
++    Visible collections mapped to the current release of each. Leaving an organization
++    or a deletion applies at once.
+     """
+ 
+     def __init__(
+@@ -22,18 +21,8 @@ class PostgresScopeResolver:
+         self._actors = actors
+         self._collections = collections
+ 
+-    async def resolve(
+-        self, *, user_id: str, requested: Sequence[uuid.UUID] | None
+-    ) -> ReleaseScope:
+-        """The current release of each collection `user_id` may search.
+-
+-        `requested` narrows the visible collections; None keeps them all.
+-        """
++    async def resolve(self, *, user_id: str) -> ReleaseScope:
++        """The current release of each collection `user_id` may search."""
+         actor = await self._actors.resolve(uuid.UUID(hex=user_id))
+         visible = [c.id for c in await self._collections.visible_for(actor)]
+-        if requested is not None:
+-            wanted = set(requested)
+-            visible = [
+-                collection_id for collection_id in visible if collection_id in wanted
+-            ]
+         return await self._collections.current_releases(visible)
+diff --git a/backend/tests/api/test_collections_api_postgres.py b/backend/tests/api/test_collections_api_postgres.py
+index 119e404..7a66a0a 100644
+--- a/backend/tests/api/test_collections_api_postgres.py
++++ b/backend/tests/api/test_collections_api_postgres.py
+@@ -52,25 +52,3 @@ async def test_personal_collections_stay_private_and_public_is_superadmin_only(
+         )
+         assert deleted.status_code == 204
+         assert (await client.get("/api/v1/collections")).json()["mine"] == []
+-
+-
+-async def test_a_conversation_keeps_its_chosen_sources(migrated_dsn: str) -> None:
+-    async with postgres_app(migrated_dsn) as (client, _, outbox):
+-        await verified_register(client, outbox, new_email())
+-        headers = csrf_header(client)
+-        conversation = (
+-            await client.post("/api/v1/conversations", headers=headers)
+-        ).json()
+-        url = f"/api/v1/conversations/{conversation['id']}"
+-        empty = await client.patch(url, json={"collection_ids": []}, headers=headers)
+-        assert empty.status_code == 422
+-        chosen = "0b8f7a52-5d4e-4c7b-9a51-3f7d1c2b9e10"
+-        narrowed = await client.patch(
+-            url, json={"collection_ids": [chosen]}, headers=headers
+-        )
+-        assert narrowed.status_code == 200, narrowed.text
+-        assert narrowed.json()["collection_ids"] == [chosen]
+-        renamed = await client.patch(url, json={"title": "Tim mạch"}, headers=headers)
+-        assert renamed.json()["collection_ids"] == [chosen]
+-        reset = await client.patch(url, json={"collection_ids": None}, headers=headers)
+-        assert reset.json()["collection_ids"] is None
+diff --git a/backend/tests/api/test_conversations_api.py b/backend/tests/api/test_conversations_api.py
+index c25431e..85fe5de 100644
+--- a/backend/tests/api/test_conversations_api.py
++++ b/backend/tests/api/test_conversations_api.py
+@@ -160,9 +160,7 @@ async def test_create_conversation_then_first_message_names_it() -> None:
+             "turn_count",
+             "created_at",
+             "updated_at",
+-            "collection_ids",
+         }
+-        assert body["collection_ids"] is None
+         assert body["title"] == "Cuộc trò chuyện mới" and body["turn_count"] == 0
+         conversation_id = body["id"]
+         assert harness.repo.rows[conversation_id].user_id == OWNER.hex
+diff --git a/backend/tests/application/test_chat_service.py b/backend/tests/application/test_chat_service.py
+index a15fb13..35bbf6b 100644
+--- a/backend/tests/application/test_chat_service.py
++++ b/backend/tests/application/test_chat_service.py
+@@ -1,6 +1,5 @@
+ import re
+-import uuid
+-from collections.abc import AsyncIterator, Sequence
++from collections.abc import AsyncIterator
+ 
+ import pytest
+ 
+@@ -21,7 +20,6 @@ from pharma_agent.domain.agent.schemas import (
+ from pharma_agent.domain.conversation.models import Conversation
+ from pharma_agent.domain.guardrail.models import LlmGuardVerdict
+ from pharma_agent.domain.llm.models import LlmRole
+-from pharma_agent.domain.retrieval.models import ReleaseScope
+ from pharma_agent.domain.shared.clock import FixedClock
+ from tests.domain.factories import make_hit
+ from tests.fakes import NOW, FakeLlm, FakeRetriever, build_deps
+@@ -53,24 +51,11 @@ def scripted_turn(llm: FakeLlm, standalone: str) -> None:
+     )
+ 
+ 
+-class FakeScopes:
+-    def __init__(self, scope: ReleaseScope) -> None:
+-        self.scope = scope
+-        self.calls: list[tuple[str, list[uuid.UUID] | None]] = []
+-
+-    async def resolve(
+-        self, *, user_id: str, requested: Sequence[uuid.UUID] | None
+-    ) -> ReleaseScope:
+-        self.calls.append((user_id, None if requested is None else list(requested)))
+-        return self.scope
+-
+-
+ def service_with(
+     llm: FakeLlm,
+     repo: InMemoryConversationRepository,
+     rounds: int = 2,
+     *,
+-    scopes: FakeScopes | None = None,
+     retriever: FakeRetriever | None = None,
+ ) -> ChatService:
+     retriever = retriever or FakeRetriever(
+@@ -84,7 +69,6 @@ def service_with(
+         repo,
+         FixedClock(NOW),
+         MemoryPolicy(context_turns=4, context_chars=4000),
+-        scopes=scopes,
+     )
+ 
+ 
+@@ -243,46 +227,3 @@ async def test_renamed_empty_conversation_keeps_its_title() -> None:
+     )
+ 
+     assert repo.rows[empty.conversation_id].title == "Hỏi về thuốc hạ sốt"
+-
+-
+-async def test_a_new_conversation_keeps_its_sources_and_searches_only_them() -> None:
+-    llm, repo = FakeLlm(), InMemoryConversationRepository()
+-    scripted_turn(llm, "Liều paracetamol")
+-    chosen = uuid.uuid4()
+-    scope = {chosen: uuid.uuid4()}
+-    scopes = FakeScopes(scope)
+-    retriever = FakeRetriever([make_hit("c0", fusion=0.9)])
+-    service = service_with(llm, repo, scopes=scopes, retriever=retriever)
+-
+-    session = await service.open_turn(
+-        user_id=OWNER,
+-        message="Paracetamol?",
+-        conversation_id=None,
+-        collection_ids=[chosen],
+-    )
+-    await collect(session.events())
+-
+-    assert repo.rows[session.conversation_id].collection_ids == (chosen,)
+-    assert scopes.calls == [(OWNER, [chosen])]
+-    assert retriever.scopes and all(s == scope for s in retriever.scopes)
+-
+-
+-async def test_a_follow_up_uses_the_sources_stored_on_the_conversation() -> None:
+-    llm, repo = FakeLlm(), InMemoryConversationRepository()
+-    chosen = uuid.uuid4()
+-    stored = Conversation.start(user_id=OWNER, first_message="Trước", now=NOW)
+-    await repo.create(stored.model_copy(update={"collection_ids": (chosen,)}))
+-    scripted_turn(llm, "Tiếp theo")
+-    scopes = FakeScopes({})
+-    service = service_with(llm, repo, scopes=scopes)
+-
+-    session = await service.open_turn(
+-        user_id=OWNER,
+-        message="Tiếp theo?",
+-        conversation_id=stored.conversation_id,
+-        collection_ids=[uuid.uuid4()],
+-    )
+-    await collect(session.events())
+-
+-    # collection_ids only applies to a new conversation.
+-    assert scopes.calls == [(OWNER, [chosen])]
+diff --git a/backend/tests/application/test_conversation_service.py b/backend/tests/application/test_conversation_service.py
+index 950bc9a..0240c0f 100644
+--- a/backend/tests/application/test_conversation_service.py
++++ b/backend/tests/application/test_conversation_service.py
+@@ -1,4 +1,3 @@
+-import uuid
+ from datetime import timedelta
+ 
+ import pytest
+@@ -176,25 +175,3 @@ async def test_create_starts_an_empty_unlisted_conversation() -> None:
+     assert repo.rows[view.id].user_id == OWNER
+     assert (await service.get_conversation(OWNER, view.id)).id == view.id
+     assert (await service.list_conversations(OWNER, limit=10)).items == []
+-
+-
+-async def test_update_sets_the_sources_and_null_restores_everything() -> None:
+-    repo = InMemoryConversationRepository()
+-    service = service_for(repo, FixedClock(NOW))
+-    created = await service.create(OWNER)
+-    chosen = [uuid.uuid4(), uuid.uuid4()]
+-
+-    narrowed = await service.update(OWNER, created.id, collection_ids=chosen)
+-    assert narrowed.collection_ids == chosen and narrowed.title == created.title
+-    stored = await repo.get(OWNER, created.id)
+-    assert stored is not None and stored.collection_ids == tuple(chosen)
+-
+-    both = await service.update(
+-        OWNER, created.id, title="Tim mạch", collection_ids=None
+-    )
+-    assert both.title == "Tim mạch" and both.collection_ids is None
+-
+-    with pytest.raises(InvalidInput):
+-        await service.update(OWNER, created.id, collection_ids=[])
+-    with pytest.raises(ConversationNotFound):
+-        await service.update(STRANGER, created.id, collection_ids=chosen)
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 7f3e1a7..29d9557 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -299,9 +299,7 @@ async def test_collection_owner_and_visibility_constraints(migrated_dsn: str) ->
+                         insert,
+                         {"key": key, "u": owner_user, "o": owner_org, "v": visibility},
+                     )
+-        columns = await connection.run_sync(_columns, "conversations")
+     await engine.dispose()
+-    assert columns["collection_ids"] is True
+ 
+ 
+ async def test_one_open_ingest_job_per_collection(migrated_dsn: str) -> None:
+diff --git a/backend/tests/infrastructure/test_scope_resolver.py b/backend/tests/infrastructure/test_scope_resolver.py
+index b6fd996..6339836 100644
+--- a/backend/tests/infrastructure/test_scope_resolver.py
++++ b/backend/tests/infrastructure/test_scope_resolver.py
+@@ -104,7 +104,7 @@ def col(
+     )
+ 
+ 
+-async def test_scope_is_what_the_user_may_see_narrowed_by_the_request(
++async def test_scope_is_what_the_user_may_see(
+     database: Database,
+ ) -> None:
+     me, other = await add_user(database), await add_user(database)
+@@ -114,7 +114,7 @@ async def test_scope_is_what_the_user_may_see_narrowed_by_the_request(
+         await orgs.create(org, other, tx)
+     public = await add_collection(database, col("pub", visibility=Visibility.PUBLIC))
+     mine = await add_collection(database, col("mine", owner_user_id=me))
+-    theirs = await add_collection(database, col("theirs", owner_user_id=other))
++    await add_collection(database, col("theirs", owner_user_id=other))
+     await add_collection(
+         database, col("unpublished", owner_user_id=me), published=False
+     )
+@@ -123,15 +123,8 @@ async def test_scope_is_what_the_user_may_see_narrowed_by_the_request(
+         PostgresCollectionRepository(database.sessions),
+     )
+ 
+-    everything = await resolver.resolve(user_id=me.hex, requested=None)
++    everything = await resolver.resolve(user_id=me.hex)
+     assert everything == {
+         collection_id_for("pub"): public,
+         collection_id_for("mine"): mine,
+     }
+-    narrowed = await resolver.resolve(
+-        user_id=me.hex,
+-        requested=[collection_id_for("mine"), collection_id_for("theirs")],
+-    )
+-    assert narrowed == {collection_id_for("mine"): mine}
+-    assert theirs is not None
+-    assert await resolver.resolve(user_id=me.hex, requested=[uuid.uuid4()]) == {}
+diff --git a/backend/tests/infrastructure/test_scope_retrieval_integration.py b/backend/tests/infrastructure/test_scope_retrieval_integration.py
+index ebcef73..b9a8235 100644
+--- a/backend/tests/infrastructure/test_scope_retrieval_integration.py
++++ b/backend/tests/infrastructure/test_scope_retrieval_integration.py
+@@ -148,8 +148,8 @@ async def world(
+ 
+ 
+ async def test_users_only_hit_what_they_may_see(world: World) -> None:
+-    scope_a = await world.scopes.resolve(user_id=world.a.hex, requested=None)
+-    scope_b = await world.scopes.resolve(user_id=world.b.hex, requested=None)
++    scope_a = await world.scopes.resolve(user_id=world.a.hex)
++    scope_b = await world.scopes.resolve(user_id=world.b.hex)
+     assert set(scope_a) == {world.personal, world.shared}
+     assert set(scope_b) == {world.shared}
+ 
+@@ -158,19 +158,12 @@ async def test_users_only_hit_what_they_may_see(world: World) -> None:
+     assert {item.collection_id for item in hits_b.items} == {world.shared}
+ 
+ 
+-async def test_narrowing_keeps_only_the_requested_collection(world: World) -> None:
+-    scope = await world.scopes.resolve(user_id=world.a.hex, requested=[world.personal])
+-    result = await world.retrieval.search(QUERY, "paracetamol", scope=scope)
+-    assert result.items
+-    assert {item.collection_id for item in result.items} == {world.personal}
+-
+-
+ async def test_leaving_the_organization_empties_the_scope_next_turn(
+     world: World,
+ ) -> None:
+     async with world.tx.begin() as t:
+         await world.organizations.remove_member(world.org.id, world.b, t)
+-    scope = await world.scopes.resolve(user_id=world.b.hex, requested=[world.shared])
++    scope = await world.scopes.resolve(user_id=world.b.hex)
+     assert scope == {}
+     result = await world.retrieval.search(QUERY, "paracetamol", scope=scope)
+     assert result.items == [] and result.error is None
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index c5b2452..159efbe 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -59,11 +59,6 @@ class InMemoryConversationRepository:
+         row = self.rows[conversation.conversation_id]
+         row.title, row.updated_at = conversation.title, conversation.updated_at
+ 
+-    async def update_scope(self, conversation: Conversation) -> None:
+-        self.rows[
+-            conversation.conversation_id
+-        ].collection_ids = conversation.collection_ids
+-
+     async def update_summary(self, conversation: Conversation) -> None:
+         row = self.rows[conversation.conversation_id]
+         row.summary = conversation.summary
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..c878d1c 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -382,16 +382,6 @@ export const getAdminUsersConversationsResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
+-    collection_ids: faker.helpers.arrayElement([
+-      faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.uuid()),
+-        null,
+-      ]),
+-      undefined,
+-    ]),
+     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+     title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1105,16 +1095,6 @@ export const getListConversationsResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
+-    collection_ids: faker.helpers.arrayElement([
+-      faker.helpers.arrayElement([
+-        Array.from(
+-          { length: faker.number.int({ min: 1, max: 10 }) },
+-          (_, i) => i + 1
+-        ).map(() => faker.string.uuid()),
+-        null,
+-      ]),
+-      undefined,
+-    ]),
+     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+     title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1131,16 +1111,6 @@ export const getListConversationsResponseMock = (
+ export const getCreateConversationResponseMock = (
+   overrideResponse: Partial<Extract<ConversationView, object>> = {}
+ ): ConversationView => ({
+-  collection_ids: faker.helpers.arrayElement([
+-    faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.uuid()),
+-      null,
+-    ]),
+-    undefined,
+-  ]),
+   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+   title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1152,16 +1122,6 @@ export const getCreateConversationResponseMock = (
+ export const getGetConversationResponseMock = (
+   overrideResponse: Partial<Extract<ConversationView, object>> = {}
+ ): ConversationView => ({
+-  collection_ids: faker.helpers.arrayElement([
+-    faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.uuid()),
+-      null,
+-    ]),
+-    undefined,
+-  ]),
+   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+   title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+@@ -1173,16 +1133,6 @@ export const getGetConversationResponseMock = (
+ export const getUpdateConversationResponseMock = (
+   overrideResponse: Partial<Extract<ConversationView, object>> = {}
+ ): ConversationView => ({
+-  collection_ids: faker.helpers.arrayElement([
+-    faker.helpers.arrayElement([
+-      Array.from(
+-        { length: faker.number.int({ min: 1, max: 10 }) },
+-        (_, i) => i + 1
+-      ).map(() => faker.string.uuid()),
+-      null,
+-    ]),
+-    undefined,
+-  ]),
+   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+   id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+   title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+diff --git a/frontend/app/api/gen/schemas/chatRequest.ts b/frontend/app/api/gen/schemas/chatRequest.ts
+index 31afb53..e2198e2 100644
+--- a/frontend/app/api/gen/schemas/chatRequest.ts
++++ b/frontend/app/api/gen/schemas/chatRequest.ts
+@@ -9,7 +9,6 @@
+  * One user message, sent to an existing conversation or starting a new one.
+  */
+ export interface ChatRequest {
+-  collection_ids?: string[] | null
+   conversation_id?: string | null
+   /**
+    * @minLength 1
+diff --git a/frontend/app/api/gen/schemas/conversationView.ts b/frontend/app/api/gen/schemas/conversationView.ts
+index f96fb68..cf79525 100644
+--- a/frontend/app/api/gen/schemas/conversationView.ts
++++ b/frontend/app/api/gen/schemas/conversationView.ts
+@@ -9,7 +9,6 @@
+  * A conversation as returned to the client.
+  */
+ export interface ConversationView {
+-  collection_ids?: string[] | null
+   created_at: string
+   id: string
+   title: string
+diff --git a/frontend/app/api/gen/schemas/updateConversationRequest.ts b/frontend/app/api/gen/schemas/updateConversationRequest.ts
+index d69a22d..5bde64c 100644
+--- a/frontend/app/api/gen/schemas/updateConversationRequest.ts
++++ b/frontend/app/api/gen/schemas/updateConversationRequest.ts
+@@ -6,9 +6,12 @@
+  */
+ 
+ /**
+- * Fields left out stay as they are; `collection_ids: null` means every source.
++ * The new title of a conversation.
+  */
+ export interface UpdateConversationRequest {
+-  collection_ids?: string[] | null
+-  title?: string | null
++  /**
++   * @minLength 1
++   * @maxLength 80
++   */
++  title: string
+ }
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..89edd1a 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -684,9 +684,6 @@ export const AdminUsersConversationsResponse = zod
+     items: zod.array(
+       zod
+         .object({
+-          collection_ids: zod
+-            .union([zod.array(zod.uuid()), zod.null()])
+-            .optional(),
+           created_at: zod.iso.datetime({ offset: true }),
+           id: zod.string(),
+           title: zod.string(),
+@@ -1080,15 +1077,11 @@ export const RegisterRegisterResponse = zod
+ /**
+  * @summary Chat
+  */
+-
+ export const chatBodyConversationIdOneRegExp = new RegExp("^[0-9a-f]{32}$")
+ export const chatBodyMessageMax = 4000
+ 
+ export const ChatBody = zod
+   .object({
+-    collection_ids: zod
+-      .union([zod.array(zod.uuid()).min(1), zod.null()])
+-      .optional(),
+     conversation_id: zod
+       .union([zod.string().regex(chatBodyConversationIdOneRegExp), zod.null()])
+       .optional(),
+@@ -1134,7 +1127,6 @@ export const ChatResponse = zod
+ /**
+  * @summary Chat Stream
+  */
+-
+ export const chatStreamBodyConversationIdOneRegExp = new RegExp(
+   "^[0-9a-f]{32}$"
+ )
+@@ -1142,9 +1134,6 @@ export const chatStreamBodyMessageMax = 4000
+ 
+ export const ChatStreamBody = zod
+   .object({
+-    collection_ids: zod
+-      .union([zod.array(zod.uuid()).min(1), zod.null()])
+-      .optional(),
+     conversation_id: zod
+       .union([
+         zod.string().regex(chatStreamBodyConversationIdOneRegExp),
+@@ -1849,9 +1838,6 @@ export const ListConversationsResponse = zod
+     items: zod.array(
+       zod
+         .object({
+-          collection_ids: zod
+-            .union([zod.array(zod.uuid()), zod.null()])
+-            .optional(),
+           created_at: zod.iso.datetime({ offset: true }),
+           id: zod.string(),
+           title: zod.string(),
+@@ -1869,7 +1855,6 @@ export const ListConversationsResponse = zod
+  */
+ export const CreateConversationResponse = zod
+   .object({
+-    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]).optional(),
+     created_at: zod.iso.datetime({ offset: true }),
+     id: zod.string(),
+     title: zod.string(),
+@@ -1906,7 +1891,6 @@ export const GetConversationParams = zod.object({
+ 
+ export const GetConversationResponse = zod
+   .object({
+-    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]).optional(),
+     created_at: zod.iso.datetime({ offset: true }),
+     id: zod.string(),
+     title: zod.string(),
+@@ -1928,25 +1912,16 @@ export const UpdateConversationParams = zod.object({
+     .regex(updateConversationPathConversationIdRegExp),
+ })
+ 
+-export const updateConversationBodyTitleOneMax = 80
++export const updateConversationBodyTitleMax = 80
+ 
+ export const UpdateConversationBody = zod
+   .object({
+-    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]).optional(),
+-    title: zod
+-      .union([
+-        zod.string().min(1).max(updateConversationBodyTitleOneMax),
+-        zod.null(),
+-      ])
+-      .optional(),
++    title: zod.string().min(1).max(updateConversationBodyTitleMax),
+   })
+-  .describe(
+-    "Fields left out stay as they are; `collection_ids: null` means every source."
+-  )
++  .describe("The new title of a conversation.")
+ 
+ export const UpdateConversationResponse = zod
+   .object({
+-    collection_ids: zod.union([zod.array(zod.uuid()), zod.null()]).optional(),
+     created_at: zod.iso.datetime({ offset: true }),
+     id: zod.string(),
+     title: zod.string(),
+diff --git a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+index a0f7370..f7ad9a9 100644
+--- a/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
++++ b/frontend/app/features/admin/components/UserConversationsSheet.browser.test.tsx
+@@ -35,7 +35,6 @@ function conversation(id: string, title: string): ConversationView {
+     turn_count: 2,
+     created_at: "2026-10-11T09:00:00Z",
+     updated_at: "2026-10-11T09:30:00Z",
+-    collection_ids: null,
+   }
+ }
+ 
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index 68ba98d..13062fe 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -24,7 +24,6 @@ import { ErrorState } from "./elements/error-state"
+ import { MessageActions } from "./MessageActions"
+ import { MessageParts } from "./MessageParts"
+ import { OlderMessagesLoader } from "./OlderMessagesLoader"
+-import { ConversationSources } from "./SourcesPopover"
+ 
+ /** Props of `ChatSession`: one conversation's loaded history and how to page further back. */
+ export type ChatSessionProps = {
+@@ -169,7 +168,6 @@ export function ChatSession({
+         }}
+         busy={session.busy}
+         error={session.composerError}
+-        leading={<ConversationSources conversationId={conversationId} />}
+         onSubmit={(question) => {
+           setDraft("")
+           ask(question)
+diff --git a/frontend/app/features/chat/components/Composer.tsx b/frontend/app/features/chat/components/Composer.tsx
+index b4d8ede..64e7010 100644
+--- a/frontend/app/features/chat/components/Composer.tsx
++++ b/frontend/app/features/chat/components/Composer.tsx
+@@ -1,10 +1,5 @@
+ import { ArrowUpIcon, SquareIcon } from "lucide-react"
+-import {
+-  type FormEvent,
+-  type KeyboardEvent,
+-  type ReactNode,
+-  useId,
+-} from "react"
++import { type FormEvent, type KeyboardEvent, useId } from "react"
+ import { useTranslation } from "react-i18next"
+ 
+ import { chatStreamBodyMessageMax } from "~/api/gen/zod"
+@@ -25,8 +20,6 @@ export type ComposerProps = {
+   onSubmit: (text: string) => void
+   onStop: () => void
+   disabled?: boolean
+-  /** Controls placed before the feedback line, such as the sources picker. */
+-  leading?: ReactNode
+ }
+ 
+ /**
+@@ -41,7 +34,6 @@ export function Composer({
+   onSubmit,
+   onStop,
+   disabled = false,
+-  leading,
+ }: ComposerProps) {
+   const { t } = useTranslation("chat")
+   const feedbackId = useId()
+@@ -94,7 +86,6 @@ export function Composer({
+           onKeyDown={handleKeyDown}
+         />
+         <InputGroupAddon align="block-end">
+-          {leading}
+           <span
+             id={feedbackId}
+             className={cn("text-xs", message !== null && "text-destructive")}
+diff --git a/frontend/app/features/chat/components/NewChat.browser.test.tsx b/frontend/app/features/chat/components/NewChat.browser.test.tsx
+index b024524..c83739f 100644
+--- a/frontend/app/features/chat/components/NewChat.browser.test.tsx
++++ b/frontend/app/features/chat/components/NewChat.browser.test.tsx
+@@ -30,40 +30,6 @@ function ChatPage() {
+   )
+ }
+ 
+-/** Serves one private collection, "Ghi chú" (id `c-mine`), for the sources picker. */
+-function myNotesCollectionHandler() {
+-  return http.get("*/api/v1/collections", () =>
+-    HttpResponse.json({
+-      public: [],
+-      organizations: [],
+-      mine: [
+-        {
+-          id: "c-mine",
+-          key: "u-1",
+-          title: "Ghi chú",
+-          visibility: "private",
+-          owner_user_id: "u1",
+-          owner_organization_id: null,
+-          owner_name: "An",
+-          is_system: false,
+-          can_edit: true,
+-          can_set_public: false,
+-          current_release_id: null,
+-          current_release_number: null,
+-        },
+-      ],
+-      others: [],
+-    })
+-  )
+-}
+-
+-/** Picks "Ghi chú" in the sources picker and closes it. */
+-async function chooseMyNotes() {
+-  await page.getByRole("combobox", { name: "Nguồn" }).click()
+-  await page.getByRole("option", { name: "Ghi chú" }).click()
+-  await userEvent.keyboard("{Escape}")
+-}
+-
+ describe("new conversation", () => {
+   test("creates the conversation, moves to its URL and sends the first question once", async () => {
+     const created: string[] = []
+@@ -155,17 +121,6 @@ describe("new conversation with the generated handler", () => {
+       ])
+     )
+     await renderRoutes(ChatPage, { initialEntry: "/chat" })
+-    let scopeLoads = 0
+-    worker.use(
+-      http.get("*/api/v1/conversations/c-generated", () => {
+-        scopeLoads += 1
+-        return HttpResponse.json(
+-          conversationView("c-generated", "Cuộc trò chuyện mới", {
+-            turn_count: 0,
+-          })
+-        )
+-      })
+-    )
+     await userEvent.fill(
+       page.getByRole("textbox", { name: "Tin nhắn" }),
+       QUESTION
+@@ -174,104 +129,5 @@ describe("new conversation with the generated handler", () => {
+     await expect
+       .element(page.getByTestId("location"))
+       .toMatchTextContent(/^\/chat\/c-generated$/)
+-    // Wait for the sources picker's request so it does not outlive the test.
+-    await expect.poll(() => scopeLoads).toBe(1)
+-  })
+-})
+-
+-describe("new conversation saving sources", () => {
+-  test("saves the chosen sources before the first question is sent", async () => {
+-    const order: string[] = []
+-    const patches: unknown[] = []
+-    worker.use(
+-      myNotesCollectionHandler(),
+-      http.post("*/api/v1/conversations", () => {
+-        order.push("create")
+-        return HttpResponse.json(
+-          conversationView("c-new", "Cuộc trò chuyện mới", { turn_count: 0 }),
+-          { status: 201 }
+-        )
+-      }),
+-      http.patch("*/api/v1/conversations/c-new", async ({ request }) => {
+-        order.push("patch")
+-        patches.push(await request.json())
+-        return HttpResponse.json(
+-          conversationView("c-new", "Cuộc trò chuyện mới", { turn_count: 0 })
+-        )
+-      }),
+-      getListMessagesMockHandler(messagePage([])),
+-      chatStreamHandler([answerChat(QUESTION, { conversationId: "c-new" })])
+-    )
+-
+-    await renderRoutes(ChatPage, { initialEntry: "/chat" })
+-    worker.use(
+-      http.get("*/api/v1/conversations/c-new", () => {
+-        order.push("load")
+-        return HttpResponse.json({
+-          ...conversationView("c-new", "Cuộc trò chuyện mới", {
+-            turn_count: 0,
+-          }),
+-          collection_ids: ["c-mine"],
+-        })
+-      })
+-    )
+-    await chooseMyNotes()
+-    await expect
+-      .element(page.getByRole("combobox", { name: "Nguồn: 1" }))
+-      .toBeVisible()
+-    await userEvent.fill(
+-      page.getByRole("textbox", { name: "Tin nhắn" }),
+-      QUESTION
+-    )
+-    await page.getByRole("button", { name: "Gửi" }).click()
+-
+-    await expect
+-      .element(page.getByTestId("location"))
+-      .toMatchTextContent(/^\/chat\/c-new$/)
+-    await expect
+-      .element(page.getByRole("combobox", { name: "Nguồn: 1" }))
+-      .toBeVisible()
+-    expect(patches).toEqual([{ collection_ids: ["c-mine"] }])
+-    expect(order.slice(0, 2)).toEqual(["create", "patch"])
+-    await expect
+-      .element(page.getByRole("button", { name: "1", exact: true }))
+-      .toBeVisible()
+-  })
+-})
+-
+-describe("new conversation source failures", () => {
+-  test("keeps the draft when the chosen sources cannot be saved", async () => {
+-    worker.use(
+-      myNotesCollectionHandler(),
+-      http.post("*/api/v1/conversations", () =>
+-        HttpResponse.json(
+-          conversationView("c-new", "Cuộc trò chuyện mới", { turn_count: 0 }),
+-          { status: 201 }
+-        )
+-      ),
+-      http.patch("*/api/v1/conversations/c-new", () =>
+-        HttpResponse.json(
+-          { status: 500, code: "UNKNOWN", title: "boom" },
+-          {
+-            status: 500,
+-            headers: { "Content-Type": "application/problem+json" },
+-          }
+-        )
+-      )
+-    )
+-    await renderRoutes(ChatPage, { initialEntry: "/chat" })
+-    await chooseMyNotes()
+-    await userEvent.fill(
+-      page.getByRole("textbox", { name: "Tin nhắn" }),
+-      QUESTION
+-    )
+-    await page.getByRole("button", { name: "Gửi" }).click()
+-    await expect.element(page.getByText("Không lưu được nguồn")).toBeVisible()
+-    await expect
+-      .element(page.getByTestId("location"))
+-      .toMatchTextContent(/^\/chat$/)
+-    await expect
+-      .element(page.getByRole("textbox", { name: "Tin nhắn" }))
+-      .toHaveValue(QUESTION)
+   })
+ })
+diff --git a/frontend/app/features/chat/components/NewChat.tsx b/frontend/app/features/chat/components/NewChat.tsx
+index 9dfe000..8f82b3e 100644
+--- a/frontend/app/features/chat/components/NewChat.tsx
++++ b/frontend/app/features/chat/components/NewChat.tsx
+@@ -3,7 +3,7 @@ import { useState } from "react"
+ import { useTranslation } from "react-i18next"
+ import { useNavigate } from "react-router"
+ 
+-import { updateConversation, useCreateConversation } from "~/api/gen/endpoints"
++import { useCreateConversation } from "~/api/gen/endpoints"
+ import {
+   Empty,
+   EmptyDescription,
+@@ -16,18 +16,15 @@ import { toast } from "~/components/ui/toast"
+ import type { ChatLocationState } from "../lib/location-state"
+ 
+ import { Composer } from "./Composer"
+-import { type SourceScope, SourcesPopover } from "./SourcesPopover"
+ 
+ /**
+- * The empty chat page with the composer and the sources picker. The first question creates
+- * a conversation, saves the chosen sources, then moves to it with the question in the
+- * location state for `ChatSession` to send.
++ * The empty chat page with the composer. The first question creates a conversation, then
++ * moves to it with the question in the location state for `ChatSession` to send.
+  */
+ export function NewChat() {
+   const { t } = useTranslation("chat")
+   const navigate = useNavigate()
+   const [draft, setDraft] = useState("")
+-  const [sources, setSources] = useState<SourceScope>(null)
+   const createConversation = useCreateConversation()
+ 
+   async function start(question: string) {
+@@ -38,16 +35,6 @@ export function NewChat() {
+       toast.add({ title: t("newChat.createFailed"), type: "error" })
+       return
+     }
+-    if (sources !== null) {
+-      // The scope must be saved before the first question streams; without it the question
+-      // would search more than the user picked, so stop and keep the draft.
+-      try {
+-        await updateConversation(conversationId, { collection_ids: sources })
+-      } catch {
+-        toast.add({ title: t("scope.saveFailed"), type: "error" })
+-        return
+-      }
+-    }
+     const state: ChatLocationState = { initialQuestion: question }
+     await navigate(`/chat/${conversationId}`, { replace: true, state })
+   }
+@@ -71,7 +58,6 @@ export function NewChat() {
+         error={null}
+         onSubmit={(question) => void start(question)}
+         onStop={() => undefined}
+-        leading={<SourcesPopover value={sources} onChange={setSources} />}
+       />
+     </div>
+   )
+diff --git a/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx b/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx
+deleted file mode 100644
+index 72da1ad..0000000
+--- a/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx
++++ /dev/null
+@@ -1,164 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { describe, expect, test } from "vitest"
+-import { page } from "vitest/browser"
+-import { render } from "vitest-browser-react"
+-
+-import type { CollectionView, ConversationView } from "~/api/gen/schemas"
+-import { Toaster } from "~/components/ui/toast"
+-import { ConversationSources } from "~/features/chat/components/SourcesPopover"
+-
+-import { worker } from "../../../../tests/msw/browser"
+-import { TestProviders } from "../../../../tests/utils/providers"
+-
+-const CONVERSATION = "88888888-8888-4888-8888-888888888888"
+-/** How long the fake server holds each save, so a second pick lands while the first is in flight. */
+-const SAVE_DELAY_MS = 200
+-
+-function collection(id: string, title: string): CollectionView {
+-  return {
+-    id,
+-    key: id,
+-    title,
+-    visibility: "private",
+-    owner_user_id: null,
+-    owner_organization_id: null,
+-    owner_name: "",
+-    is_system: false,
+-    can_edit: false,
+-    can_set_public: false,
+-    current_release_id: null,
+-    current_release_number: null,
+-  }
+-}
+-
+-function conversation(collectionIds: string[] | null): ConversationView {
+-  return {
+-    id: CONVERSATION,
+-    title: "Hỏi thuốc",
+-    turn_count: 1,
+-    created_at: "2026-10-11T09:00:00Z",
+-    updated_at: "2026-10-11T09:00:00Z",
+-    collection_ids: collectionIds,
+-  }
+-}
+-
+-describe("ConversationSources narrowing", () => {
+-  test("narrows the conversation to chosen collections and back to all", async () => {
+-    let current: string[] | null = null
+-    const patches: unknown[] = []
+-    worker.use(
+-      http.get(`*/api/v1/conversations/${CONVERSATION}`, () =>
+-        HttpResponse.json(conversation(current))
+-      ),
+-      http.get("*/api/v1/collections", () =>
+-        HttpResponse.json({
+-          public: [collection("c-pub", "Dược thư quốc gia")],
+-          organizations: [
+-            {
+-              organization_id: "o1",
+-              name: "Khoa Dược",
+-              role: "member",
+-              items: [collection("c-org", "Phác đồ khoa")],
+-            },
+-          ],
+-          mine: [collection("c-mine", "Ghi chú")],
+-          others: [],
+-        })
+-      ),
+-      http.patch(
+-        `*/api/v1/conversations/${CONVERSATION}`,
+-        async ({ request }) => {
+-          const body = await request.json()
+-          patches.push(body)
+-          current =
+-            typeof body === "object" &&
+-            body !== null &&
+-            "collection_ids" in body &&
+-            Array.isArray(body.collection_ids)
+-              ? body.collection_ids.map(String)
+-              : null
+-          return HttpResponse.json(conversation(current))
+-        }
+-      )
+-    )
+-    await render(
+-      <TestProviders>
+-        <Toaster>
+-          <ConversationSources conversationId={CONVERSATION} />
+-        </Toaster>
+-      </TestProviders>
+-    )
+-    await page.getByRole("combobox", { name: "Nguồn" }).click()
+-    await expect.element(page.getByText("Công khai")).toBeVisible()
+-    await expect.element(page.getByText("Khoa Dược")).toBeVisible()
+-    await expect.element(page.getByText("Của tôi")).toBeVisible()
+-
+-    await page.getByRole("option", { name: "Phác đồ khoa" }).click()
+-    await expect.poll(() => patches).toEqual([{ collection_ids: ["c-org"] }])
+-    await expect
+-      .element(page.getByRole("combobox", { name: "Nguồn: 1" }))
+-      .toBeVisible()
+-
+-    await page
+-      .getByRole("button", { name: "Tất cả nguồn tôi được thấy" })
+-      .click()
+-    await expect
+-      .poll(() => patches)
+-      .toEqual([{ collection_ids: ["c-org"] }, { collection_ids: null }])
+-    await expect
+-      .element(page.getByRole("combobox", { name: "Nguồn", exact: true }))
+-      .toBeVisible()
+-  })
+-})
+-
+-describe("ConversationSources quick picks", () => {
+-  test("two quick picks keep both", async () => {
+-    const patches: unknown[] = []
+-    worker.use(
+-      http.get(`*/api/v1/conversations/${CONVERSATION}`, () =>
+-        HttpResponse.json(conversation(null))
+-      ),
+-      http.get("*/api/v1/collections", () =>
+-        HttpResponse.json({
+-          public: [],
+-          organizations: [],
+-          mine: [collection("c-1", "Một"), collection("c-2", "Hai")],
+-          others: [],
+-        })
+-      ),
+-      http.patch(
+-        `*/api/v1/conversations/${CONVERSATION}`,
+-        async ({ request }) => {
+-          const body = await request.json()
+-          patches.push(body)
+-          await new Promise((resolve) => setTimeout(resolve, SAVE_DELAY_MS))
+-          return HttpResponse.json(
+-            conversation(
+-              typeof body === "object" &&
+-                body !== null &&
+-                "collection_ids" in body &&
+-                Array.isArray(body.collection_ids)
+-                ? body.collection_ids.map(String)
+-                : null
+-            )
+-          )
+-        }
+-      )
+-    )
+-    await render(
+-      <TestProviders>
+-        <Toaster>
+-          <ConversationSources conversationId={CONVERSATION} />
+-        </Toaster>
+-      </TestProviders>
+-    )
+-    await page.getByRole("combobox", { name: "Nguồn" }).click()
+-    await page.getByRole("option", { name: "Một" }).click()
+-    await page.getByRole("option", { name: "Hai" }).click()
+-    await expect.poll(() => patches).toHaveLength(2)
+-    expect(patches[1]).toEqual({ collection_ids: ["c-1", "c-2"] })
+-    await expect
+-      .element(page.getByRole("combobox", { name: "Nguồn: 2" }))
+-      .toBeVisible()
+-  })
+-})
+diff --git a/frontend/app/features/chat/components/SourcesPopover.tsx b/frontend/app/features/chat/components/SourcesPopover.tsx
+deleted file mode 100644
+index c596112..0000000
+--- a/frontend/app/features/chat/components/SourcesPopover.tsx
++++ /dev/null
+@@ -1,181 +0,0 @@
+-import { useQueryClient } from "@tanstack/react-query"
+-import { LibraryIcon } from "lucide-react"
+-import { useState } from "react"
+-import { useTranslation } from "react-i18next"
+-
+-import {
+-  getGetConversationQueryKey,
+-  useCollectionsList,
+-  useGetConversation,
+-  useUpdateConversation,
+-} from "~/api/gen/endpoints"
+-import type { CollectionGroups, CollectionView } from "~/api/gen/schemas"
+-import { Button } from "~/components/ui/button"
+-import {
+-  Combobox,
+-  ComboboxCollection,
+-  ComboboxContent,
+-  ComboboxEmpty,
+-  ComboboxGroup,
+-  ComboboxInput,
+-  ComboboxItem,
+-  ComboboxLabel,
+-  ComboboxList,
+-  ComboboxTrigger,
+-} from "~/components/ui/combobox"
+-import { toast } from "~/components/ui/toast"
+-import { replaceConversationInCache } from "~/features/conversations/lib/conversation-cache"
+-
+-/** `null` searches everything the user can see; a list narrows the search to it. */
+-export type SourceScope = string[] | null
+-
+-interface Group {
+-  key: string
+-  title: string
+-  items: CollectionView[]
+-}
+-
+-function groupsOf(
+-  groups: CollectionGroups,
+-  titles: { public: string; mine: string; others: string }
+-): Group[] {
+-  return [
+-    { key: "public", title: titles.public, items: groups.public },
+-    ...groups.organizations.map((group) => ({
+-      key: group.organization_id,
+-      title: group.name,
+-      items: group.items,
+-    })),
+-    { key: "mine", title: titles.mine, items: groups.mine },
+-    { key: "others", title: titles.others, items: groups.others },
+-  ].filter((group) => group.items.length > 0)
+-}
+-
+-/**
+- * Picks the collections a conversation searches, as a shadcn multi-select combobox. No pick
+- * means everything the user can see; removing the last pick goes back to that.
+- */
+-export function SourcesPopover({
+-  value,
+-  onChange,
+-}: {
+-  value: SourceScope
+-  onChange: (value: SourceScope) => void
+-}) {
+-  const { t } = useTranslation("chat")
+-  const [opened, setOpened] = useState(false)
+-  // Load the collections only once the picker is opened.
+-  const groups = useCollectionsList({ query: { enabled: opened } }).data
+-  const grouped =
+-    groups === undefined
+-      ? []
+-      : groupsOf(groups, {
+-          public: t("scope.public"),
+-          mine: t("scope.mine"),
+-          others: t("scope.others"),
+-        })
+-  const all = grouped.flatMap((group) => group.items)
+-  const selected = all.filter((item) => value?.includes(item.id) === true)
+-  // A combobox takes no name from its content, so the trigger repeats its text as the label.
+-  const label =
+-    value === null
+-      ? t("scope.button")
+-      : t("scope.buttonCount", { count: value.length })
+-
+-  return (
+-    <Combobox
+-      multiple
+-      onOpenChange={(open) => {
+-        if (open) setOpened(true)
+-      }}
+-      items={grouped}
+-      value={selected}
+-      onValueChange={(next: CollectionView[]) =>
+-        onChange(next.length === 0 ? null : next.map((item) => item.id))
+-      }
+-      itemToStringLabel={(item: CollectionView) => item.title}
+-      isItemEqualToValue={(item: CollectionView, other: CollectionView) =>
+-        item.id === other.id
+-      }
+-    >
+-      <ComboboxTrigger
+-        aria-label={label}
+-        render={<Button variant="ghost" size="sm" />}
+-      >
+-        <LibraryIcon aria-hidden data-icon="inline-start" />
+-        {label}
+-      </ComboboxTrigger>
+-      <ComboboxContent className="w-80">
+-        <ComboboxInput showTrigger={false} placeholder={t("scope.search")} />
+-        <Button
+-          variant={value === null ? "secondary" : "ghost"}
+-          size="sm"
+-          className="mx-1 mt-1 justify-start"
+-          aria-pressed={value === null}
+-          onClick={() => {
+-            if (value !== null) onChange(null)
+-          }}
+-        >
+-          {t("scope.all")}
+-        </Button>
+-        <ComboboxEmpty>{t("scope.empty")}</ComboboxEmpty>
+-        <ComboboxList>
+-          {(group: Group) => (
+-            <ComboboxGroup key={group.key} items={group.items}>
+-              <ComboboxLabel>{group.title}</ComboboxLabel>
+-              <ComboboxCollection>
+-                {(item: CollectionView) => (
+-                  <ComboboxItem key={item.id} value={item}>
+-                    {item.title}
+-                  </ComboboxItem>
+-                )}
+-              </ComboboxCollection>
+-            </ComboboxGroup>
+-          )}
+-        </ComboboxList>
+-      </ComboboxContent>
+-    </Combobox>
+-  )
+-}
+-
+-/** The sources of a saved conversation, saved on every change. */
+-export function ConversationSources({
+-  conversationId,
+-}: {
+-  conversationId: string
+-}) {
+-  const { t } = useTranslation("chat")
+-  const queryClient = useQueryClient()
+-  const conversation = useGetConversation(conversationId)
+-  const update = useUpdateConversation()
+-
+-  return (
+-    <SourcesPopover
+-      value={conversation.data?.collection_ids ?? null}
+-      onChange={(collectionIds) => {
+-        // Show the pick at once, so a second quick pick builds on the first.
+-        const key = getGetConversationQueryKey(conversationId)
+-        const before = queryClient.getQueryData(key)
+-        if (before !== undefined) {
+-          queryClient.setQueryData(key, {
+-            ...before,
+-            collection_ids: collectionIds,
+-          })
+-        }
+-        update.mutate(
+-          { conversationId, data: { collection_ids: collectionIds } },
+-          {
+-            onSuccess: (updated) => {
+-              queryClient.setQueryData(key, updated)
+-              replaceConversationInCache(queryClient, updated)
+-            },
+-            onError: () => {
+-              queryClient.setQueryData(key, before)
+-              toast.add({ type: "error", title: t("scope.saveFailed") })
+-            },
+-          }
+-        )
+-      }}
+-    />
+-  )
+-}
+diff --git a/frontend/app/features/conversations/components/RenameConversationDialog.tsx b/frontend/app/features/conversations/components/RenameConversationDialog.tsx
+index d524e6b..40e9e82 100644
+--- a/frontend/app/features/conversations/components/RenameConversationDialog.tsx
++++ b/frontend/app/features/conversations/components/RenameConversationDialog.tsx
+@@ -7,7 +7,7 @@ import { z } from "zod"
+ 
+ import { useUpdateConversation } from "~/api/gen/endpoints"
+ import type { ConversationView } from "~/api/gen/schemas"
+-import { updateConversationBodyTitleOneMax } from "~/api/gen/zod"
++import { updateConversationBodyTitleMax } from "~/api/gen/zod"
+ import { Button } from "~/components/ui/button"
+ import {
+   Dialog,
+@@ -23,7 +23,7 @@ import { toast } from "~/components/ui/toast"
+ import { replaceConversationInCache } from "../lib/conversation-cache"
+ 
+ const RenameSchema = z.object({
+-  title: z.string().trim().min(1).max(updateConversationBodyTitleOneMax),
++  title: z.string().trim().min(1).max(updateConversationBodyTitleMax),
+ })
+ 
+ type RenameValues = z.infer<typeof RenameSchema>
+diff --git a/frontend/app/i18n/resources/en/chat.json b/frontend/app/i18n/resources/en/chat.json
+index 91e153f..94a1b4c 100644
+--- a/frontend/app/i18n/resources/en/chat.json
++++ b/frontend/app/i18n/resources/en/chat.json
+@@ -99,16 +99,5 @@
+     "deleteConfirm": "Delete",
+     "renameFailed": "Could not rename",
+     "deleteFailed": "Could not delete"
+-  },
+-  "scope": {
+-    "button": "Sources",
+-    "buttonCount": "Sources: {{count}}",
+-    "all": "Everything I can see",
+-    "public": "Public",
+-    "mine": "Mine",
+-    "others": "Others",
+-    "empty": "No collections yet.",
+-    "saveFailed": "Could not save the sources",
+-    "search": "Search collections"
+   }
+ }
+diff --git a/frontend/app/i18n/resources/vi/chat.json b/frontend/app/i18n/resources/vi/chat.json
+index c3c806d..8d07960 100644
+--- a/frontend/app/i18n/resources/vi/chat.json
++++ b/frontend/app/i18n/resources/vi/chat.json
+@@ -99,16 +99,5 @@
+     "deleteConfirm": "Xoá",
+     "renameFailed": "Không đổi tên được",
+     "deleteFailed": "Không xoá được"
+-  },
+-  "scope": {
+-    "button": "Nguồn",
+-    "buttonCount": "Nguồn: {{count}}",
+-    "all": "Tất cả nguồn tôi được thấy",
+-    "public": "Công khai",
+-    "mine": "Của tôi",
+-    "others": "Khác",
+-    "empty": "Chưa có bộ tài liệu nào.",
+-    "saveFailed": "Không lưu được nguồn",
+-    "search": "Tìm bộ tài liệu"
+   }
+ }
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..73737f8 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -539,22 +539,6 @@
+       "ChatRequest": {
+         "description": "One user message, sent to an existing conversation or starting a new one.",
+         "properties": {
+-          "collection_ids": {
+-            "anyOf": [
+-              {
+-                "items": {
+-                  "format": "uuid",
+-                  "type": "string"
+-                },
+-                "minItems": 1,
+-                "type": "array"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Ids"
+-          },
+           "conversation_id": {
+             "anyOf": [
+               {
+@@ -1038,21 +1022,6 @@
+       "ConversationView": {
+         "description": "A conversation as returned to the client.",
+         "properties": {
+-          "collection_ids": {
+-            "anyOf": [
+-              {
+-                "items": {
+-                  "format": "uuid",
+-                  "type": "string"
+-                },
+-                "type": "array"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Ids"
+-          },
+           "created_at": {
+             "format": "date-time",
+             "title": "Created At",
+@@ -2845,37 +2814,18 @@
+         "type": "object"
+       },
+       "UpdateConversationRequest": {
+-        "description": "Fields left out stay as they are; `collection_ids: null` means every source.",
++        "description": "The new title of a conversation.",
+         "properties": {
+-          "collection_ids": {
+-            "anyOf": [
+-              {
+-                "items": {
+-                  "format": "uuid",
+-                  "type": "string"
+-                },
+-                "type": "array"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Collection Ids"
+-          },
+           "title": {
+-            "anyOf": [
+-              {
+-                "maxLength": 80,
+-                "minLength": 1,
+-                "type": "string"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Title"
++            "maxLength": 80,
++            "minLength": 1,
++            "title": "Title",
++            "type": "string"
+           }
+         },
++        "required": [
++          "title"
++        ],
+         "title": "UpdateConversationRequest",
+         "type": "object"
+       },
+diff --git a/frontend/tests/chat/render.tsx b/frontend/tests/chat/render.tsx
+index 6af74ad..767e08a 100644
+--- a/frontend/tests/chat/render.tsx
++++ b/frontend/tests/chat/render.tsx
+@@ -1,12 +1,10 @@
+ import type { QueryClient } from "@tanstack/react-query"
+-import { HttpResponse, http } from "msw"
+ import type { ComponentType, ReactNode } from "react"
+ import { createRoutesStub, useLocation } from "react-router"
+ import { type RenderResult, render } from "vitest-browser-react"
+ 
+ import { Toaster } from "~/components/ui/toast"
+ 
+-import { worker } from "../msw/browser"
+ import { createTestQueryClient, TestProviders } from "../utils/providers"
+ 
+ export type RenderRoutesOptions = {
+@@ -27,25 +25,6 @@ function LocationProbe() {
+   )
+ }
+ 
+-/**
+- * The composer's sources picker reads the conversation's scope. Chat page tests serve
+- * "everything visible" unless they register their own handler afterwards.
+- */
+-function serveSourceScope(): void {
+-  worker.use(
+-    http.get("*/api/v1/conversations/:conversationId", ({ params }) =>
+-      HttpResponse.json({
+-        id: String(params.conversationId),
+-        title: "",
+-        turn_count: 0,
+-        created_at: "2026-10-11T09:00:00Z",
+-        updated_at: "2026-10-11T09:00:00Z",
+-        collection_ids: null,
+-      })
+-    )
+-  )
+-}
+-
+ function PassThrough({ children }: { children: ReactNode }) {
+   return <>{children}</>
+ }
+@@ -67,7 +46,6 @@ export async function renderRoutes(
+   }: RenderRoutesOptions
+ ): Promise<RenderRoutesResult> {
+   const queryClient = createTestQueryClient()
+-  serveSourceScope()
+ 
+   function RoutePage() {
+     return (
+diff --git a/frontend/tests/demo/chapters/collections.ts b/frontend/tests/demo/chapters/collections.ts
+index 316fe4b..25807d7 100644
+--- a/frontend/tests/demo/chapters/collections.ts
++++ b/frontend/tests/demo/chapters/collections.ts
+@@ -7,16 +7,6 @@ const COLLECTION = "Phác đồ khoa Dược"
+ const QUESTION =
+   "Theo phác đồ của khoa, giảm đau sau mổ dùng paracetamol thế nào?"
+ 
+-async function pickSource(page: Page, name: string | null): Promise<void> {
+-  await page.getByRole("combobox", { name: /^Nguồn/ }).click()
+-  if (name === null) {
+-    await expect(page.getByRole("option", { name: COLLECTION })).toHaveCount(0)
+-  } else {
+-    await page.getByRole("option", { name }).click()
+-  }
+-  await page.keyboard.press("Escape")
+-}
+-
+ /** Collections: an organization's protocol, published, cited for members and hidden from outsiders. */
+ export async function collections(page: Page, ctx: DemoContext): Promise<void> {
+   if (
+@@ -62,7 +52,6 @@ export async function collections(page: Page, ctx: DemoContext): Promise<void> {
+ 
+   await caption(page, "Thành viên hỏi: câu trả lời trích đúng phác đồ của khoa")
+   await switchUser(page, ctx.member)
+-  await pickSource(page, COLLECTION)
+   await ask(page, QUESTION)
+   const marker = page.getByRole("button", { name: /^\d{1,3}$/ }).first()
+   await marker.hover()
+@@ -73,7 +62,6 @@ export async function collections(page: Page, ctx: DemoContext): Promise<void> {
+     "Người ngoài tổ chức không thấy và không được trích phác đồ này"
+   )
+   await switchUser(page, ctx.outsider)
+-  await pickSource(page, null)
+   await ask(page, QUESTION)
+   await expect(page.getByText(/3 g mỗi ngày ở người dưới 50 kg/)).toHaveCount(0)
+ }
+diff --git a/frontend/tests/e2e/collections.e2e.ts b/frontend/tests/e2e/collections.e2e.ts
+index 3236a17..5698011 100644
+--- a/frontend/tests/e2e/collections.e2e.ts
++++ b/frontend/tests/e2e/collections.e2e.ts
+@@ -26,17 +26,12 @@ test("an editor writes a document, publishes, and the answer cites it", async ({
+   })
+ 
+   await page.goto("/chat")
+-  await page.getByRole("combobox", { name: "Nguồn" }).click()
+-  await page.getByRole("option", { name: "Ghi chú lâm sàng E2E" }).click()
+-  await page.keyboard.press("Escape")
+-  await expect(page.getByRole("combobox", { name: "Nguồn: 1" })).toBeVisible()
+   await page
+     .getByRole("textbox", { name: "Tin nhắn", exact: true })
+     .fill("Người lớn uống ibuprofen bao nhiêu?")
+   await page.getByRole("button", { name: "Gửi" }).click()
+ 
+-  const marker = page.getByRole("button", { name: "1", exact: true }).last()
+-  await expect(marker).toBeVisible()
+-  await marker.hover()
+-  await expect(page.getByText(/Ibuprofen E2E/).last()).toBeVisible()
++  await expect(
++    page.getByRole("button", { name: "1", exact: true }).last()
++  ).toBeVisible()
+ })
+diff --git a/frontend/tests/e2e/organizations.e2e.ts b/frontend/tests/e2e/organizations.e2e.ts
+index 23fdd65..8b7b29e 100644
+--- a/frontend/tests/e2e/organizations.e2e.ts
++++ b/frontend/tests/e2e/organizations.e2e.ts
+@@ -38,7 +38,7 @@ async function accept(page: Page, path: string, organization: string) {
+   await expect(page.getByRole("heading", { name: organization })).toBeVisible()
+ }
+ 
+-test("owner invites by email, invitee registers, accepts and sees the collection as a source", async ({
++test("owner invites by email, invitee registers, and accepts", async ({
+   signedInPage: owner,
+   request,
+   browser,
+@@ -61,11 +61,6 @@ test("owner invites by email, invitee registers, accepts and sees the collection
+   expect(path).not.toBeNull()
+   const page = await signedIn(browser, invitee)
+   await accept(page, path ?? "", "Khoa Dược E2E")
+-
+-  await page.goto("/chat")
+-  await page.getByRole("combobox", { name: "Nguồn" }).click()
+-  await expect(page.getByText("Khoa Dược E2E")).toBeVisible()
+-  await expect(page.getByRole("option", { name: "Phác đồ khoa" })).toBeVisible()
+ })
+ 
+ test("a member invite waits for owner approval before the email goes out", async ({

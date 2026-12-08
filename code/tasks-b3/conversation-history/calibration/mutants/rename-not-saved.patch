@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index a236892..a5dd004 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -191,7 +191,6 @@ class ConversationService:
+                 conversation.rename(title, now=self._clock.now())
+             except InvalidTitle as exc:
+                 raise InvalidInput(str(exc)) from exc
+-            await self._conversations.update_title(conversation)
+         if not isinstance(collection_ids, Keep):
+             if collection_ids is not None and not collection_ids:
+                 raise InvalidInput("choose at least one source, or null for all")

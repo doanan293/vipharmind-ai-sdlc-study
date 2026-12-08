@@ -1,0 +1,12 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+index 2571ad2..0425b30 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/conversation_repository.py
+@@ -214,6 +214,7 @@ class PostgresConversationRepository:
+                 .values(
+                     turn_count=ConversationTable.turn_count + 1,
+                     updated_at=conversation.updated_at,
++                    collection_ids=None,
+                 )
+                 .returning(ConversationTable.id)
+             )

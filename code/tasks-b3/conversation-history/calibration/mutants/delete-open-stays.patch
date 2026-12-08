@@ -1,0 +1,29 @@
+diff --git a/frontend/app/features/conversations/components/DeleteConversationDialog.tsx b/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
+index b8e6cfa..a821315 100644
+--- a/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
++++ b/frontend/app/features/conversations/components/DeleteConversationDialog.tsx
+@@ -1,6 +1,5 @@
+ import { useQueryClient } from "@tanstack/react-query"
+ import { useTranslation } from "react-i18next"
+-import { useNavigate } from "react-router"
+ 
+ import { useDeleteConversation } from "~/api/gen/endpoints"
+ import type { ConversationView } from "~/api/gen/schemas"
+@@ -39,7 +38,6 @@ export function DeleteConversationDialog({
+ }: DeleteConversationDialogProps) {
+   const { t } = useTranslation("chat")
+   const queryClient = useQueryClient()
+-  const navigate = useNavigate()
+   const deleteConversation = useDeleteConversation()
+ 
+   function confirm() {
+@@ -53,9 +51,6 @@ export function DeleteConversationDialog({
+         onSuccess: () => {
+           removeConversationFromCache(queryClient, deletedId)
+           onClose()
+-          if (deletedId === activeConversationId) {
+-            void navigate("/chat", { replace: true })
+-          }
+         },
+         onError: () => {
+           toast.add({ title: t("conversations.deleteFailed"), type: "error" })

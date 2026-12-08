@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+index 7176173..0a1af0f 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+@@ -63,7 +63,7 @@ class PostgresSessionStore:
+         async with self._sessions.begin() as session:
+             result = await session.execute(
+                 delete(AccessTokenTable)
+-                .where(_tokens.user_id == user_id, _tokens.token == token)
++                .where(_tokens.user_id == user_id)
+                 .returning(_tokens.token)
+             )
+             return result.first() is not None

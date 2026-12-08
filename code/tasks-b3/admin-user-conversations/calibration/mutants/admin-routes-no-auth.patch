@@ -1,0 +1,45 @@
+diff --git a/backend/src/pharma_agent/api/routers/admin.py b/backend/src/pharma_agent/api/routers/admin.py
+index d4b114b..480c50c 100644
+--- a/backend/src/pharma_agent/api/routers/admin.py
++++ b/backend/src/pharma_agent/api/routers/admin.py
+@@ -55,7 +55,7 @@ def build_admin_router(current_superadmin: ActorDependency) -> APIRouter:
+     _add_user_routes(router, current_superadmin)
+     _add_organization_routes(router, current_superadmin)
+     _add_corpus_routes(router, current_superadmin)
+-    _add_conversation_routes(router, current_superadmin)
++    _add_conversation_routes(router)
+     _add_audit_routes(router, current_superadmin)
+     return router
+ 
+@@ -163,22 +163,16 @@ def _add_corpus_routes(router: APIRouter, current_superadmin: ActorDependency) -
+         return await require_publishing(container).recent(actor, limit=limit)
+ 
+ 
+-def _add_conversation_routes(
+-    router: APIRouter, current_superadmin: ActorDependency
+-) -> None:
++def _add_conversation_routes(router: APIRouter) -> None:
+     """Register the routes that read a user's conversations and messages.
+ 
+     Args:
+         router: The `/admin` router the handlers are registered on.
+-        current_superadmin: Dependency that resolves the superadmin actor.
+     """
+-    # Superadmin only; the handlers do not need the actor itself.
+-    superadmin_only = [Depends(current_superadmin)]
+ 
+     @router.get(
+         "/users/{user_id}/conversations",
+         name="admin:users.conversations",
+-        dependencies=superadmin_only,
+     )
+     async def user_conversations(
+         user_id: uuid.UUID,
+@@ -194,7 +188,6 @@ def _add_conversation_routes(
+     @router.get(
+         "/users/{user_id}/conversations/{conversation_id}/messages",
+         name="admin:conversations.messages",
+-        dependencies=superadmin_only,
+     )
+     async def conversation_messages(
+         user_id: uuid.UUID,

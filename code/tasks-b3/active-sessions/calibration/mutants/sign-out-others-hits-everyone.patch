@@ -1,0 +1,17 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+index 7176173..73f9d32 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/session_store.py
+@@ -70,9 +70,11 @@ class PostgresSessionStore:
+ 
+     async def delete_all(self, user_id: uuid.UUID, *, keep: str | None = None) -> int:
+         """Delete every session of the user except `keep`; returns how many went."""
+-        statement = delete(AccessTokenTable).where(_tokens.user_id == user_id)
++        statement = delete(AccessTokenTable)
+         if keep is not None:
+             statement = statement.where(_tokens.token != keep)
++        else:
++            statement = statement.where(_tokens.user_id == user_id)
+         async with self._sessions.begin() as session:
+             result = await session.execute(statement.returning(_tokens.token))
+             return len(result.all())

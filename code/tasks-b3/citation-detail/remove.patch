@@ -1,0 +1,2108 @@
+diff --git a/backend/README.md b/backend/README.md
+index 9513a12..0fa602c 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -133,7 +133,6 @@ Mọi lỗi REST và lỗi trước khi stream bắt đầu trả `application/p
+ | `POST /conversations`, `GET /conversations?limit=&cursor=` | Tạo hội thoại; danh sách `{items, next_cursor}` |
+ | `GET/PATCH/DELETE /conversations/{id}` | Xem, đổi tên, xoá hội thoại |
+ | `GET /conversations/{id}/messages?limit=&cursor=` | Lịch sử dạng `UIMessage`, phân trang cursor |
+-| `GET /messages/{message_id}/citations/{index}` | Toàn văn khối mà mô hình đã đọc cho citation |
+ | `POST /messages/{message_id}/feedback` | Đánh giá câu trả lời (`up`/`down`), gửi score sang Langfuse |
+ | `GET /health` | Postgres, `corpus` (collection Qdrant khớp model embedding và mọi collection trong `PHARMA_RETRIEVAL__COLLECTIONS` có release hiện hành; nếu không, `reasons.corpus = "CORPUS_NOT_READY"`), trạng thái agent |
+ 
+diff --git a/backend/src/pharma_agent/api/app.py b/backend/src/pharma_agent/api/app.py
+index dd91967..967a0a4 100644
+--- a/backend/src/pharma_agent/api/app.py
++++ b/backend/src/pharma_agent/api/app.py
+@@ -19,7 +19,6 @@ from pharma_agent.api.routers.account import build_account_router
+ from pharma_agent.api.routers.admin import build_admin_router
+ from pharma_agent.api.routers.audit import build_audit_router
+ from pharma_agent.api.routers.chat import build_chat_router
+-from pharma_agent.api.routers.citations import build_citations_router
+ from pharma_agent.api.routers.collections import build_collections_router
+ from pharma_agent.api.routers.conversations import build_conversations_router
+ from pharma_agent.api.routers.documents import build_documents_router
+@@ -93,7 +92,6 @@ def create_app(
+     api.include_router(build_chat_router(current_user_id))
+     api.include_router(build_conversations_router(current_user_id))
+     api.include_router(build_feedback_router(current_user_id))
+-    api.include_router(build_citations_router(current_user_id))
+     current_actor = actor_dependency(current_user_id)
+     api.include_router(build_organizations_router(current_actor))
+     api.include_router(build_invitations_router(current_actor))
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index d325350..4fb9ec1 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -28,7 +28,6 @@ from pharma_agent.application.corpus.errors import (
+ )
+ from pharma_agent.application.errors import (
+     ApplicationError,
+-    CitationNotFound,
+     ConversationNotFound,
+     ForbiddenRole,
+     InvalidInput,
+@@ -79,7 +78,6 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     LastSignInMethod: 409,
+     ConversationNotFound: 404,
+     MessageNotFound: 404,
+-    CitationNotFound: 404,
+     PayloadTooLarge: 413,
+     InvalidInput: 422,
+     ServiceUnavailable: 503,
+diff --git a/backend/src/pharma_agent/api/routers/citations.py b/backend/src/pharma_agent/api/routers/citations.py
+deleted file mode 100644
+index e79e4fb..0000000
+--- a/backend/src/pharma_agent/api/routers/citations.py
++++ /dev/null
+@@ -1,32 +0,0 @@
+-from typing import Annotated
+-
+-from fastapi import APIRouter, Depends, Path
+-
+-from pharma_agent.api.deps import ContainerDep, UserIdDependency
+-from pharma_agent.api.problems import problem_responses
+-from pharma_agent.api.schemas import MESSAGE_ID_PATTERN
+-from pharma_agent.application.conversation.citations import CitationDetail
+-
+-MessageId = Annotated[str, Path(pattern=MESSAGE_ID_PATTERN)]
+-CitationIndex = Annotated[int, Path(ge=1, le=999)]
+-
+-
+-def build_citations_router(current_user_id: UserIdDependency) -> APIRouter:
+-    """Route for the detail of one citation in a message."""
+-    router = APIRouter(
+-        prefix="/messages",
+-        tags=["citations"],
+-        responses=problem_responses(401, 404, 422, 503),
+-    )
+-    UserId = Annotated[str, Depends(current_user_id)]
+-
+-    @router.get("/{message_id}/citations/{index}", response_model=CitationDetail)
+-    async def get_message_citation(
+-        message_id: MessageId,
+-        index: CitationIndex,
+-        user_id: UserId,
+-        container: ContainerDep,
+-    ) -> CitationDetail:
+-        return await container.conversations.get_citation(user_id, message_id, index)
+-
+-    return router
+diff --git a/backend/src/pharma_agent/application/conversation/citations.py b/backend/src/pharma_agent/application/conversation/citations.py
+deleted file mode 100644
+index ea5c0ce..0000000
+--- a/backend/src/pharma_agent/application/conversation/citations.py
++++ /dev/null
+@@ -1,33 +0,0 @@
+-"""Full text behind a citation (spec A §5.2); REST models keep snake_case."""
+-
+-from pydantic import BaseModel
+-
+-from pharma_agent.domain.conversation.models import CitationBlock
+-
+-
+-class CitationDetail(BaseModel):
+-    """The full text of a cited chunk and where it comes from."""
+-
+-    index: int
+-    source: str
+-    document_title: str
+-    section: str
+-    start_page: int | None
+-    end_page: int | None
+-    is_current: bool
+-    text: str
+-
+-    @classmethod
+-    def of(cls, block: CitationBlock) -> "CitationDetail":
+-        """Build the detail of a stored citation block."""
+-        citation = block.citation
+-        return cls(
+-            index=citation.index,
+-            source=citation.source,
+-            document_title=citation.title,
+-            section=citation.section,
+-            start_page=citation.start_page,
+-            end_page=citation.end_page,
+-            is_current=block.is_current,
+-            text=block.text,
+-        )
+diff --git a/backend/src/pharma_agent/application/conversation/service.py b/backend/src/pharma_agent/application/conversation/service.py
+index a236892..12e43de 100644
+--- a/backend/src/pharma_agent/application/conversation/service.py
++++ b/backend/src/pharma_agent/application/conversation/service.py
+@@ -5,10 +5,8 @@ from enum import Enum
+ 
+ from pydantic import BaseModel
+ 
+-from pharma_agent.application.conversation.citations import CitationDetail
+ from pharma_agent.application.conversation.ui_message import UIMessage, ui_message_of
+ from pharma_agent.application.errors import (
+-    CitationNotFound,
+     ConversationNotFound,
+     InvalidInput,
+ )
+@@ -77,7 +75,7 @@ class MessagePage(BaseModel):
+ 
+ 
+ class ConversationService:
+-    """Conversation use cases: create, list, read, rename and delete, plus citation lookup."""
++    """Conversation use cases: create, list, read, rename and delete."""
+ 
+     def __init__(
+         self,
+@@ -157,19 +155,6 @@ class ConversationService:
+             items=await self._ui_messages(user_id, items), next_cursor=next_cursor
+         )
+ 
+-    async def get_citation(
+-        self, user_id: str, message_id: str, index: int
+-    ) -> CitationDetail:
+-        """Return the full text behind one citation of a message.
+-
+-        Raises:
+-            CitationNotFound: If the message has no citation with that index.
+-        """
+-        block = await self._citations.citation_block(user_id, message_id, index)
+-        if block is None:
+-            raise CitationNotFound(f"citation {index} of message {message_id}")
+-        return CitationDetail.of(block)
+-
+     async def rename(
+         self, user_id: str, conversation_id: str, title: str
+     ) -> ConversationView:
+diff --git a/backend/src/pharma_agent/application/errors.py b/backend/src/pharma_agent/application/errors.py
+index 38ab797..215026f 100644
+--- a/backend/src/pharma_agent/application/errors.py
++++ b/backend/src/pharma_agent/application/errors.py
+@@ -42,12 +42,6 @@ class ConversationNotFound(ApplicationError):
+     code = "CONVERSATION_NOT_FOUND"
+ 
+ 
+-class CitationNotFound(ApplicationError):
+-    """The message has no citation with the requested index."""
+-
+-    code = "CITATION_NOT_FOUND"
+-
+-
+ class InvalidInput(ApplicationError):
+     """The request is well formed but its values are not acceptable (HTTP 422)."""
+ 
+diff --git a/backend/src/pharma_agent/domain/conversation/models.py b/backend/src/pharma_agent/domain/conversation/models.py
+index cedee8f..b84830a 100644
+--- a/backend/src/pharma_agent/domain/conversation/models.py
++++ b/backend/src/pharma_agent/domain/conversation/models.py
+@@ -32,16 +32,6 @@ class Citation(BaseModel):
+     snippet: str
+ 
+ 
+-class CitationBlock(BaseModel):
+-    """A stored citation with the text the model read."""
+-
+-    model_config = ConfigDict(frozen=True)
+-
+-    citation: Citation
+-    text: str
+-    is_current: bool
+-
+-
+ class Turn(BaseModel):
+     """One user question and the assistant's answer, as context for later turns."""
+ 
+diff --git a/backend/src/pharma_agent/domain/conversation/ports.py b/backend/src/pharma_agent/domain/conversation/ports.py
+index f072508..1b06479 100644
+--- a/backend/src/pharma_agent/domain/conversation/ports.py
++++ b/backend/src/pharma_agent/domain/conversation/ports.py
+@@ -4,7 +4,6 @@ from datetime import datetime
+ from typing import Protocol
+ 
+ from pharma_agent.domain.conversation.models import (
+-    CitationBlock,
+     Conversation,
+     Message,
+     Turn,
+@@ -94,9 +93,3 @@ class CitationReader(Protocol):
+     ) -> set[uuid.UUID]:
+         """The subset of `release_ids` that is the current release of its collection."""
+         ...
+-
+-    async def citation_block(
+-        self, user_id: str, message_id: str, index: int
+-    ) -> CitationBlock | None:
+-        """Only when the message belongs to one of the user's conversations."""
+-        ...
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+index ec270d8..64ecfba 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/citation_reader.py
+@@ -1,4 +1,4 @@
+-"""Stored citations read together with schema `corpus` (spec A §4.2, §5.2)."""
++"""Which releases are current, read from schema `corpus` (spec A §4.2, §5.2)."""
+ 
+ import uuid
+ from collections.abc import Collection
+@@ -6,29 +6,11 @@ from collections.abc import Collection
+ from sqlalchemy import select
+ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+ 
+-from pharma_agent.domain.conversation.models import CitationBlock
+-from pharma_agent.infrastructure.persistence.postgres.citation_rows import (
+-    citation_from_row,
+-)
+ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+-    ChunkVersionTable,
+     CollectionTable,
+-    DocumentTable,
+-)
+-from pharma_agent.infrastructure.persistence.postgres.tables import (
+-    ConversationTable,
+-    MessageCitationTable,
+-    MessageTable,
+ )
+ 
+ 
+-def _uuid(value: str) -> uuid.UUID | None:
+-    try:
+-        return uuid.UUID(hex=value)
+-    except ValueError:
+-        return None
+-
+-
+ class PostgresCitationReader:
+     """CitationReader joining `message_citations` with schema `corpus`."""
+ 
+@@ -48,54 +30,3 @@ class PostgresCitationReader:
+         async with self._sessions() as session:
+             found = (await session.execute(query)).scalars().all()
+         return {release_id for release_id in found if release_id is not None}
+-
+-    async def citation_block(
+-        self, user_id: str, message_id: str, index: int
+-    ) -> CitationBlock | None:
+-        """The cited chunk with its full text, or None.
+-
+-        None also when either id is not a UUID or the message is not in one of the user's
+-        conversations.
+-        """
+-        owner, key = _uuid(user_id), _uuid(message_id)
+-        if owner is None or key is None:
+-            return None
+-        link_query = (
+-            select(MessageCitationTable)
+-            .join(MessageTable, MessageTable.id == MessageCitationTable.message_id)
+-            .join(
+-                ConversationTable, ConversationTable.id == MessageTable.conversation_id
+-            )
+-            .where(
+-                MessageCitationTable.message_id == key,
+-                MessageCitationTable.index == index,
+-                ConversationTable.user_id == owner,
+-            )
+-        )
+-        async with self._sessions() as session:
+-            link = (await session.execute(link_query)).scalar_one_or_none()
+-            if link is None:
+-                return None
+-            chunk_query = (
+-                select(
+-                    ChunkVersionTable,
+-                    DocumentTable.title,
+-                    DocumentTable.source_title,
+-                    CollectionTable.current_release_id,
+-                )
+-                .join(DocumentTable, DocumentTable.id == ChunkVersionTable.document_id)
+-                .join(
+-                    CollectionTable, CollectionTable.id == DocumentTable.collection_id
+-                )
+-                .where(ChunkVersionTable.id == link.chunk_version_id)
+-            )
+-            row = (await session.execute(chunk_query)).tuples().one()
+-        # FK RESTRICT keeps the cited chunk version and its document rows.
+-        chunk, document_title, source_title, current_release_id = row
+-        return CitationBlock(
+-            citation=citation_from_row(
+-                link, chunk, document_title=document_title, source_title=source_title
+-            ),
+-            text=chunk.chunk_text,
+-            is_current=current_release_id == link.release_id,
+-        )
+diff --git a/backend/tests/api/test_citations_api.py b/backend/tests/api/test_citations_api.py
+deleted file mode 100644
+index daf3d4d..0000000
+--- a/backend/tests/api/test_citations_api.py
++++ /dev/null
+@@ -1,37 +0,0 @@
+-from pharma_agent.domain.conversation.models import CitationBlock
+-from tests.api.harness import OWNER, build_harness
+-from tests.citations import build_citation, chunk_id
+-
+-MESSAGE_ID = "d" * 32
+-
+-
+-async def test_citation_detail_endpoint() -> None:
+-    harness = build_harness()
+-    harness.citations.blocks[(OWNER.hex, MESSAGE_ID, 1)] = CitationBlock(
+-        citation=build_citation(1, chunk=1),
+-        text="## Liều dùng\n\n| Tuổi | Liều |\n| --- | --- |\n| 1 | x |",
+-        is_current=True,
+-    )
+-
+-    async with harness.client() as client:
+-        found = await client.get(f"/api/v1/messages/{MESSAGE_ID}/citations/1")
+-        missing = await client.get(f"/api/v1/messages/{MESSAGE_ID}/citations/2")
+-        zero = await client.get(f"/api/v1/messages/{MESSAGE_ID}/citations/0")
+-        bad_id = await client.get("/api/v1/messages/nope/citations/1")
+-
+-    assert found.status_code == 200, found.text
+-    body = found.json()
+-    assert (body["is_current"], body["document_title"], body["section"]) == (
+-        True,
+-        "Paracetamol",
+-        "Liều lượng và cách dùng",
+-    )
+-    assert body["text"] == "## Liều dùng\n\n| Tuổi | Liều |\n| --- | --- |\n| 1 | x |"
+-    assert "chunks" not in body and "strategy" not in body
+-    assert body["start_page"] == 812 and str(chunk_id(1))
+-    assert missing.status_code == 404
+-    assert missing.headers["content-type"] == "application/problem+json"
+-    assert missing.json()["code"] == "CITATION_NOT_FOUND"
+-    assert missing.json()["type"] == "urn:pharma-agent:problem:citation-not-found"
+-    assert zero.status_code == 422 and zero.json()["code"] == "VALIDATION_ERROR"
+-    assert bad_id.status_code == 422
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..e4db18d 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -19,7 +19,6 @@ EXPECTED_OPERATION_IDS = {
+     "list_messages",
+     "update_conversation",
+     "delete_conversation",
+-    "get_message_citation",
+     "submit_feedback",
+     "auth:cookie.login",
+     "auth:cookie.logout",
+@@ -233,19 +232,3 @@ def test_ui_message_stream_and_history_are_documented() -> None:
+     assert page["responses"]["200"]["content"]["application/json"] == {
+         "schema": {"$ref": "#/components/schemas/MessagePage"}
+     }
+-
+-
+-def test_citation_detail_is_documented() -> None:
+-    doc = document()
+-    operation = doc["paths"]["/api/v1/messages/{message_id}/citations/{index}"]["get"]
+-    assert operation["operationId"] == "get_message_citation"
+-    assert operation["responses"]["200"]["content"]["application/json"] == {
+-        "schema": {"$ref": "#/components/schemas/CitationDetail"}
+-    }
+-    for status in ("401", "404", "422", "503"):
+-        assert operation["responses"][status]["content"] == {
+-            "application/problem+json": PROBLEM_CONTENT
+-        }
+-    schemas = doc["components"]["schemas"]
+-    assert "CitationDetail" in schemas and "CitationChunk" not in schemas
+-    assert {"document_title", "text"} <= set(schemas["CitationDetail"]["properties"])
+diff --git a/backend/tests/application/test_conversation_citations.py b/backend/tests/application/test_conversation_citations.py
+deleted file mode 100644
+index c1f64ff..0000000
+--- a/backend/tests/application/test_conversation_citations.py
++++ /dev/null
+@@ -1,47 +0,0 @@
+-import pytest
+-
+-from pharma_agent.application.conversation.service import ConversationService
+-from pharma_agent.application.errors import CitationNotFound
+-from pharma_agent.domain.conversation.models import CitationBlock
+-from pharma_agent.domain.shared.clock import FixedClock
+-from tests.citations import SOURCE_TITLE, build_citation
+-from tests.domain.factories import NOW
+-from tests.memory_repository import (
+-    InMemoryCitationReader,
+-    InMemoryConversationRepository,
+-    InMemoryFeedbackRepository,
+-)
+-
+-OWNER, STRANGER = "a" * 32, "b" * 32
+-MESSAGE_ID = "d" * 32
+-
+-
+-async def test_get_citation_returns_the_cited_chunk_text() -> None:
+-    reader = InMemoryCitationReader()
+-    reader.blocks[(OWNER, MESSAGE_ID, 1)] = CitationBlock(
+-        citation=build_citation(1, chunk=2),
+-        text="## Liều lượng và cách dùng\n\nđoạn 2",
+-        is_current=False,
+-    )
+-    service = ConversationService(
+-        InMemoryConversationRepository(),
+-        FixedClock(NOW),
+-        feedback=InMemoryFeedbackRepository(),
+-        citations=reader,
+-    )
+-
+-    detail = await service.get_citation(OWNER, MESSAGE_ID, 1)
+-
+-    assert detail.model_dump(mode="json") == {
+-        "index": 1,
+-        "source": SOURCE_TITLE,
+-        "document_title": "Paracetamol",
+-        "section": "Liều lượng và cách dùng",
+-        "start_page": 812,
+-        "end_page": 813,
+-        "is_current": False,
+-        "text": "## Liều lượng và cách dùng\n\nđoạn 2",
+-    }
+-    for user_id, index in ((STRANGER, 1), (OWNER, 2)):
+-        with pytest.raises(CitationNotFound):
+-            await service.get_citation(user_id, MESSAGE_ID, index)
+diff --git a/backend/tests/e2e/test_server_smoke.py b/backend/tests/e2e/test_server_smoke.py
+index 2646255..f458231 100644
+--- a/backend/tests/e2e/test_server_smoke.py
++++ b/backend/tests/e2e/test_server_smoke.py
+@@ -64,7 +64,7 @@ def e2e_dsn(postgres_dsn: str) -> str:
+     )
+ 
+ 
+-async def test_register_login_chat_and_open_a_citation(
++async def test_register_login_chat_and_cite_a_source(
+     postgres_dsn: str, qdrant_url: str
+ ) -> None:
+     app = build_e2e_app(
+@@ -99,12 +99,7 @@ async def test_register_login_chat_and_open_a_citation(
+         assert finish["messageMetadata"]["status"] == "completed"
+         assert finish["messageMetadata"]["persisted"] is True
+ 
+-        detail = await client.get(f"/api/v1/messages/{start['messageId']}/citations/1")
+-        assert detail.status_code == 200, detail.text
+-        citation = detail.json()
+-        assert citation["index"] == 1 and citation["is_current"] is True
+-        assert citation["text"] and "chunks" not in citation
+-        assert citation["document_title"] and sources[0]["sourceId"]
++        assert sources[0]["sourceId"]
+ 
+         blocked = await stream_turn(
+             client, conversation_id, "[e2e:blocked] Paracetamol là gì?"
+diff --git a/backend/tests/infrastructure/test_citation_reader.py b/backend/tests/infrastructure/test_citation_reader.py
+index c0fa8b2..d050a91 100644
+--- a/backend/tests/infrastructure/test_citation_reader.py
++++ b/backend/tests/infrastructure/test_citation_reader.py
+@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator
+ import pytest
+ from sqlalchemy import text, update
+ 
+-from pharma_agent.domain.conversation.models import Conversation
+ from pharma_agent.infrastructure.persistence.postgres.citation_reader import (
+     PostgresCitationReader,
+ )
+@@ -12,18 +11,7 @@ from pharma_agent.infrastructure.persistence.postgres.corpus_tables import (
+     CollectionTable,
+ )
+ from pharma_agent.infrastructure.persistence.postgres.database import Database
+-from tests.corpus_rows import (
+-    add_release,
+-    citation_for,
+-    dosage_drafts,
+-    seed_cited_release,
+-)
+-from tests.domain.factories import NOW
+-from tests.infrastructure.test_conversation_repository import (
+-    make_user,
+-    repository,
+-    turn,
+-)
++from tests.corpus_rows import add_release, seed_cited_release
+ 
+ pytestmark = pytest.mark.integration
+ 
+@@ -59,38 +47,3 @@ async def test_current_release_ids_follow_collections_current_release(
+             .values(current_release_id=other)
+         )
+     assert await reader.current_release_ids([seeded.release_id, other]) == {other}
+-
+-
+-async def test_citation_block_holds_the_cited_text_and_is_owner_scoped(
+-    database: Database,
+-) -> None:
+-    seeded = await seed_cited_release(database.sessions)
+-    drafts = dosage_drafts(seeded)
+-    repo = repository(database)
+-    owner = await make_user(database)
+-    stranger = await make_user(database, "b@example.com")
+-    conversation = Conversation.start(user_id=owner, first_message="hi", now=NOW)
+-    await repo.create(conversation)
+-    cited = citation_for(seeded, index=1, position=1)
+-    user_msg, assistant_msg = turn(conversation.conversation_id, 0, citations=[cited])
+-    conversation.record_turn(assistant_msg.created_at)
+-    await repo.append_turn(conversation, user_msg, assistant_msg)
+-    reader = PostgresCitationReader(database.sessions)
+-
+-    block = await reader.citation_block(owner, assistant_msg.message_id, 1)
+-
+-    assert block is not None and block.citation == cited and block.is_current is True
+-    assert block.text == drafts[1].chunk_text
+-    assert await reader.citation_block(stranger, assistant_msg.message_id, 1) is None
+-    assert await reader.citation_block(owner, assistant_msg.message_id, 2) is None
+-    assert await reader.citation_block(owner, "not-a-uuid", 1) is None
+-
+-    newer = await add_release(database.sessions, seeded.collection_id, number=2)
+-    async with database.sessions.begin() as session:
+-        await session.execute(
+-            update(CollectionTable)
+-            .where(CollectionTable.id == seeded.collection_id)
+-            .values(current_release_id=newer)
+-        )
+-    moved = await reader.citation_block(owner, assistant_msg.message_id, 1)
+-    assert moved is not None and moved.is_current is False
+diff --git a/backend/tests/memory_repository.py b/backend/tests/memory_repository.py
+index c5b2452..c07c65b 100644
+--- a/backend/tests/memory_repository.py
++++ b/backend/tests/memory_repository.py
+@@ -3,7 +3,6 @@ from collections.abc import Collection, Sequence
+ from datetime import datetime
+ 
+ from pharma_agent.domain.conversation.models import (
+-    CitationBlock,
+     Conversation,
+     Message,
+     Turn,
+@@ -157,14 +156,8 @@ class InMemoryCitationReader:
+ 
+     def __init__(self, *current_release_ids: uuid.UUID) -> None:
+         self.current: set[uuid.UUID] = set(current_release_ids)
+-        self.blocks: dict[tuple[str, str, int], CitationBlock] = {}
+ 
+     async def current_release_ids(
+         self, release_ids: Collection[uuid.UUID]
+     ) -> set[uuid.UUID]:
+         return {release_id for release_id in release_ids if release_id in self.current}
+-
+-    async def citation_block(
+-        self, user_id: str, message_id: str, index: int
+-    ) -> CitationBlock | None:
+-        return self.blocks.get((user_id, message_id, index))
+diff --git a/frontend/README.md b/frontend/README.md
+index 4355fe3..e3a5ce4 100644
+--- a/frontend/README.md
++++ b/frontend/README.md
+@@ -66,7 +66,7 @@ The Playwright suite in `tests/e2e/` runs the production build of this app again
+ 
+ - registration, login and logout
+ - session expiry
+-- asking a question and seeing the phase, the `[1]` citation, its preview and the full text
++- asking a question and seeing the phase, the `[1]` citation, and its preview
+ - 👎 feedback with a note
+ - loading older messages
+ - changing language and theme
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..e796614 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -29,7 +29,6 @@ import type {
+   AdminUserView,
+   AuditPage,
+   ChatTurnResult,
+-  CitationDetail,
+   CollectionGroups,
+   CollectionStats,
+   CollectionView,
+@@ -1366,20 +1365,6 @@ export const getInvitationsAcceptResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getGetMessageCitationResponseMock = (
+-  overrideResponse: Partial<Extract<CitationDetail, object>> = {}
+-): CitationDetail => ({
+-  document_title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  end_page: faker.helpers.arrayElement([faker.number.int(), null]),
+-  index: faker.number.int(),
+-  is_current: faker.datatype.boolean(),
+-  section: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  start_page: faker.helpers.arrayElement([faker.number.int(), null]),
+-  text: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  ...overrideResponse,
+-})
+-
+ export const getSubmitFeedbackResponseMock = (
+   overrideResponse: Partial<Extract<FeedbackView, object>> = {}
+ ): FeedbackView => ({
+@@ -3171,30 +3156,6 @@ export const getInvitationsDeclineMockHandler = (
+   )
+ }
+ 
+-export const getGetMessageCitationMockHandler = (
+-  overrideResponse?:
+-    | CitationDetail
+-    | ((
+-        info: Parameters<Parameters<typeof http.get>[1]>[0]
+-      ) => Promise<CitationDetail> | CitationDetail),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.get(
+-    "*/api/v1/messages/:messageId/citations/:index",
+-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getGetMessageCitationResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getSubmitFeedbackMockHandler = (
+   overrideResponse?:
+     | FeedbackView
+@@ -3704,7 +3665,6 @@ export const getViPharmindAPIMock = () => [
+   getInvitationsPreviewMockHandler(),
+   getInvitationsAcceptMockHandler(),
+   getInvitationsDeclineMockHandler(),
+-  getGetMessageCitationMockHandler(),
+   getSubmitFeedbackMockHandler(),
+   getOrganizationsListMockHandler(),
+   getOrganizationsCreateMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..fa620c3 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -43,7 +43,6 @@ import type {
+   BodyDocumentsUpload,
+   ChatRequest,
+   ChatTurnResult,
+-  CitationDetail,
+   CollectionGroups,
+   CollectionStats,
+   CollectionView,
+@@ -10475,193 +10474,6 @@ export const useInvitationsDecline = <TError = Problem, TContext = unknown>(
+   return useMutation(getInvitationsDeclineMutationOptions(options), queryClient)
+ }
+ 
+-export const getGetMessageCitationUrl = (messageId: string, index: number) => {
+-  return `/api/v1/messages/${messageId}/citations/${index}`
+-}
+-
+-/**
+- * @summary Get Message Citation
+- */
+-export const getMessageCitation = async (
+-  messageId: string,
+-  index: number,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<CitationDetail> => {
+-  return fetcher<CitationDetail>(getGetMessageCitationUrl(messageId, index), {
+-    ...options,
+-    method: "GET",
+-  })
+-}
+-
+-export const getGetMessageCitationQueryKey = (
+-  messageId: string,
+-  index: number
+-) => {
+-  return [`/api/v1/messages/${messageId}/citations/${index}`] as const
+-}
+-
+-export const getGetMessageCitationQueryOptions = <
+-  TData = Awaited<ReturnType<typeof getMessageCitation>>,
+-  TError = Problem,
+->(
+-  messageId: string,
+-  index: number,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof getMessageCitation>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  }
+-) => {
+-  const { query: queryOptions, request: requestOptions } = options ?? {}
+-
+-  const queryKey =
+-    queryOptions?.queryKey ?? getGetMessageCitationQueryKey(messageId, index)
+-
+-  const queryFn: QueryFunction<
+-    Awaited<ReturnType<typeof getMessageCitation>>
+-  > = ({ signal }) =>
+-    getMessageCitation(messageId, index, { signal, ...requestOptions })
+-
+-  return {
+-    queryKey,
+-    queryFn,
+-    enabled:
+-      messageId !== null &&
+-      messageId !== undefined &&
+-      index !== null &&
+-      index !== undefined,
+-    ...queryOptions,
+-  } as UseQueryOptions<
+-    Awaited<ReturnType<typeof getMessageCitation>>,
+-    TError,
+-    TData
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-}
+-
+-export type GetMessageCitationQueryResult = NonNullable<
+-  Awaited<ReturnType<typeof getMessageCitation>>
+->
+-export type GetMessageCitationQueryError = Problem
+-
+-export function useGetMessageCitation<
+-  TData = Awaited<ReturnType<typeof getMessageCitation>>,
+-  TError = Problem,
+->(
+-  messageId: string,
+-  index: number,
+-  options: {
+-    query: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof getMessageCitation>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        DefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof getMessageCitation>>,
+-          TError,
+-          Awaited<ReturnType<typeof getMessageCitation>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): DefinedUseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useGetMessageCitation<
+-  TData = Awaited<ReturnType<typeof getMessageCitation>>,
+-  TError = Problem,
+->(
+-  messageId: string,
+-  index: number,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof getMessageCitation>>,
+-        TError,
+-        TData
+-      >
+-    > &
+-      Pick<
+-        UndefinedInitialDataOptions<
+-          Awaited<ReturnType<typeof getMessageCitation>>,
+-          TError,
+-          Awaited<ReturnType<typeof getMessageCitation>>
+-        >,
+-        "initialData"
+-      >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-export function useGetMessageCitation<
+-  TData = Awaited<ReturnType<typeof getMessageCitation>>,
+-  TError = Problem,
+->(
+-  messageId: string,
+-  index: number,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof getMessageCitation>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-}
+-/**
+- * @summary Get Message Citation
+- */
+-
+-export function useGetMessageCitation<
+-  TData = Awaited<ReturnType<typeof getMessageCitation>>,
+-  TError = Problem,
+->(
+-  messageId: string,
+-  index: number,
+-  options?: {
+-    query?: Partial<
+-      UseQueryOptions<
+-        Awaited<ReturnType<typeof getMessageCitation>>,
+-        TError,
+-        TData
+-      >
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseQueryResult<TData, TError> & {
+-  queryKey: DataTag<QueryKey, TData, TError>
+-} {
+-  const queryOptions = getGetMessageCitationQueryOptions(
+-    messageId,
+-    index,
+-    options
+-  )
+-
+-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+-    TData,
+-    TError
+-  > & { queryKey: DataTag<QueryKey, TData, TError> }
+-
+-  return withQueryKey(query, queryOptions.queryKey)
+-}
+-
+ export const getSubmitFeedbackUrl = (messageId: string) => {
+   return `/api/v1/messages/${messageId}/feedback`
+ }
+diff --git a/frontend/app/api/gen/schemas/citationDetail.ts b/frontend/app/api/gen/schemas/citationDetail.ts
+deleted file mode 100644
+index 2e2ccc7..0000000
+--- a/frontend/app/api/gen/schemas/citationDetail.ts
++++ /dev/null
+@@ -1,20 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * The full text of a cited chunk and where it comes from.
+- */
+-export interface CitationDetail {
+-  document_title: string
+-  end_page: number | null
+-  index: number
+-  is_current: boolean
+-  section: string
+-  source: string
+-  start_page: number | null
+-  text: string
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..5f859aa 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -28,7 +28,6 @@ export * from "./chatRequest"
+ export * from "./chatTurnResult"
+ export * from "./chatTurnResultUsage"
+ export * from "./citation"
+-export * from "./citationDetail"
+ export * from "./collectionGroups"
+ export * from "./collectionsQuotaParams"
+ export * from "./collectionStats"
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..d6069f8 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -2214,32 +2214,6 @@ export const InvitationsDeclineParams = zod.object({
+ 
+ export const InvitationsDeclineResponse = zod.void()
+ 
+-/**
+- * @summary Get Message Citation
+- */
+-export const getMessageCitationPathMessageIdRegExp = new RegExp(
+-  "^[0-9a-f]{32}$"
+-)
+-export const getMessageCitationPathIndexMax = 999
+-
+-export const GetMessageCitationParams = zod.object({
+-  message_id: zod.string().regex(getMessageCitationPathMessageIdRegExp),
+-  index: zod.int().min(1).max(getMessageCitationPathIndexMax),
+-})
+-
+-export const GetMessageCitationResponse = zod
+-  .object({
+-    document_title: zod.string(),
+-    end_page: zod.union([zod.int(), zod.null()]),
+-    index: zod.int(),
+-    is_current: zod.boolean(),
+-    section: zod.string(),
+-    source: zod.string(),
+-    start_page: zod.union([zod.int(), zod.null()]),
+-    text: zod.string(),
+-  })
+-  .describe("The full text of a cited chunk and where it comes from.")
+-
+ /**
+  * @summary Submit Feedback
+  */
+diff --git a/frontend/app/features/admin/components/ReadOnlyThread.tsx b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+index 1cbb2d8..ad3ed95 100644
+--- a/frontend/app/features/admin/components/ReadOnlyThread.tsx
++++ b/frontend/app/features/admin/components/ReadOnlyThread.tsx
+@@ -69,7 +69,6 @@ export function ReadOnlyThread({
+           failed={false}
+           retrying={false}
+           onRetry={noop}
+-          onOpenCitation={noop}
+         />
+       ))}
+     </div>
+diff --git a/frontend/app/features/chat/components/AnswerMarkdown.browser.test.tsx b/frontend/app/features/chat/components/AnswerMarkdown.browser.test.tsx
+index 0777eeb..7239f36 100644
+--- a/frontend/app/features/chat/components/AnswerMarkdown.browser.test.tsx
++++ b/frontend/app/features/chat/components/AnswerMarkdown.browser.test.tsx
+@@ -1,5 +1,5 @@
+ import { type ReactNode, useState } from "react"
+-import { describe, expect, test, vi } from "vitest"
++import { describe, expect, test } from "vitest"
+ import { page, userEvent } from "vitest/browser"
+ 
+ import type { PharmaSourceMetadata } from "~/api/gen/schemas"
+@@ -13,7 +13,6 @@ import { AnswerMarkdown } from "./AnswerMarkdown"
+ 
+ function withCitations(
+   sources: readonly PharmaSourceMetadata[],
+-  openCitation: (index: number) => void,
+   children: ReactNode
+ ) {
+   return (
+@@ -21,7 +20,6 @@ function withCitations(
+       value={{
+         messageId: "a1",
+         sources: new Map(sources.map((source) => [source.index, source])),
+-        openCitation,
+       }}
+     >
+       {children}
+@@ -42,12 +40,10 @@ function StreamingHarness() {
+ }
+ 
+ describe("AnswerMarkdown citations", () => {
+-  test("renders a marker named by its index with a preview, and opens the citation", async () => {
+-    const openCitation = vi.fn<(index: number) => void>()
++  test("renders a marker named by its index with a preview", async () => {
+     const screen = await renderWithProviders(
+       withCitations(
+         [pharmaSource(1)],
+-        openCitation,
+         <AnswerMarkdown
+           text={"Người lớn uống **0,5–1 g** mỗi 4–6 giờ [1]."}
+           streaming={false}
+@@ -70,15 +66,12 @@ describe("AnswerMarkdown citations", () => {
+         )
+       )
+       .toBeVisible()
+-    await marker.click()
+-    expect(openCitation).toHaveBeenCalledWith(1)
+   })
+ 
+   test("shows the stale note for a source that is no longer current", async () => {
+     const screen = await renderWithProviders(
+       withCitations(
+         [pharmaSource(1, { isCurrent: false })],
+-        vi.fn<(index: number) => void>(),
+         <AnswerMarkdown text="Liều [1]." streaming={false} />
+       )
+     )
+@@ -94,11 +87,7 @@ describe("AnswerMarkdown citations", () => {
+ describe("AnswerMarkdown streaming and unknown markers", () => {
+   test("renders a marker only once it is complete while streaming", async () => {
+     const screen = await renderWithProviders(
+-      withCitations(
+-        [pharmaSource(1)],
+-        vi.fn<(index: number) => void>(),
+-        <StreamingHarness />
+-      )
++      withCitations([pharmaSource(1)], <StreamingHarness />)
+     )
+     await expect.element(screen.getByText(/Đang viết/)).toBeVisible()
+     expect(
+@@ -114,7 +103,6 @@ describe("AnswerMarkdown streaming and unknown markers", () => {
+     const screen = await renderWithProviders(
+       withCitations(
+         [],
+-        vi.fn<(index: number) => void>(),
+         <AnswerMarkdown text="Không có nguồn [9]." streaming={false} />
+       )
+     )
+diff --git a/frontend/app/features/chat/components/ChatSession.tsx b/frontend/app/features/chat/components/ChatSession.tsx
+index 68ba98d..657fcec 100644
+--- a/frontend/app/features/chat/components/ChatSession.tsx
++++ b/frontend/app/features/chat/components/ChatSession.tsx
+@@ -11,7 +11,6 @@ import {
+   MessageScrollerProvider,
+   MessageScrollerViewport,
+ } from "~/components/ui/message-scroller"
+-import { CitationSheet } from "~/features/chat/components/CitationSheet"
+ 
+ import { useChatSession } from "../hooks/use-chat-session"
+ import { useContentFits } from "../hooks/use-history-sync"
+@@ -67,7 +66,6 @@ function ThreadMessages({ session, renderActions }: ThreadProps) {
+             failed={session.failedIds.has(message.id)}
+             retrying={session.retryingId === message.id}
+             onRetry={session.retry}
+-            onOpenCitation={session.openCitation}
+             renderActions={renderActions}
+           />
+         </MessageScrollerItem>
+@@ -126,8 +124,8 @@ function Thread(props: ThreadProps) {
+ }
+ 
+ /**
+- * One open conversation: the message thread with infinite history upwards, the composer
+- * and the citation sheet. Streams answers through the AI SDK and sends `initialQuestion`
++ * One open conversation: the message thread with infinite history upwards and the
++ * composer. Streams answers through the AI SDK and sends `initialQuestion`
+  * once on mount.
+  */
+ export function ChatSession({
+@@ -176,10 +174,6 @@ export function ChatSession({
+         }}
+         onStop={() => void stop()}
+       />
+-      <CitationSheet
+-        target={session.citation}
+-        onClose={() => session.setCitation(null)}
+-      />
+     </div>
+   )
+ }
+diff --git a/frontend/app/features/chat/components/ChatThread.browser.test.tsx b/frontend/app/features/chat/components/ChatThread.browser.test.tsx
+index 42aacaa..8dcff5a 100644
+--- a/frontend/app/features/chat/components/ChatThread.browser.test.tsx
++++ b/frontend/app/features/chat/components/ChatThread.browser.test.tsx
+@@ -5,16 +5,12 @@ import { describe, expect, test, vi } from "vitest"
+ import { page, userEvent } from "vitest/browser"
+ 
+ import { getListConversationsInfiniteQueryKey } from "~/api/gen/endpoints"
+-import {
+-  getGetMessageCitationMockHandler,
+-  getListMessagesMockHandler,
+-} from "~/api/gen/endpoints.msw"
++import { getListMessagesMockHandler } from "~/api/gen/endpoints.msw"
+ import type { ConversationPage } from "~/api/gen/schemas"
+ 
+ import {
+   apiAssistantMessage,
+   apiUserMessage,
+-  citationDetail,
+   conversationPage,
+   conversationView,
+   messagePage,
+@@ -100,23 +96,6 @@ describe("ChatThread answers", () => {
+     expect(requests).toEqual([{ conversation_id: "c1", message: QUESTION }])
+     expect(document.querySelector('[data-message-id="a-new"]')).not.toBeNull()
+   })
+-
+-  test("opens the citation sheet from a marker", async () => {
+-    withHistory()
+-    worker.use(
+-      chatStreamHandler([answerChat(QUESTION)]),
+-      getGetMessageCitationMockHandler(citationDetail(1))
+-    )
+-    await openThread()
+-    await ask()
+-    await marker().click()
+-    await expect
+-      .element(page.getByRole("heading", { name: "Nguồn [1]" }))
+-      .toBeVisible()
+-    await expect
+-      .element(page.getByRole("region", { name: "Đoạn được trích dẫn" }))
+-      .toBeVisible()
+-  })
+ })
+ 
+ describe("ChatThread notices", () => {
+diff --git a/frontend/app/features/chat/components/CitationMarker.tsx b/frontend/app/features/chat/components/CitationMarker.tsx
+index 378e85a..2a4fe19 100644
+--- a/frontend/app/features/chat/components/CitationMarker.tsx
++++ b/frontend/app/features/chat/components/CitationMarker.tsx
+@@ -7,8 +7,8 @@ import { useMessageCitations } from "./citation-context"
+ import { Citation } from "./elements/inline-citation"
+ 
+ /**
+- * Streamdown's renderer for a `cite-ref` element: a numbered badge with a hover preview that
+- * opens the citation sheet. Without a matching source in the message it renders plain `[n]`.
++ * Streamdown's renderer for a `cite-ref` element: a numbered badge with a hover preview.
++ * Without a matching source in the message it renders plain `[n]`.
+  */
+ export function CitationMarker(props: Record<string, unknown>) {
+   const citations = useMessageCitations()
+@@ -28,10 +28,6 @@ export function CitationMarker(props: Record<string, unknown>) {
+       index={index}
+       open={open}
+       onOpenChange={setOpen}
+-      onSelect={() => {
+-        setOpen(false)
+-        citations.openCitation(index)
+-      }}
+       preview={{
+         source: source.source,
+         heading: t("citation.excerpt", {
+diff --git a/frontend/app/features/chat/components/CitationSheet.browser.test.tsx b/frontend/app/features/chat/components/CitationSheet.browser.test.tsx
+deleted file mode 100644
+index 7610cc6..0000000
+--- a/frontend/app/features/chat/components/CitationSheet.browser.test.tsx
++++ /dev/null
+@@ -1,106 +0,0 @@
+-import { HttpResponse, http } from "msw"
+-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+-import { page, userEvent } from "vitest/browser"
+-
+-import { getGetMessageCitationMockHandler } from "~/api/gen/endpoints.msw"
+-
+-import { citationDetail } from "../../../../tests/chat/fixtures"
+-import { renderRoutes } from "../../../../tests/chat/render"
+-import { worker } from "../../../../tests/msw/browser"
+-
+-import { CitationSheet } from "./CitationSheet"
+-
+-const DESKTOP_WIDTH = 1280
+-const PHONE_WIDTH = 375
+-const VIEWPORT_HEIGHT = 800
+-
+-/** Receives the sheet's close requests; cleared before each test. */
+-const onClose = vi.fn<() => void>()
+-
+-function SheetPage() {
+-  return (
+-    <CitationSheet target={{ messageId: "a1", index: 1 }} onClose={onClose} />
+-  )
+-}
+-
+-describe("CitationSheet", () => {
+-  beforeEach(() => {
+-    onClose.mockClear()
+-  })
+-
+-  afterEach(async () => {
+-    await page.viewport(DESKTOP_WIDTH, VIEWPORT_HEIGHT)
+-  })
+-
+-  test("shows the source header and the cited passage", async () => {
+-    await page.viewport(DESKTOP_WIDTH, VIEWPORT_HEIGHT)
+-    worker.use(
+-      getGetMessageCitationMockHandler(citationDetail(1, { is_current: false }))
+-    )
+-    await renderRoutes(SheetPage, {
+-      initialEntry: "/chat/c1",
+-    })
+-
+-    await expect.element(page.getByRole("dialog")).toBeVisible()
+-    await expect
+-      .element(page.getByRole("heading", { name: "Nguồn [1]" }))
+-      .toBeVisible()
+-    await expect
+-      .element(page.getByText("Paracetamol › Liều lượng và cách dùng"))
+-      .toBeVisible()
+-    await expect.element(page.getByText("Trang 811–812")).toBeVisible()
+-    await expect
+-      .element(page.getByText("Nguồn đã có phiên bản mới hơn"))
+-      .toBeVisible()
+-    await expect.element(page.getByText("Liều thường dùng")).toBeVisible()
+-    const cited = page.getByRole("region", { name: "Đoạn được trích dẫn" })
+-    await expect
+-      .element(cited)
+-      .toMatchTextContent("Người lớn và trẻ em trên 12 tuổi")
+-    expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull()
+-  })
+-
+-  test("shows the translated problem for a citation the user cannot read", async () => {
+-    worker.use(
+-      http.get("*/api/v1/messages/:messageId/citations/:index", () =>
+-        HttpResponse.json(
+-          {
+-            type: "urn:pharma-agent:problem:citation-not-found",
+-            title: "Citation not found",
+-            status: 404,
+-            code: "CITATION_NOT_FOUND",
+-          },
+-          {
+-            status: 404,
+-            headers: { "Content-Type": "application/problem+json" },
+-          }
+-        )
+-      )
+-    )
+-    await renderRoutes(SheetPage, {
+-      initialEntry: "/chat/c1",
+-    })
+-    await expect
+-      .element(page.getByRole("alert"))
+-      .toMatchTextContent("Không tìm thấy nguồn trích dẫn")
+-  })
+-
+-  test("calls onClose when dismissed with Escape", async () => {
+-    worker.use(getGetMessageCitationMockHandler(citationDetail(1)))
+-    await renderRoutes(SheetPage, { initialEntry: "/chat/c1" })
+-    await userEvent.keyboard("{Escape}")
+-    expect(onClose).toHaveBeenCalledOnce()
+-  })
+-
+-  test("uses a drawer on a phone-sized viewport", async () => {
+-    await page.viewport(PHONE_WIDTH, VIEWPORT_HEIGHT)
+-    worker.use(
+-      getGetMessageCitationMockHandler(citationDetail(1, { is_current: true }))
+-    )
+-    await renderRoutes(SheetPage, {
+-      initialEntry: "/chat/c1",
+-    })
+-    await expect.element(page.getByText("Liều thường dùng")).toBeVisible()
+-    expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+-  })
+-})
+diff --git a/frontend/app/features/chat/components/CitationSheet.tsx b/frontend/app/features/chat/components/CitationSheet.tsx
+deleted file mode 100644
+index 2804648..0000000
+--- a/frontend/app/features/chat/components/CitationSheet.tsx
++++ /dev/null
+@@ -1,153 +0,0 @@
+-import { type UseQueryResult, useQuery } from "@tanstack/react-query"
+-import { useState } from "react"
+-import { useTranslation } from "react-i18next"
+-import { Streamdown } from "streamdown"
+-
+-import { getGetMessageCitationQueryOptions } from "~/api/gen/endpoints"
+-import type { CitationDetail, Problem } from "~/api/gen/schemas"
+-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert"
+-import {
+-  Drawer,
+-  DrawerContent,
+-  DrawerHeader,
+-  DrawerTitle,
+-} from "~/components/ui/drawer"
+-import {
+-  Sheet,
+-  SheetContent,
+-  SheetHeader,
+-  SheetTitle,
+-} from "~/components/ui/sheet"
+-import { Spinner } from "~/components/ui/spinner"
+-import { streamdownPlugins } from "~/features/chat/lib/streamdown-config"
+-import { useIsMobile } from "~/hooks/use-mobile"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-
+-import { usePageText } from "../lib/citation-format"
+-
+-/** Which citation to show: the answer message and the citation number within it. */
+-export type CitationTarget = {
+-  messageId: string
+-  index: number
+-}
+-
+-/** Props of `CitationSheet`; a null `target` closes it. */
+-export type CitationSheetProps = {
+-  target: CitationTarget | null
+-  onClose: () => void
+-}
+-
+-function CitationDetailView({ messageId, index }: CitationTarget) {
+-  const { t } = useTranslation("citations")
+-  const { t: tErrors } = useTranslation("errors")
+-  const pageText = usePageText()
+-  // The annotation picks useQuery's overload without initial data, where `data` can be missing.
+-  const query: UseQueryResult<CitationDetail, Problem> = useQuery(
+-    getGetMessageCitationQueryOptions(messageId, index)
+-  )
+-
+-  if (query.isPending) {
+-    return (
+-      <output className="flex items-center gap-2 text-sm text-muted-foreground">
+-        <Spinner />
+-        {t("sheet.loading")}
+-      </output>
+-    )
+-  }
+-
+-  if (query.isError) {
+-    return (
+-      <Alert variant="destructive">
+-        <AlertTitle>{t("sheet.loadFailed")}</AlertTitle>
+-        <AlertDescription>
+-          {apiErrorMessage(query.error, tErrors)}
+-        </AlertDescription>
+-      </Alert>
+-    )
+-  }
+-
+-  const detail = query.data
+-  const pages = pageText(detail.start_page, detail.end_page)
+-  return (
+-    <article className="flex flex-col gap-4">
+-      <header className="flex flex-col gap-1">
+-        <p className="text-xs text-muted-foreground">{detail.source}</p>
+-        <p className="text-base font-medium">
+-          {`${detail.document_title} › ${detail.section}`}
+-        </p>
+-        {pages === null ? null : (
+-          <p className="text-xs text-muted-foreground">{pages}</p>
+-        )}
+-        {detail.is_current ? null : (
+-          <p className="text-xs text-amber-600 dark:text-amber-400">
+-            {t("stale")}
+-          </p>
+-        )}
+-      </header>
+-      <section
+-        aria-label={t("sheet.matched")}
+-        className="rounded-xl bg-amber-500/10 px-3 py-2 ring-1 ring-amber-500/30"
+-      >
+-        <Streamdown
+-          mode="static"
+-          plugins={streamdownPlugins}
+-          className="text-sm leading-relaxed"
+-        >
+-          {detail.text}
+-        </Streamdown>
+-      </section>
+-    </article>
+-  )
+-}
+-
+-/**
+- * Shows the full cited passage of one citation, in a side sheet on desktop and a bottom
+- * drawer on phones. It keeps the last target on screen while it animates closed.
+- */
+-export function CitationSheet({ target, onClose }: CitationSheetProps) {
+-  const { t } = useTranslation("citations")
+-  const isMobile = useIsMobile()
+-  const [shown, setShown] = useState(target)
+-  if (target !== null && target !== shown) {
+-    setShown(target)
+-  }
+-
+-  const open = target !== null
+-  const title = shown === null ? "" : t("sheet.title", { index: shown.index })
+-  const body =
+-    shown === null ? null : (
+-      <CitationDetailView messageId={shown.messageId} index={shown.index} />
+-    )
+-  const handleOpenChange = (next: boolean) => {
+-    if (!next) {
+-      onClose()
+-    }
+-  }
+-
+-  if (isMobile) {
+-    return (
+-      <Drawer open={open} onOpenChange={handleOpenChange}>
+-        <DrawerContent className="max-h-[85dvh]">
+-          <DrawerHeader>
+-            <DrawerTitle>{title}</DrawerTitle>
+-          </DrawerHeader>
+-          <div className="overflow-y-auto px-4 pb-6">{body}</div>
+-        </DrawerContent>
+-      </Drawer>
+-    )
+-  }
+-
+-  return (
+-    <Sheet open={open} onOpenChange={handleOpenChange}>
+-      <SheetContent
+-        side="right"
+-        className="w-full data-[side=right]:sm:max-w-xl"
+-      >
+-        <SheetHeader>
+-          <SheetTitle>{title}</SheetTitle>
+-        </SheetHeader>
+-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">{body}</div>
+-      </SheetContent>
+-    </Sheet>
+-  )
+-}
+diff --git a/frontend/app/features/chat/components/MessageParts.browser.test.tsx b/frontend/app/features/chat/components/MessageParts.browser.test.tsx
+index 97f7af8..f6c8242 100644
+--- a/frontend/app/features/chat/components/MessageParts.browser.test.tsx
++++ b/frontend/app/features/chat/components/MessageParts.browser.test.tsx
+@@ -20,7 +20,6 @@ async function renderParts(
+     failed: false,
+     retrying: false,
+     onRetry: vi.fn<(messageId: string) => void>(),
+-    onOpenCitation: vi.fn<(messageId: string, index: number) => void>(),
+     ...overrides,
+   }
+   const screen = await renderWithProviders(<MessageParts {...props} />)
+@@ -72,8 +71,8 @@ describe("MessageParts answers", () => {
+ })
+ 
+ describe("MessageParts completed answers", () => {
+-  test("renders a completed answer with sources that open citations", async () => {
+-    const { screen, props } = await renderParts({
++  test("renders a completed answer with a list of its sources", async () => {
++    const { screen } = await renderParts({
+       message: toPharmaMessage(
+         apiAssistantMessage(
+           "a1",
+@@ -91,8 +90,9 @@ describe("MessageParts completed answers", () => {
+     })
+     await expect.element(screen.getByText(/Người lớn 500 mg/)).toBeVisible()
+     await screen.getByRole("button", { name: "2 nguồn" }).click()
+-    await screen.getByRole("button", { name: /Ibuprofen › Tương tác/ }).click()
+-    expect(props.onOpenCitation).toHaveBeenCalledWith("a1", 2)
++    await expect
++      .element(screen.getByText(/Ibuprofen › Tương tác/))
++      .toBeVisible()
+     expect(
+       screen.container.querySelector("[data-slot=agent-status]")
+     ).toBeNull()
+diff --git a/frontend/app/features/chat/components/MessageParts.tsx b/frontend/app/features/chat/components/MessageParts.tsx
+index 42475f2..3cee9ef 100644
+--- a/frontend/app/features/chat/components/MessageParts.tsx
++++ b/frontend/app/features/chat/components/MessageParts.tsx
+@@ -32,7 +32,6 @@ export type MessagePartsProps = {
+   failed: boolean
+   retrying: boolean
+   onRetry: (messageId: string) => void
+-  onOpenCitation: (messageId: string, index: number) => void
+   /** Renders the footer actions of a finished assistant answer; omitted, it has none. */
+   renderActions?: (message: PharmaUIMessage, view: MessageView) => ReactNode
+ }
+@@ -113,18 +112,13 @@ function usePhaseLabel(phase: MessageView["phase"]): string {
+     : t(PHASE_KEYS[phase.phase])
+ }
+ 
+-function useCitations(
+-  messageId: string,
+-  view: MessageView,
+-  onOpenCitation: MessagePartsProps["onOpenCitation"]
+-): MessageCitations {
++function useCitations(messageId: string, view: MessageView): MessageCitations {
+   return useMemo<MessageCitations>(
+     () => ({
+       messageId,
+       sources: new Map(view.sources.map((source) => [source.index, source])),
+-      openCitation: (index) => onOpenCitation(messageId, index),
+     }),
+-    [messageId, view.sources, onOpenCitation]
++    [messageId, view.sources]
+   )
+ }
+ 
+@@ -139,7 +133,6 @@ export function MessageParts({
+   failed,
+   retrying,
+   onRetry,
+-  onOpenCitation,
+   renderActions,
+ }: MessagePartsProps) {
+   const { t } = useTranslation("chat")
+@@ -147,7 +140,7 @@ export function MessageParts({
+     () => describeMessage(message, { streaming, failed }),
+     [message, streaming, failed]
+   )
+-  const citations = useCitations(message.id, view, onOpenCitation)
++  const citations = useCitations(message.id, view)
+   const phaseLabel = usePhaseLabel(view.phase)
+ 
+   if (message.role === "user") {
+@@ -175,10 +168,7 @@ export function MessageParts({
+           />
+         </MessageCitationsProvider>
+         {view.sources.length > 0 && view.notice === null ? (
+-          <SourcesList
+-            sources={view.sources}
+-            onSelect={citations.openCitation}
+-          />
++          <SourcesList sources={view.sources} />
+         ) : null}
+         {stopped ? (
+           <Marker variant="separator">
+diff --git a/frontend/app/features/chat/components/SourcesList.tsx b/frontend/app/features/chat/components/SourcesList.tsx
+index 8b07b7d..40a7522 100644
+--- a/frontend/app/features/chat/components/SourcesList.tsx
++++ b/frontend/app/features/chat/components/SourcesList.tsx
+@@ -4,14 +4,13 @@ import type { PharmaSourceMetadata } from "~/api/gen/schemas"
+ 
+ import { Sources } from "./elements/sources"
+ 
+-/** Props of `SourcesList`: an answer's cited sources and what selecting one does. */
++/** Props of `SourcesList`: an answer's cited sources. */
+ export type SourcesListProps = {
+   sources: readonly PharmaSourceMetadata[]
+-  onSelect: (index: number) => void
+ }
+ 
+-/** The collapsible source cards under an answer; selecting a card passes its citation number to `onSelect`. */
+-export function SourcesList({ sources, onSelect }: SourcesListProps) {
++/** The collapsible source cards under an answer. */
++export function SourcesList({ sources }: SourcesListProps) {
+   const [open, setOpen] = useState(false)
+   const cards = useMemo(
+     () =>
+@@ -23,12 +22,5 @@ export function SourcesList({ sources, onSelect }: SourcesListProps) {
+       })),
+     [sources]
+   )
+-  return (
+-    <Sources
+-      sources={cards}
+-      open={open}
+-      onOpenChange={setOpen}
+-      onSelect={onSelect}
+-    />
+-  )
++  return <Sources sources={cards} open={open} onOpenChange={setOpen} />
+ }
+diff --git a/frontend/app/features/chat/components/citation-context.tsx b/frontend/app/features/chat/components/citation-context.tsx
+index 7b40a51..09153a0 100644
+--- a/frontend/app/features/chat/components/citation-context.tsx
++++ b/frontend/app/features/chat/components/citation-context.tsx
+@@ -2,11 +2,10 @@ import { createContext, type ReactNode, useContext } from "react"
+ 
+ import type { PharmaSourceMetadata } from "~/api/gen/schemas"
+ 
+-/** The cited sources of one answer, by citation number, and how to open one in the citation sheet. */
++/** The cited sources of one answer, by citation number. */
+ export type MessageCitations = {
+   messageId: string
+   sources: ReadonlyMap<number, PharmaSourceMetadata>
+-  openCitation: (index: number) => void
+ }
+ 
+ const MessageCitationsContext = createContext<MessageCitations | null>(null)
+diff --git a/frontend/app/features/chat/components/elements/elements.browser.test.tsx b/frontend/app/features/chat/components/elements/elements.browser.test.tsx
+index 7c7d0a9..1ab2fa2 100644
+--- a/frontend/app/features/chat/components/elements/elements.browser.test.tsx
++++ b/frontend/app/features/chat/components/elements/elements.browser.test.tsx
+@@ -31,7 +31,7 @@ function RetrievalChunksHarness() {
+   )
+ }
+ 
+-function SourcesHarness({ onSelect }: { onSelect: (index: number) => void }) {
++function SourcesHarness() {
+   const [open, setOpen] = useState(false)
+   return (
+     <Sources
+@@ -51,12 +51,11 @@ function SourcesHarness({ onSelect }: { onSelect: (index: number) => void }) {
+       ]}
+       open={open}
+       onOpenChange={setOpen}
+-      onSelect={onSelect}
+     />
+   )
+ }
+ 
+-function CitationHarness({ onSelect }: { onSelect: () => void }) {
++function CitationHarness() {
+   const [open, setOpen] = useState(false)
+   return (
+     <p>
+@@ -72,7 +71,6 @@ function CitationHarness({ onSelect }: { onSelect: () => void }) {
+         }}
+         open={open}
+         onOpenChange={setOpen}
+-        onSelect={onSelect}
+       />
+     </p>
+   )
+@@ -127,31 +125,24 @@ describe("adapted status elements", () => {
+ })
+ 
+ describe("adapted interactive elements", () => {
+-  test("Sources expands and selects a card by citation index", async () => {
+-    const onSelect = vi.fn<(index: number) => void>()
+-    const screen = await renderWithProviders(
+-      <SourcesHarness onSelect={onSelect} />
+-    )
++  test("Sources expands and lists a card per citation", async () => {
++    const screen = await renderWithProviders(<SourcesHarness />)
+     await screen.getByRole("button", { name: "2 nguồn" }).click()
+     await expect
+       .element(screen.getByText("Nguồn đã có phiên bản mới hơn"))
+       .toBeVisible()
+-    await screen.getByRole("button", { name: /Ibuprofen › Tương tác/ }).click()
+-    expect(onSelect).toHaveBeenCalledWith(2)
++    await expect
++      .element(screen.getByText("Ibuprofen › Tương tác"))
++      .toBeVisible()
+   })
+ 
+-  test("Citation is named by its index, previews on hover and selects on click", async () => {
+-    const onSelect = vi.fn<() => void>()
+-    const screen = await renderWithProviders(
+-      <CitationHarness onSelect={onSelect} />
+-    )
++  test("Citation is named by its index, previews on hover", async () => {
++    const screen = await renderWithProviders(<CitationHarness />)
+     const trigger = screen.getByRole("button", { name: "1", exact: true })
+     await userEvent.hover(trigger)
+     await expect
+       .element(page.getByText("Người lớn và trẻ em trên 12 tuổi…"))
+       .toBeVisible()
+-    await trigger.click()
+-    expect(onSelect).toHaveBeenCalledOnce()
+   })
+ 
+   test("FeedbackDialog toggles reasons, takes a note and submits", async () => {
+diff --git a/frontend/app/features/chat/components/elements/inline-citation.tsx b/frontend/app/features/chat/components/elements/inline-citation.tsx
+index 0b74c67..3619479 100644
+--- a/frontend/app/features/chat/components/elements/inline-citation.tsx
++++ b/frontend/app/features/chat/components/elements/inline-citation.tsx
+@@ -21,22 +21,19 @@ export type CitationProps = {
+   preview: CitationPreview
+   open: boolean
+   onOpenChange: (open: boolean) => void
+-  onSelect: () => void
+ }
+ 
+-/** An inline citation number button with a hover preview of the source; clicking it calls `onSelect`. */
++/** An inline citation number button with a hover preview of the source. */
+ export function Citation({
+   index,
+   preview,
+   open,
+   onOpenChange,
+-  onSelect,
+ }: CitationProps) {
+   return (
+     <HoverCard open={open} onOpenChange={onOpenChange}>
+       <HoverCardTrigger
+         delay={0}
+-        onClick={onSelect}
+         render={
+           <Badge
+             render={<ButtonPrimitive />}
+diff --git a/frontend/app/features/chat/components/elements/sources.tsx b/frontend/app/features/chat/components/elements/sources.tsx
+index 74d23d7..9ce7193 100644
+--- a/frontend/app/features/chat/components/elements/sources.tsx
++++ b/frontend/app/features/chat/components/elements/sources.tsx
+@@ -1,4 +1,3 @@
+-import { Button as ButtonPrimitive } from "@base-ui/react/button"
+ import { ChevronDownIcon } from "lucide-react"
+ import { useTranslation } from "react-i18next"
+ 
+@@ -32,16 +31,14 @@ export type SourcesProps = {
+   sources: readonly SourceCard[]
+   open: boolean
+   onOpenChange: (open: boolean) => void
+-  onSelect: (index: number) => void
+   className?: string
+ }
+ 
+-/** A collapsible grid of source cards; clicking a card passes its citation number to `onSelect`. */
++/** A collapsible grid of source cards. */
+ export function Sources({
+   sources,
+   open,
+   onOpenChange,
+-  onSelect,
+   className,
+ }: SourcesProps) {
+   const { t } = useTranslation("chat")
+@@ -75,8 +72,6 @@ export function Sources({
+               key={source.index}
+               variant="outline"
+               size="sm"
+-              render={<ButtonPrimitive />}
+-              onClick={() => onSelect(source.index)}
+               className="text-start"
+             >
+               <ItemMedia>
+diff --git a/frontend/app/features/chat/components/ui-stream-contract.browser.test.tsx b/frontend/app/features/chat/components/ui-stream-contract.browser.test.tsx
+index 28051e5..dbc7752 100644
+--- a/frontend/app/features/chat/components/ui-stream-contract.browser.test.tsx
++++ b/frontend/app/features/chat/components/ui-stream-contract.browser.test.tsx
+@@ -20,7 +20,6 @@ function renderFinal(message: PharmaUIMessage) {
+       failed={false}
+       retrying={false}
+       onRetry={vi.fn<(messageId: string) => void>()}
+-      onOpenCitation={vi.fn<(messageId: string, index: number) => void>()}
+     />
+   )
+ }
+diff --git a/frontend/app/features/chat/hooks/use-chat-session.ts b/frontend/app/features/chat/hooks/use-chat-session.ts
+index 6c1ed7a..655d455 100644
+--- a/frontend/app/features/chat/hooks/use-chat-session.ts
++++ b/frontend/app/features/chat/hooks/use-chat-session.ts
+@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from "react"
+ 
+ import type { MessageFeedback, MessagePage } from "~/api/gen/schemas"
+ 
+-import type { CitationTarget } from "../components/CitationSheet"
+ import {
+   dropTrailingTurn,
+   questionBefore,
+@@ -92,7 +91,7 @@ function useThreadStatus(chat: Chat) {
+ 
+ /**
+  * State and actions of one open conversation: the AI SDK chat, the composer draft and its
+- * error, retries, feedback, the open citation and loading older history. `ChatSession`
++ * error, retries, feedback and loading older history. `ChatSession`
+  * renders what it returns.
+  */
+ export function useChatSession(options: ChatSessionOptions) {
+@@ -103,7 +102,6 @@ export function useChatSession(options: ChatSessionOptions) {
+     initialMessages: options.initialMessages,
+     onProblem: handleProblem,
+   })
+-  const [citation, setCitation] = useState<CitationTarget | null>(null)
+   const { sendMessage, setMessages } = chat
+   const { lastQuestionRef, setComposerError, setAgentUnavailable } = composer
+ 
+@@ -122,9 +120,6 @@ export function useChatSession(options: ChatSessionOptions) {
+     },
+     [setMessages]
+   )
+-  const openCitation = useCallback((messageId: string, index: number) => {
+-    setCitation({ messageId, index })
+-  }, [])
+ 
+   const retryActions = useRetryActions(chat, ask)
+   const threadStatus = useThreadStatus(chat)
+@@ -143,8 +138,5 @@ export function useChatSession(options: ChatSessionOptions) {
+     ...threadStatus,
+     ask,
+     changeFeedback,
+-    citation,
+-    setCitation,
+-    openCitation,
+   }
+ }
+diff --git a/frontend/app/i18n/resources/en/citations.json b/frontend/app/i18n/resources/en/citations.json
+index a330a5e..2fe305d 100644
+--- a/frontend/app/i18n/resources/en/citations.json
++++ b/frontend/app/i18n/resources/en/citations.json
+@@ -1,13 +1,6 @@
+ {
+-  "sheet": {
+-    "title": "Source [{{index}}]",
+-    "loading": "Loading the source…",
+-    "loadFailed": "Could not load the source",
+-    "matched": "Cited passage"
+-  },
+   "pages": {
+     "single": "Page {{page}}",
+     "range": "Pages {{start}}–{{end}}"
+-  },
+-  "stale": "A newer version of this source exists"
++  }
+ }
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..9a3dbf1 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -7,7 +7,6 @@
+   "INVALID_CURSOR": "The next page could not be loaded. Please reload.",
+   "CONVERSATION_NOT_FOUND": "Conversation not found.",
+   "MESSAGE_NOT_FOUND": "Message not found.",
+-  "CITATION_NOT_FOUND": "Citation source not found.",
+   "PAYLOAD_TOO_LARGE": "The file is too large.",
+   "AGENT_UNAVAILABLE": "The agent is temporarily unavailable.",
+   "REGISTER_USER_ALREADY_EXISTS": "This email is already registered. If it is yours, use Forgot password.",
+diff --git a/frontend/app/i18n/resources/en/landing.json b/frontend/app/i18n/resources/en/landing.json
+index 1fa5d6b..4c9d46e 100644
+--- a/frontend/app/i18n/resources/en/landing.json
++++ b/frontend/app/i18n/resources/en/landing.json
+@@ -13,7 +13,7 @@
+     "title": "Features",
+     "citations": {
+       "title": "Every point cited",
+-      "description": "Click [1], [2] to open the exact passage an answer relies on."
++      "description": "Numbers like [1] and [2] in an answer point to the sources it relies on."
+     },
+     "streaming": {
+       "title": "See what the agent is doing",
+diff --git a/frontend/app/i18n/resources/vi/citations.json b/frontend/app/i18n/resources/vi/citations.json
+index 6e49550..f0bb1fc 100644
+--- a/frontend/app/i18n/resources/vi/citations.json
++++ b/frontend/app/i18n/resources/vi/citations.json
+@@ -1,13 +1,6 @@
+ {
+-  "sheet": {
+-    "title": "Nguồn [{{index}}]",
+-    "loading": "Đang tải nội dung nguồn…",
+-    "loadFailed": "Không tải được nội dung nguồn",
+-    "matched": "Đoạn được trích dẫn"
+-  },
+   "pages": {
+     "single": "Trang {{page}}",
+     "range": "Trang {{start}}–{{end}}"
+-  },
+-  "stale": "Nguồn đã có phiên bản mới hơn"
++  }
+ }
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..3c07949 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -7,7 +7,6 @@
+   "INVALID_CURSOR": "Không tải được trang tiếp theo. Vui lòng tải lại.",
+   "CONVERSATION_NOT_FOUND": "Không tìm thấy cuộc trò chuyện.",
+   "MESSAGE_NOT_FOUND": "Không tìm thấy tin nhắn.",
+-  "CITATION_NOT_FOUND": "Không tìm thấy nguồn trích dẫn.",
+   "PAYLOAD_TOO_LARGE": "Tệp quá lớn.",
+   "AGENT_UNAVAILABLE": "Agent tạm thời không sẵn sàng.",
+   "REGISTER_USER_ALREADY_EXISTS": "Email này đã được đăng ký. Nếu là của bạn, hãy dùng Quên mật khẩu.",
+diff --git a/frontend/app/i18n/resources/vi/landing.json b/frontend/app/i18n/resources/vi/landing.json
+index 14a2ec4..e9bbf69 100644
+--- a/frontend/app/i18n/resources/vi/landing.json
++++ b/frontend/app/i18n/resources/vi/landing.json
+@@ -13,7 +13,7 @@
+     "title": "Tính năng",
+     "citations": {
+       "title": "Trích dẫn từng ý",
+-      "description": "Bấm vào [1], [2] để xem đúng đoạn tài liệu mà câu trả lời dựa vào."
++      "description": "Các số như [1], [2] trong câu trả lời chỉ tới những nguồn mà nó dựa vào."
+     },
+     "streaming": {
+       "title": "Thấy agent đang làm gì",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..ab87b83 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -721,69 +721,6 @@
+         "title": "Citation",
+         "type": "object"
+       },
+-      "CitationDetail": {
+-        "description": "The full text of a cited chunk and where it comes from.",
+-        "properties": {
+-          "document_title": {
+-            "title": "Document Title",
+-            "type": "string"
+-          },
+-          "end_page": {
+-            "anyOf": [
+-              {
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "End Page"
+-          },
+-          "index": {
+-            "title": "Index",
+-            "type": "integer"
+-          },
+-          "is_current": {
+-            "title": "Is Current",
+-            "type": "boolean"
+-          },
+-          "section": {
+-            "title": "Section",
+-            "type": "string"
+-          },
+-          "source": {
+-            "title": "Source",
+-            "type": "string"
+-          },
+-          "start_page": {
+-            "anyOf": [
+-              {
+-                "type": "integer"
+-              },
+-              {
+-                "type": "null"
+-              }
+-            ],
+-            "title": "Start Page"
+-          },
+-          "text": {
+-            "title": "Text",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "index",
+-          "source",
+-          "document_title",
+-          "section",
+-          "start_page",
+-          "end_page",
+-          "is_current",
+-          "text"
+-        ],
+-        "title": "CitationDetail",
+-        "type": "object"
+-      },
+       "CollectionGroups": {
+         "properties": {
+           "mine": {
+@@ -7920,95 +7857,6 @@
+         ]
+       }
+     },
+-    "/api/v1/messages/{message_id}/citations/{index}": {
+-      "get": {
+-        "operationId": "get_message_citation",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "message_id",
+-            "required": true,
+-            "schema": {
+-              "pattern": "^[0-9a-f]{32}$",
+-              "title": "Message Id",
+-              "type": "string"
+-            }
+-          },
+-          {
+-            "in": "path",
+-            "name": "index",
+-            "required": true,
+-            "schema": {
+-              "maximum": 999,
+-              "minimum": 1,
+-              "title": "Index",
+-              "type": "integer"
+-            }
+-          }
+-        ],
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/CitationDetail"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          },
+-          "503": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Service Unavailable"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Get Message Citation",
+-        "tags": [
+-          "citations"
+-        ]
+-      }
+-    },
+     "/api/v1/messages/{message_id}/feedback": {
+       "post": {
+         "operationId": "submit_feedback",
+diff --git a/frontend/tests/chat/fixtures.ts b/frontend/tests/chat/fixtures.ts
+index 328dd0d..33fadd3 100644
+--- a/frontend/tests/chat/fixtures.ts
++++ b/frontend/tests/chat/fixtures.ts
+@@ -1,6 +1,5 @@
+ import type {
+   UIMessage as ApiUIMessage,
+-  CitationDetail,
+   ConversationPage,
+   ConversationView,
+   MessageMetadata,
+@@ -111,20 +110,3 @@ export function conversationPage(
+ ): ConversationPage {
+   return { items, next_cursor: nextCursor }
+ }
+-
+-export function citationDetail(
+-  index: number,
+-  overrides: Partial<CitationDetail> = {}
+-): CitationDetail {
+-  return {
+-    index,
+-    source: "Dược thư Quốc gia Việt Nam (Xuất bản lần thứ 2)",
+-    document_title: "Paracetamol",
+-    section: "Liều lượng và cách dùng",
+-    start_page: 811,
+-    end_page: 812,
+-    is_current: true,
+-    text: "## Liều lượng và cách dùng\n\n**Liều thường dùng**\n\nNgười lớn và trẻ em trên 12 tuổi uống 0,5–1 g mỗi 4–6 giờ.",
+-    ...overrides,
+-  }
+-}
+diff --git a/frontend/tests/demo/chapters/chat.ts b/frontend/tests/demo/chapters/chat.ts
+index d15176b..8972077 100644
+--- a/frontend/tests/demo/chapters/chat.ts
++++ b/frontend/tests/demo/chapters/chat.ts
+@@ -24,13 +24,6 @@ export async function chat(page: Page, ctx: DemoContext): Promise<void> {
+   await marker.hover()
+   await expect(page.getByText(/^Trích từ mục /)).toBeVisible()
+   await page.waitForTimeout(PAUSE_MS)
+-  await caption(page, "Bấm vào trích dẫn để mở nguyên văn đoạn tài liệu")
+-  await marker.click()
+-  await expect(
+-    page.getByRole("heading", { name: /^Nguồn \[\d+\]$/ })
+-  ).toBeVisible()
+-  await page.waitForTimeout(PAUSE_MS)
+-  await page.keyboard.press("Escape")
+ 
+   await caption(page, "Câu hỏi nối tiếp hiểu ngữ cảnh của câu trước")
+   await ask(page, "Còn trẻ em thì sao?")
+diff --git a/frontend/tests/e2e/chat.e2e.ts b/frontend/tests/e2e/chat.e2e.ts
+index 2360c24..c3a853f 100644
+--- a/frontend/tests/e2e/chat.e2e.ts
++++ b/frontend/tests/e2e/chat.e2e.ts
+@@ -82,7 +82,7 @@ function isFeedbackPost(response: Response): boolean {
+   )
+ }
+ 
+-test("ask, see the phase, read the [1] answer, preview and open the full source", async ({
++test("ask, see the phase, read the [1] answer and its preview", async ({
+   signedInPage: page,
+ }) => {
+   await page.goto("/chat")
+@@ -102,16 +102,6 @@ test("ask, see the phase, read the [1] answer, preview and open the full source"
+ 
+   await marker.hover()
+   await expect(page.getByText(/^Trích từ mục /)).toBeVisible()
+-
+-  const detail = page.waitForResponse((response) =>
+-    /\/messages\/[^/]+\/citations\/1$/.test(new URL(response.url()).pathname)
+-  )
+-  await marker.click()
+-  expect((await detail).status()).toBe(HttpStatus.OK)
+-  await expect(page.getByRole("heading", { name: "Nguồn [1]" })).toBeVisible()
+-  await expect(
+-    page.getByRole("region", { name: "Đoạn được trích dẫn" })
+-  ).toBeVisible()
+ })
+ 
+ test("👎 with a reason and a note is stored for the answer", async ({

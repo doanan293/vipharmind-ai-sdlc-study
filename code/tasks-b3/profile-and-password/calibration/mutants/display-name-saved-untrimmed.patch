@@ -1,0 +1,29 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..35dcb57 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -520,7 +520,7 @@ class AccountService:
+             AccountNotFound: If the user does not exist.
+         """
+         await self._require(user_id)
+-        await self._accounts.update_display_name(user_id, display_name.strip())
++        await self._accounts.update_display_name(user_id, display_name)
+         return await self.get_account(user_id)
+ 
+     async def request_email_change(
+diff --git a/frontend/app/features/settings/lib/account-schemas.ts b/frontend/app/features/settings/lib/account-schemas.ts
+index e0f70b7..792a171 100644
+--- a/frontend/app/features/settings/lib/account-schemas.ts
++++ b/frontend/app/features/settings/lib/account-schemas.ts
+@@ -21,9 +21,9 @@ export function createProfileSchema(messages: ProfileMessages) {
+   return UsersPatchCurrentUserBody.pick({ display_name: true }).extend({
+     display_name: z
+       .string()
+-      .trim()
+       .min(1, { error: messages.required })
+-      .max(DISPLAY_NAME_MAX_LENGTH, { error: messages.tooLong }),
++      .max(DISPLAY_NAME_MAX_LENGTH, { error: messages.tooLong })
++      .refine((value) => value.trim().length > 0, { error: messages.required }),
+   })
+ }
+ 

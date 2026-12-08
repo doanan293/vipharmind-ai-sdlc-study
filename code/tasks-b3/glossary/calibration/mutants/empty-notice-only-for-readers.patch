@@ -1,0 +1,15 @@
+diff --git a/frontend/app/features/collections/components/GlossaryTab.tsx b/frontend/app/features/collections/components/GlossaryTab.tsx
+index 6835455..fbbcc5f 100644
+--- a/frontend/app/features/collections/components/GlossaryTab.tsx
++++ b/frontend/app/features/collections/components/GlossaryTab.tsx
+@@ -166,7 +166,9 @@ function GlossaryEditor({
+ 
+   return (
+     <div className="flex flex-col gap-4">
+-      {rows.length === 0 ? <EmptyRows text={t("glossary.empty")} /> : null}
++      {rows.length === 0 && !editable ? (
++        <EmptyRows text={t("glossary.empty")} />
++      ) : null}
+       <ul className="flex flex-col gap-3">
+         {rows.map((row) => (
+           <GlossaryRow

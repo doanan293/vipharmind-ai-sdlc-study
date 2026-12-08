@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..59eb101 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -186,8 +186,6 @@ class ContentService:
+     # Quotas -------------------------------------------------------------------------
+ 
+     async def _check_text(self, collection: Collection, growth: int) -> None:
+-        if growth <= 0:
+-            return
+         owner = CollectionOwner(
+             user_id=collection.owner_user_id,
+             organization_id=collection.owner_organization_id,

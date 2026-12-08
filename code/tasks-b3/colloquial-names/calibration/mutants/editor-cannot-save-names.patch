@@ -1,0 +1,15 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..840a24d 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -378,6 +378,10 @@ class ContentService:
+         mappings: list[ColloquialMappingRecord],
+     ) -> list[ColloquialMappingRecord]:
+         collection = await self._writable(actor, collection_id)
++        if collection.owner_organization_id is not None and not (
++            policy.can_manage_organization(actor, collection.owner_organization_id)
++        ):
++            raise ForbiddenRole("only organization owners can change colloquial names")
+         _check_sizes("colloquial", mappings)
+         known = {choice.key for choice in await self.sections(actor, collection_id)}
+         keys: set[str] = set()

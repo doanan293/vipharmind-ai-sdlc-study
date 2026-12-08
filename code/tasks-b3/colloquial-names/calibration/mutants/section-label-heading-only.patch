@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/domain/corpus/authoring.py b/backend/src/pharma_agent/domain/corpus/authoring.py
+index 39b74d6..233ad3c 100644
+--- a/backend/src/pharma_agent/domain/corpus/authoring.py
++++ b/backend/src/pharma_agent/domain/corpus/authoring.py
+@@ -142,7 +142,7 @@ def section_choices(
+         for section in split_markdown(
+             document.markdown, fallback_heading=document.title
+         ):
+-            label = " › ".join([document.title, *section.path])
++            label = " › ".join(section.path)
+             choices.append((section_key(key, section.path), label))
+     return choices
+ 

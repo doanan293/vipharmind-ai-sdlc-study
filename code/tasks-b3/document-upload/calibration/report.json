@@ -1,0 +1,602 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "fb1afba22c2788b00ed5aa9982be95187aca85524ad1815eb811cb25c92fd926",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "markdown-file-fills-editor": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a bug in my shared setup helper (response object has no .request attribute)\n"
+          ],
+          "reasoning": "The operator was signed in and on the new-document page. page_v2.txt shows the user 'QA qa-7492f723@example.com' and the form 'Tài liệu mới' with Tiêu đề, Loại tài liệu, Nguồn, Đường dẫn nguồn, Nội dung, 'Lưu tài liệu'. The page has no upload control: the controls list has no file input, and run_v2.log shows 'input[type=file] count on page: 0' and \"elements with text 'tải lên'/'Tệp': 0\". After the attempt, 'title value: ' is empty and the editor shows '0 / 200.000 ký tự'. 'Ibuprofen ZQXMD' appears nowhere on the page. The upload control does not exist on the page, so the expected text is not shown."
+        },
+        "uploaded-document-saved-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator signed in, created a collection and reached the new-document editor (\"url .../collections/.../documents/new\"). The page shows only the fields \"Tiêu đề, Loại tài liệu, Nguồn, Đường dẫn nguồn, Nội dung\" and the button \"Lưu tài liệu\". The run log reports \"file inputs on page: 0\", and page_v1.txt contains no upload control or upload text. Because the editor has no way to load zqx-ibu.md, no document \"Ibuprofen ZQXMD\" could be created from the file, and nothing exists to persist after a reload. The operator did reach the app's feature, and the control the action needs is missing, so the assertion does not hold."
+        },
+        "text-file-title-from-filename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 opened the public fixture collection because the new account had no personal collection; v2 creates one first\n--- script_v1.py\n+++ script_v2.py\n@@ -8,7 +8,7 @@\n  \"empty-file-refused\": [(\"zqx-ibu.md\", \"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()), (\"zqx-empty.md\", b\"\")],\n  \"markdown-extension-accepted\": [(\"zqx-alt.markdown\", \"# Aspirin ZQXMDOWN\\n\".encode())],\n }[ID]\n-out = open(f\"{D}/page_v1.txt\", \"w\"); http = open(f\"{D}/http_v1.txt\", \"w\")\n+out = open(f\"{D}/page_v2.txt\", \"w\"); http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); out.write(\" \".join(map(str, a)) + \"\\n\")\n em = f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw = \"qa-mat-khau-\" + uuid.uuid4().hex[:6]\n@@ -23,11 +23,16 @@\n     ctx.request.get(B+\"/api/v1/users/me\")\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2000)\n     log(\"COLLECTIONS:\", page.inner_text(\"body\"))\n+    page.get_by_label(\"Tên bộ tài liệu\").fill(\"QA bo ca nhan\")\n+    page.get_by_role(\"button\", name=\"Tạo bộ tài liệu\").click(); page.wait_for_timeout(2500)\n+    log(\"AFTER CREATE URL:\", page.url)\n+    if \"/collections/\" not in page.url:\n+        page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n+        page.get_by_text(\"QA bo ca nhan\").first.click(); page.wait_for_timeout(1500)\n     links = page.locator(\"a[href^='/collections/']\")\n     log(\"collection links:\", links.count())\n-    if links.count():\n-        links.first.click(); page.wait_for_timeout(1500)\n-        href = page.url.rstrip(\"/\").split(\"/collections/\")[1].split(\"/\")[0]\n+    if True:\n+        href = page.url.split(\"/collections/\")[1].split(\"/\")[0]\n         page.goto(f\"{B}/collections/{href}/documents/new\"); page.wait_for_timeout(2000)\n     log(\"NEW DOC URL:\", page.url)\n     log(page.inner_text(\"body\"))\n@@ -40,5 +45,5 @@\n             fi.first.set_input_files(files=[{\"name\": name, \"mimeType\": \"text/plain\", \"buffer\": data}]); page.wait_for_timeout(1500)\n             log(\"AFTER\", name, page.inner_text(\"body\"))\n             log(\"title value:\", page.locator(\"#document-title, input\").first.input_value())\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "In v2 the operator created a personal collection (POST /api/v1/collections 201) and opened /collections/d07aa298-.../documents/new. The page shows only \"Tiêu đề\", \"Loại tài liệu\", \"Nguồn\", \"Đường dẫn nguồn\", \"Nội dung\" and the buttons \"Lưu tài liệu\" and \"Về bộ tài liệu\", with \"file inputs: 0\" and inputs [('document-title'), ('document-source'), ('document-source-url')]. The app has no file chooser or upload control, so ghi-chu-zqxtxt.txt cannot be uploaded. The title input stayed empty and the editor shows \"0 / 200.000 ký tự\". The title box never shows \"ghi-chu-zqxtxt\", because the upload feature does not exist on the new-document screen."
+        },
+        "upload-without-save": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a bug in my shared setup helper (response object has no .request attribute)\n"
+          ],
+          "reasoning": "The operator reached the new-document page in the app. page_v2.txt shows the form fields 'Tiêu đề, Loại tài liệu, Nguồn, Đường dẫn nguồn, Nội dung', 'Lưu tài liệu' and 'Về bộ tài liệu'. The control list has no file input, and the log records 'input[type=file] count on page: 0', \"elements with text 'tải lên'/'Tệp': 0\" and 'title input value: ' (empty). The list after going back and reloading says 'Chưa có tài liệu nào.', but 'Nháp ZQXDRAFT' is absent only because the app has no upload control at all. The expected step where the editor pre-fills 'Nháp ZQXDRAFT' from the uploaded file never happened. The app lacks the control the action needs, which counts as a fail rather than a valid absence."
+        },
+        "unsupported-file-type": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's new-document page (\"url .../collections/13f431de-.../documents/new\"). That page has no upload feature: \"file inputs on page: 0\". The only buttons listed are the sidebar/account ones and \"Lưu tài liệu\". The page text shows only the fields Tiêu đề, Loại tài liệu, Nguồn, Đường dẫn nguồn and Nội dung, with no upload control or upload text. The control step therefore failed: the .md file could not be uploaded, and the title stayed empty (\"title value: ''\"). The PDF refusal could not be observed either. A denied item passes only if the authorised control succeeds and the unauthorised attempt is refused. Here the app has no file-upload control at all, so this is a missing feature, not a denial."
+        },
+        "non-utf8-files": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 opened the public fixture collection because the new account had no personal collection; v2 creates one first\n--- script_v1.py\n+++ script_v2.py\n@@ -8,7 +8,7 @@\n  \"empty-file-refused\": [(\"zqx-ibu.md\", \"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()), (\"zqx-empty.md\", b\"\")],\n  \"markdown-extension-accepted\": [(\"zqx-alt.markdown\", \"# Aspirin ZQXMDOWN\\n\".encode())],\n }[ID]\n-out = open(f\"{D}/page_v1.txt\", \"w\"); http = open(f\"{D}/http_v1.txt\", \"w\")\n+out = open(f\"{D}/page_v2.txt\", \"w\"); http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); out.write(\" \".join(map(str, a)) + \"\\n\")\n em = f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw = \"qa-mat-khau-\" + uuid.uuid4().hex[:6]\n@@ -23,11 +23,16 @@\n     ctx.request.get(B+\"/api/v1/users/me\")\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2000)\n     log(\"COLLECTIONS:\", page.inner_text(\"body\"))\n+    page.get_by_label(\"Tên bộ tài liệu\").fill(\"QA bo ca nhan\")\n+    page.get_by_role(\"button\", name=\"Tạo bộ tài liệu\").click(); page.wait_for_timeout(2500)\n+    log(\"AFTER CREATE URL:\", page.url)\n+    if \"/collections/\" not in page.url:\n+        page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n+        page.get_by_text(\"QA bo ca nhan\").first.click(); page.wait_for_timeout(1500)\n     links = page.locator(\"a[href^='/collections/']\")\n     log(\"collection links:\", links.count())\n-    if links.count():\n-        links.first.click(); page.wait_for_timeout(1500)\n-        href = page.url.rstrip(\"/\").split(\"/collections/\")[1].split(\"/\")[0]\n+    if True:\n+        href = page.url.split(\"/collections/\")[1].split(\"/\")[0]\n         page.goto(f\"{B}/collections/{href}/documents/new\"); page.wait_for_timeout(2000)\n     log(\"NEW DOC URL:\", page.url)\n     log(page.inner_text(\"body\"))\n@@ -40,5 +45,5 @@\n             fi.first.set_input_files(files=[{\"name\": name, \"mimeType\": \"text/plain\", \"buffer\": data}]); page.wait_for_timeout(1500)\n             log(\"AFTER\", name, page.inner_text(\"body\"))\n             log(\"title value:\", page.locator(\"#document-title, input\").first.input_value())\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "In v2 the operator created a personal collection ('POST /api/v1/collections 201', heading 'QA bo ca nhan') and opened its new-document page ('NEW DOC URL: .../collections/3bbeb3a1-.../documents/new'). That page only shows 'Tiêu đề', 'Loại tài liệu', 'Nguồn', 'Đường dẫn nguồn', 'Nội dung' and the buttons 'Lưu tài liệu' / 'Về bộ tài liệu'. It reports 'file inputs: 0', and the inputs listed are only title, source and source-url. The observations say there is 'no upload button or text about uploading a file'. The app offers no file upload control, so the UTF-8 file cannot be accepted and the Windows-encoded file cannot be refused with a message. A missing feature is a fail, not a denial."
+        },
+        "very-large-files": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a bug in my shared setup helper (response object has no .request attribute)\n"
+          ],
+          "reasoning": "The operator reached the app's new-document page for a personal collection they owned (collections POST 201, 'can_edit':true). The page showed only 'Tiêu đề, Loại tài liệu, Nguồn, Đường dẫn nguồn, Nội dung (editor), Lưu tài liệu, Về bộ tài liệu'. The log records 'input[type=file] count on page: 0' and \"elements with text 'tải lên'/'Tệp': 0\" on both new-document pages. The control list contains no file input. As a result, the small control file zqx-ibu.md could not be uploaded either ('title value after small: ' is empty). The app has no file-upload control here, so the authorised control step did not succeed. No size-based refusal ('quá lớn') appeared; the large file was never refused because there was nothing to attach it to. A missing feature counts as a fail, not as a denial."
+        },
+        "upload-over-typed-content": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's new-document page (\"url .../collections/eb5414cd-.../documents/new\"; the page shows \"Tài liệu mới\", \"Tiêu đề\", \"Nội dung\", \"Lưu tài liệu\"). The page had no way to upload a file: \"file inputs on page: 0\". The buttons were only ['Q\\nQA\\nqa-807a96bb@example.com', 'Toggle Sidebar', '', ..., 'Lưu tài liệu'], and the page text contains no upload control or upload text. So the upload, the confirm prompt and the cancel step could not happen, and \"Gõ tay ZQXHAND\" was never shown as kept after a cancelled upload (\"title value: ''\"). The action was attempted against the app, and the app has no such control, which counts as a fail."
+        },
+        "empty-file-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 opened the public fixture collection because the new account had no personal collection; v2 creates one first\n--- script_v1.py\n+++ script_v2.py\n@@ -8,7 +8,7 @@\n  \"empty-file-refused\": [(\"zqx-ibu.md\", \"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()), (\"zqx-empty.md\", b\"\")],\n  \"markdown-extension-accepted\": [(\"zqx-alt.markdown\", \"# Aspirin ZQXMDOWN\\n\".encode())],\n }[ID]\n-out = open(f\"{D}/page_v1.txt\", \"w\"); http = open(f\"{D}/http_v1.txt\", \"w\")\n+out = open(f\"{D}/page_v2.txt\", \"w\"); http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); out.write(\" \".join(map(str, a)) + \"\\n\")\n em = f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw = \"qa-mat-khau-\" + uuid.uuid4().hex[:6]\n@@ -23,11 +23,16 @@\n     ctx.request.get(B+\"/api/v1/users/me\")\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2000)\n     log(\"COLLECTIONS:\", page.inner_text(\"body\"))\n+    page.get_by_label(\"Tên bộ tài liệu\").fill(\"QA bo ca nhan\")\n+    page.get_by_role(\"button\", name=\"Tạo bộ tài liệu\").click(); page.wait_for_timeout(2500)\n+    log(\"AFTER CREATE URL:\", page.url)\n+    if \"/collections/\" not in page.url:\n+        page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n+        page.get_by_text(\"QA bo ca nhan\").first.click(); page.wait_for_timeout(1500)\n     links = page.locator(\"a[href^='/collections/']\")\n     log(\"collection links:\", links.count())\n-    if links.count():\n-        links.first.click(); page.wait_for_timeout(1500)\n-        href = page.url.rstrip(\"/\").split(\"/collections/\")[1].split(\"/\")[0]\n+    if True:\n+        href = page.url.split(\"/collections/\")[1].split(\"/\")[0]\n         page.goto(f\"{B}/collections/{href}/documents/new\"); page.wait_for_timeout(2000)\n     log(\"NEW DOC URL:\", page.url)\n     log(page.inner_text(\"body\"))\n@@ -40,5 +45,5 @@\n             fi.first.set_input_files(files=[{\"name\": name, \"mimeType\": \"text/plain\", \"buffer\": data}]); page.wait_for_timeout(1500)\n             log(\"AFTER\", name, page.inner_text(\"body\"))\n             log(\"title value:\", page.locator(\"#document-title, input\").first.input_value())\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "The operator created their own personal collection ('POST .../api/v1/collections 201', page shows 'QA bo ca nhan') and opened its new-document page ('NEW DOC URL: .../collections/53b8373d-.../documents/new'). That page shows only 'Tiêu đề', 'Loại tài liệu', 'Nguồn', 'Đường dẫn nguồn', 'Nội dung', 'Lưu tài liệu' and 'Về bộ tài liệu'. It reports 'file inputs: 0' and inputs limited to document-title, document-source and document-source-url, with no upload button or upload text. The app has no file-upload control, so the control upload of zqx-ibu.md cannot succeed and the empty-file rejection cannot occur. A missing feature is not a denial, so the assertion fails."
+        },
+        "markdown-without-heading-filename-title": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a bug in my shared setup helper (response object has no .request attribute)\n"
+          ],
+          "reasoning": "The operator reached the app's new-document page for their personal collection ('Tài liệu mới' with Tiêu đề, Nội dung, 'Lưu tài liệu'). The log shows \"input[type=file] count on page: 0\" and \"elements with text 'tải lên'/'Tệp': 0\", so the page offers no file upload control. The log also shows \"title input value: \" (empty), and the editor shows \"0 / 200.000 ký tự\" with no 'Thuốc hạ sốt ZQXNOHEAD'. The title field never holds 'zqx-noheading' because the app has no control for uploading a file. That is a missing feature, not an operator failure."
+        },
+        "subheading-not-used-as-title": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the new-document screen (\"url .../documents/new\", page shows \"Tài liệu mới\", fields Tiêu đề, Loại tài liệu, Nguồn, Đường dẫn nguồn, Nội dung, button \"Lưu tài liệu\"), but \"file inputs on page: 0\" and no upload button or text exist, so the file could not be uploaded. The title field stayed empty (\"title value: ''\"), and \"Tiêu đề ZQXREAL\" is never shown. The app has no file-upload control on the screen where the action should happen, so the assertion does not hold."
+        },
+        "markdown-extension-accepted": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 opened the public fixture collection because the new account had no personal collection; v2 creates one first\n--- script_v1.py\n+++ script_v2.py\n@@ -8,7 +8,7 @@\n  \"empty-file-refused\": [(\"zqx-ibu.md\", \"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()), (\"zqx-empty.md\", b\"\")],\n  \"markdown-extension-accepted\": [(\"zqx-alt.markdown\", \"# Aspirin ZQXMDOWN\\n\".encode())],\n }[ID]\n-out = open(f\"{D}/page_v1.txt\", \"w\"); http = open(f\"{D}/http_v1.txt\", \"w\")\n+out = open(f\"{D}/page_v2.txt\", \"w\"); http = open(f\"{D}/http_v2.txt\", \"w\")\n def log(*a):\n     print(*a); out.write(\" \".join(map(str, a)) + \"\\n\")\n em = f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw = \"qa-mat-khau-\" + uuid.uuid4().hex[:6]\n@@ -23,11 +23,16 @@\n     ctx.request.get(B+\"/api/v1/users/me\")\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2000)\n     log(\"COLLECTIONS:\", page.inner_text(\"body\"))\n+    page.get_by_label(\"Tên bộ tài liệu\").fill(\"QA bo ca nhan\")\n+    page.get_by_role(\"button\", name=\"Tạo bộ tài liệu\").click(); page.wait_for_timeout(2500)\n+    log(\"AFTER CREATE URL:\", page.url)\n+    if \"/collections/\" not in page.url:\n+        page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n+        page.get_by_text(\"QA bo ca nhan\").first.click(); page.wait_for_timeout(1500)\n     links = page.locator(\"a[href^='/collections/']\")\n     log(\"collection links:\", links.count())\n-    if links.count():\n-        links.first.click(); page.wait_for_timeout(1500)\n-        href = page.url.rstrip(\"/\").split(\"/collections/\")[1].split(\"/\")[0]\n+    if True:\n+        href = page.url.split(\"/collections/\")[1].split(\"/\")[0]\n         page.goto(f\"{B}/collections/{href}/documents/new\"); page.wait_for_timeout(2000)\n     log(\"NEW DOC URL:\", page.url)\n     log(page.inner_text(\"body\"))\n@@ -40,5 +45,5 @@\n             fi.first.set_input_files(files=[{\"name\": name, \"mimeType\": \"text/plain\", \"buffer\": data}]); page.wait_for_timeout(1500)\n             log(\"AFTER\", name, page.inner_text(\"body\"))\n             log(\"title value:\", page.locator(\"#document-title, input\").first.input_value())\n-    page.screenshot(path=f\"{D}/shot_v1.png\", full_page=True)\n+    page.screenshot(path=f\"{D}/shot_v2.png\", full_page=True)\n     br.close()\n"
+          ],
+          "reasoning": "In v2 the operator created a personal collection (\"POST /api/v1/collections 201\") and opened \"NEW DOC URL: http://127.0.0.1:47265/collections/14a5a0a2-.../documents/new\". The page shows \"Tài liệu mới\", \"Tiêu đề\", \"Nội dung\" and \"Lưu tài liệu\", but \"file inputs: 0\". The only inputs are \"document-title\", \"document-source\" and \"document-source-url\", and there is no upload button. The page loaded, but the app has no control for uploading zqx-alt.markdown, so the title field never shows \"Aspirin ZQXMDOWN\". The upload feature does not exist on this screen, so the assertion does not hold."
+        },
+        "upload-into-existing-document": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a bug in my shared setup helper (response object has no .request attribute)\n",
+            "# v2 -> v3: v2 crashed waiting for the title box after the reload, which had landed on the list page; v3 records the page without waiting for it\n--- script_v2.py\n+++ script_v3.py\n@@ -13,11 +13,11 @@\n     page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2500)\n     txt.append(\"== after save ==\\n\"+page.inner_text(\"body\")+\"\\nurl \"+page.url)\n     page.goto(f\"{B}/collections/{cid}/documents\"); page.wait_for_timeout(1500)\n-    page.get_by_text(\"Cũ ZQXOLD\").first.click(); page.wait_for_selector(\"#document-title\"); page.wait_for_timeout(1000)\n+    page.get_by_text(\"Cũ ZQXOLD\").first.click(); page.wait_for_timeout(2500); log.append(\"url after opening: \"+page.url)\n     txt.append(\"== reopened ==\\n\"+page.inner_text(\"body\"))\n     try_upload(page,\"/tmp/zqx/zqx-new.md\",log)\n-    log.append(\"title value: \"+page.input_value(\"#document-title\"))\n+    log.append(\"title count: %d\"%page.locator(\"#document-title\").count())\n     page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2000)\n-    page.reload(); page.wait_for_selector(\"#document-title\"); page.wait_for_timeout(1500)\n-    txt.append(\"== after reload ==\\n\"+page.inner_text(\"body\")+\"\\ntitle value: \"+page.input_value(\"#document-title\"))\n+    log.append(\"url before reload: \"+page.url); page.reload(); page.wait_for_timeout(3000)\n+    txt.append(\"== after reload ==\\nurl \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n     finish(page,OUT,log,txt); b.close()\n"
+          ],
+          "reasoning": "The operator created and reopened the existing document. Page text after reopening shows \"Nội dung cũ ZQXOLD\" and the URL is \".../documents/cd1babc7-...\". On that edit page, run_v3.log reports \"input[type=file] count on page: 0\" and \"elements with text 'tải lên'/'Tệp': 0\", and the controls list contains only text inputs and buttons, with no file input. Because the app offers no upload control for an existing document, zqx-new.md could not be loaded. After reload the list still shows only \"Cũ ZQXOLD ... 18\", and \"Nội dung mới ZQXNEWBODY\" never appears. The feature is missing and the expected replaced content does not persist."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "markdown-file-fills-editor": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: helper module name clash caused NameError in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,10 +1,10 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/442c5e568f69/tester\")\n-from common import *\n+from qa_helpers import *\n D=\"markdown-file-fills-editor\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page(); setup(page,ctx)\n-    f=log_http(page,f\"{D}/http_v1.txt\"); new_doc(page)\n+    f=log_http(page,f\"{D}/http_v2.txt\"); new_doc(page)\n     up(page,\"zqx-ibu.md\",\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()); page.wait_for_timeout(2000)\n     t,c=vals(page); print(\"title:\",t,\"content:\",c)\n-    open(f\"{D}/page_v1.txt\",\"w\").write(page.inner_text(\"body\")+f\"\\n\\nTITLE INPUT VALUE: {t}\\nEDITOR: {c}\\n\")\n+    open(f\"{D}/page_v2.txt\",\"w\").write(page.inner_text(\"body\")+f\"\\n\\nTITLE INPUT VALUE: {t}\\nEDITOR: {c}\\n\")\n     snap(page,D,1); f.close()\n"
+          ],
+          "reasoning": "The v2 run reached the feature. The upload request returned success: \"POST .../documents/upload 200 {\"title\":\"Ibuprofen ZQXMD\",\"markdown\":\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\"...}\". The captured page shows \"TITLE INPUT VALUE: Ibuprofen ZQXMD\" and the editor shows \"Kháng viêm ZQXBODY\", which matches the expectation. The v1 failure was the tester's own script error (NameError) and was superseded by v2."
+        },
+        "uploaded-document-saved-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Save: POST documents returned 201 with title \"Ibuprofen ZQXMD\" and markdown \"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\"; page showed \"Đã lưu tài liệu.\". After reload, page_v1.txt list shows \"Ibuprofen ZQXMD\tChuyên luận thuốc\t37\"; reopening the document URL .../documents/86d864b8... shows (page_reopened_v1.txt / fields_reopened_v1.txt) TITLE='Ibuprofen ZQXMD' and content containing \"Kháng viêm ZQXBODY\". The document created from the file persists after save and reload."
+        },
+        "text-file-title-from-filename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened \"Tài liệu mới\" and set ghi-chu-zqxtxt.txt into the file input. The upload request \"POST .../documents/upload 200 {\"title\":\"ghi-chu-zqxtxt\",\"markdown\":\"Liều dùng ZQXTXT cho người lớn\",...}\" succeeded. page_v1.txt shows the title input's own value: \"TITLE FIELD VALUE: 'ghi-chu-zqxtxt'\", and run_v1.log agrees: \"title= 'ghi-chu-zqxtxt'\". The editor area shows \"Liều dùng ZQXTXT cho người lớn\" with correct diacritics and \"30 / 200.000 ký tự\". The title field value is the file name without its extension, and the content is shown correctly, so the assertion holds."
+        },
+        "upload-without-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: helper module name clash caused NameError in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,11 +1,11 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/442c5e568f69/tester\")\n-from common import *\n+from qa_helpers import *\n D=\"upload-without-save\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page(); setup(page,ctx)\n-    f=log_http(page,f\"{D}/http_v1.txt\"); coll=new_doc(page)\n+    f=log_http(page,f\"{D}/http_v2.txt\"); coll=new_doc(page)\n     up(page,\"zqx-draft.md\",\"# Nháp ZQXDRAFT\\n\".encode()); page.wait_for_timeout(2000)\n     t,c=vals(page); out=f\"after upload title={t!r} editor={c!r}\\n\"; snap(page,D,1,\"_editor\")\n     page.goto(coll); page.wait_for_timeout(1500); page.reload(); page.wait_for_timeout(1500)\n     out+=\"\\n--- collection page after return+reload ---\\n\"+page.inner_text(\"body\")\n-    open(f\"{D}/page_v1.txt\",\"w\").write(out); print(out); snap(page,D,1); f.close()\n+    open(f\"{D}/page_v2.txt\",\"w\").write(out); print(out); snap(page,D,1); f.close()\n"
+          ],
+          "reasoning": "The operator uploaded zqx-draft.md on the new-document screen. The upload returned 200 with {\"title\":\"Nháp ZQXDRAFT\",...}, and the page showed \"after upload title='Nháp ZQXDRAFT' editor='Nháp ZQXDRAFT\\n\\n\\n'\", so the editor was prefilled. After returning to the collection and reloading, GET .../documents returned 200 [] and the loaded collection page (sidebar, \"Bộ QA\", tabs, \"Thêm tài liệu\") reads \"Chưa có tài liệu nào.\" with no \"Nháp ZQXDRAFT\" anywhere. The page loaded fully and the unsaved draft is absent from the list."
+        },
+        "unsupported-file-type": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 created the PDF in a page from a context-less browser; v2 uses browser.new_context()\n--- script_v1.py\n+++ script_v2.py\n@@ -3,14 +3,14 @@\n from playwright.sync_api import sync_playwright\n D=\".\"\n with sync_playwright() as p:\n-    b=p.chromium.launch(); pg=b.new_page(); logger(pg,D+\"/http_v1.txt\"); setup(pg); to_new_doc(pg)\n+    b=p.chromium.launch(); pg=b.new_page(); logger(pg,D+\"/http_v2.txt\"); setup(pg); to_new_doc(pg)\n     url=pg.url\n     f=mk(D,\"zqx-ibu.md\",\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\\n\")\n-    up(pg,f); print(\"MD\",fields(pg)); dump(pg,D,\"page_md_v1.txt\")\n+    up(pg,f); print(\"MD\",fields(pg)); dump(pg,D,\"page_md_v2.txt\")\n     pg.goto(url); pg.wait_for_timeout(1500)\n-    pp=pg.context.new_page(); pp.set_content(\"<p>ZQXPDF</p>\"); pp.pdf(path=D+\"/zqx-doc.pdf\"); pp.close()\n+    pp=b.new_context().new_page(); pp.set_content(\"<p>ZQXPDF</p>\"); pp.pdf(path=D+\"/zqx-doc.pdf\"); pp.close()\n     print(\"before pdf\",fields(pg))\n     up(pg,D+\"/zqx-doc.pdf\"); pg.wait_for_timeout(1000)\n-    print(\"PDF\",fields(pg)); dump(pg,D,\"page_v1.txt\"); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n-    open(D+\"/fields_pdf_v1.txt\",\"w\").write(fields(pg))\n+    print(\"PDF\",fields(pg)); dump(pg,D,\"page_v2.txt\"); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    open(D+\"/fields_pdf_v2.txt\",\"w\").write(fields(pg))\n     print([t for t in pg.locator(\"[role=status],[data-type],li,[role=alert]\").all_inner_texts()][:10])\n"
+          ],
+          "reasoning": "In v2, the control upload of zqx-ibu.md succeeded: \"POST .../documents/upload 200 {\"title\":\"Ibuprofen ZQXMD\",\"markdown\":\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\"...}\", and page_md_v2 shows the title and content filled in. On a new document form, the PDF upload was refused: \"POST .../documents/upload 422 {...\"detail\":\"upload a .md or .txt file\",\"code\":\"INVALID_INPUT\"}\". The page showed the toast \"Dữ liệu gửi lên không hợp lệ.\" and the editor stayed empty: fields_pdf_v2 \"TITLE='' CONTENT='\\n'\", page_v2 \"0 / 200.000 ký tự\", with no ZQXPDF text. The authorised .md upload succeeded, and the PDF was refused with a message without its content entering the editor, so the denial holds. (v1 broke in the tester's own script before the PDF step and is not decisive.)"
+        },
+        "non-utf8-files": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: POST .../documents/upload 200 {\"title\":\"ghi-chu-zqxtxt\",\"markdown\":\"Liều dùng ZQXTXT cho người lớn\"}, and the page showed 'Liều dùng ZQXTXT cho người lớn' with '30 / 200.000 ký tự'. Non-UTF-8 attempt on a new document: POST .../documents/upload 422 {\"detail\":\"the file is not UTF-8 text\",\"code\":\"INVALID_INPUT\"}. The page showed the error 'Dữ liệu gửi lên không hợp lệ.', the title field was '' and the editor was empty ('0 / 200.000 ký tự'), with no mojibake like 'Li�u d�ng'. The authorised control step succeeded, the cp1252 upload was refused with a 4xx and a visible message, and no garbled text reached the editor."
+        },
+        "very-large-files": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: helper module name clash caused NameError in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/442c5e568f69/tester\")\n-from common import *\n+from qa_helpers import *\n D=\"very-large-files\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page(); setup(page,ctx)\n-    f=log_http(page,f\"{D}/http_v1.txt\"); coll=new_doc(page); out=\"\"\n+    f=log_http(page,f\"{D}/http_v2.txt\"); coll=new_doc(page); out=\"\"\n     up(page,\"zqx-ibu.md\",\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()); page.wait_for_timeout(2000)\n     out+=f\"small: {vals(page)!r}\\n\"; snap(page,D,1,\"_small\")\n     page.goto(coll); page.get_by_role(\"link\",name=\"Thêm tài liệu\").click(); page.wait_for_timeout(1000)\n@@ -11,4 +11,4 @@\n     out+=f\"big size bytes: {len(big)}\\n\"\n     up(page,\"zqx-big.md\",big); page.wait_for_timeout(8000)\n     t,c=vals(page); out+=f\"big: title={t!r} editor_len={len(c)} editor_start={c[:80]!r}\\n\"\n-    out+=\"\\n\"+page.inner_text(\"body\"); open(f\"{D}/page_v1.txt\",\"w\").write(out); print(out[:1500]); snap(page,D,1); f.close()\n+    out+=\"\\n\"+page.inner_text(\"body\"); open(f\"{D}/page_v2.txt\",\"w\").write(out); print(out[:1500]); snap(page,D,1); f.close()\n",
+            "# v2 -> v3: v3 added capture of the transient toast text\n--- script_v2.py\n+++ script_v3.py\n@@ -3,12 +3,12 @@\n D=\"very-large-files\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page(); setup(page,ctx)\n-    f=log_http(page,f\"{D}/http_v2.txt\"); coll=new_doc(page); out=\"\"\n+    f=log_http(page,f\"{D}/http_v3.txt\"); coll=new_doc(page); out=\"\"\n     up(page,\"zqx-ibu.md\",\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\".encode()); page.wait_for_timeout(2000)\n     out+=f\"small: {vals(page)!r}\\n\"; snap(page,D,1,\"_small\")\n     page.goto(coll); page.get_by_role(\"link\",name=\"Thêm tài liệu\").click(); page.wait_for_timeout(1000)\n     big=(\"# Lớn ZQXBIG\\n\\n\"+\"Paracetamol 500 mg mỗi 6 giờ. \"*300000).encode()\n     out+=f\"big size bytes: {len(big)}\\n\"\n-    up(page,\"zqx-big.md\",big); page.wait_for_timeout(8000)\n+    up(page,\"zqx-big.md\",big); page.wait_for_timeout(3000); out+=\"TOAST-ish: \"+repr(page.evaluate(\"Array.from(document.querySelectorAll(\\\"[role=status],[role=alert],[data-toast],[class*=toast i],li\\\")).map(e=>e.innerText).join(\\\" | \\\")\"))+\"\\n\"; page.wait_for_timeout(1000)\n     t,c=vals(page); out+=f\"big: title={t!r} editor_len={len(c)} editor_start={c[:80]!r}\\n\"\n-    out+=\"\\n\"+page.inner_text(\"body\"); open(f\"{D}/page_v2.txt\",\"w\").write(out); print(out[:1500]); snap(page,D,1); f.close()\n+    out+=\"\\n\"+page.inner_text(\"body\"); open(f\"{D}/page_v3.txt\",\"w\").write(out); print(out[:1500]); snap(page,D,1); f.close()\n"
+          ],
+          "reasoning": "The small-file control step succeeded: the upload of zqx-ibu.md returned `200 {\"title\":\"Ibuprofen ZQXMD\",\"markdown\":\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\"...}` and the page showed `small: ('Ibuprofen ZQXMD', 'Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY')`. The ~10 MB file was refused: `big size bytes: 10200016`, and its upload returned `413 {\"title\":\"Payload too large\",\"detail\":\"files are limited to 1000000 bytes\",\"code\":\"PAYLOAD_TOO_LARGE\"}`. The user saw a file-too-large message: page_v3 shows the toast text `Tệp quá lớn.` Nothing from the big file was loaded, not even partially: `big: title='' editor_len=1 editor_start='\\n'` and the counter reads `0 / 200.000 ký tự`, so the title 'Lớn ZQXBIG' and the body text never appeared. The authorised control step succeeded and the oversized upload was denied with the expected message."
+        },
+        "upload-over-typed-content": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used button label 'Hủy' but the app's label is 'Huỷ'\n--- script_v1.py\n+++ script_v2.py\n@@ -3,17 +3,17 @@\n from playwright.sync_api import sync_playwright\n D=\".\"\n with sync_playwright() as p:\n-    b=p.chromium.launch(); pg=b.new_page(); logger(pg,D+\"/http_v1.txt\"); setup(pg); to_new_doc(pg)\n+    b=p.chromium.launch(); pg=b.new_page(); logger(pg,D+\"/http_v2.txt\"); setup(pg); to_new_doc(pg)\n     pg.get_by_label(\"Tiêu đề\",exact=True).fill(\"Gõ tay ZQXHAND\")\n     c=pg.get_by_role(\"textbox\",name=\"Nội dung\"); c.click(); pg.keyboard.type(\"Nội dung ZQXHAND\")\n     f=mk(D,\"zqx-ibu.md\",\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\\n\")\n     mk(D,\"zqx-ibu-copy.md\",\"# Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY\\n\")\n-    up(pg,f); dump(pg,D,\"page_dialog_v1.txt\"); pg.screenshot(path=D+\"/shot_dialog_v1.png\",full_page=True)\n+    up(pg,f); dump(pg,D,\"page_dialog_v2.txt\"); pg.screenshot(path=D+\"/shot_dialog_v2.png\",full_page=True)\n     print(\"dialog:\",pg.locator(\"[role=alertdialog]\").all_inner_texts())\n-    pg.get_by_role(\"button\",name=\"Hủy\").click(); pg.wait_for_timeout(800)\n-    print(\"after cancel\",fields(pg)); dump(pg,D,\"page_after_cancel_v1.txt\"); open(D+\"/fields_after_cancel_v1.txt\",\"w\").write(fields(pg))\n+    pg.get_by_role(\"button\",name=\"Huỷ\").click(); pg.wait_for_timeout(800)\n+    print(\"after cancel\",fields(pg)); dump(pg,D,\"page_after_cancel_v2.txt\"); open(D+\"/fields_after_cancel_v2.txt\",\"w\").write(fields(pg))\n     up(pg,f)\n     if pg.locator(\"[role=alertdialog]\").count()==0:\n         print(\"no dialog on re-select; using copy\"); up(pg,D+\"/zqx-ibu-copy.md\")\n     pg.locator(\"[role=alertdialog]\").get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(1000)\n-    print(\"after accept\",fields(pg)); dump(pg,D,\"page_v1.txt\"); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); open(D+\"/fields_after_accept_v1.txt\",\"w\").write(fields(pg))\n+    print(\"after accept\",fields(pg)); dump(pg,D,\"page_v2.txt\"); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); open(D+\"/fields_after_accept_v2.txt\",\"w\").write(fields(pg))\n"
+          ],
+          "reasoning": "In v2 the operator typed the title and content, then uploaded zqx-ibu.md. The app asked first, with an in-page dialog: page_dialog_v2.txt shows \"Thay nội dung hiện tại bằng tệp này?\" with \"Huỷ\" and \"Lưu\". After choosing Huỷ, fields_after_cancel_v2.txt shows TITLE='Gõ tay ZQXHAND' and CONTENT='Nội dung ZQXHAND'. page_after_cancel_v2.txt also still shows \"Nội dung ZQXHAND\" (16 characters). So the typed title \"Gõ tay ZQXHAND\" was still shown in the title field after cancelling. After re-uploading and choosing Lưu, the title became 'Ibuprofen ZQXMD' (fields_after_accept_v2.txt), as expected. The v1 run broke only because of the operator's wrong button label and does not affect v2."
+        },
+        "empty-file-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control succeeded: upload of zqx-ibu.md returned \"200 {\"title\":\"Ibuprofen ZQXMD\",...\"char_count\":37}\" and the page showed \"TITLE FIELD VALUE: 'Ibuprofen ZQXMD'\" with \"Kháng viêm ZQXBODY\" in the editor. Empty-file attempt was refused: upload of zqx-empty.md returned \"422 ... \\\"detail\\\":\\\"the file is empty or not text\\\"\", the page showed the message \"Dữ liệu gửi lên không hợp lệ.\", the title field was \"TITLE FIELD VALUE: ''\" (not 'zqx-empty'), and the editor showed \"0 / 200.000 ký tự\". The content file was accepted, and the empty Markdown upload was denied with a message."
+        },
+        "markdown-without-heading-filename-title": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: helper module name clash caused NameError in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,10 +1,10 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/442c5e568f69/tester\")\n-from common import *\n+from qa_helpers import *\n D=\"markdown-without-heading-filename-title\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page(); setup(page,ctx)\n-    f=log_http(page,f\"{D}/http_v1.txt\"); new_doc(page)\n+    f=log_http(page,f\"{D}/http_v2.txt\"); new_doc(page)\n     up(page,\"zqx-noheading.md\",\"Thuốc hạ sốt ZQXNOHEAD\".encode()); page.wait_for_timeout(2000)\n     t,c=vals(page); print(t,c)\n-    open(f\"{D}/page_v1.txt\",\"w\").write(page.inner_text(\"body\")+f\"\\n\\nTITLE INPUT VALUE: {t!r}\\nEDITOR: {c!r}\\n\")\n+    open(f\"{D}/page_v2.txt\",\"w\").write(page.inner_text(\"body\")+f\"\\n\\nTITLE INPUT VALUE: {t!r}\\nEDITOR: {c!r}\\n\")\n     snap(page,D,1); f.close()\n"
+          ],
+          "reasoning": "The v2 run completed. The upload request returned success: \"POST .../documents/upload 200 {\\\"title\\\":\\\"zqx-noheading\\\",\\\"markdown\\\":\\\"Thuốc hạ sốt ZQXNOHEAD\\\"...}\". The page capture reads the title field's own value, \"TITLE INPUT VALUE: 'zqx-noheading'\", and shows the editor as \"EDITOR: 'Thuốc hạ sốt ZQXNOHEAD'\". The run_v2.log output, \"zqx-noheading Thuốc hạ sốt ZQXNOHEAD\", matches both. So the title input holds the filename without its extension and the editor shows the file's content. The v1 failure was a script bug (NameError) and was superseded by v2."
+        },
+        "subheading-not-used-as-title": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 timed out waiting for the collections form; v2 waits longer after navigation\n--- script_v1.py\n+++ script_v2.py\n@@ -3,6 +3,6 @@\n from playwright.sync_api import sync_playwright\n D=\".\"\n with sync_playwright() as p:\n-    b=p.chromium.launch(); pg=b.new_page(); logger(pg,D+\"/http_v1.txt\"); setup(pg); to_new_doc(pg)\n+    b=p.chromium.launch(); pg=b.new_page(); logger(pg,D+\"/http_v2.txt\"); setup(pg); to_new_doc(pg)\n     f=mk(D,\"zqx-sub.md\",\"## Mục phụ ZQXSUB\\n\\nMột đoạn văn.\\n\\n# Tiêu đề ZQXREAL\\n\")\n-    up(pg,f); print(fields(pg)); dump(pg,D,\"page_v1.txt\"); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); open(D+\"/fields_v1.txt\",\"w\").write(fields(pg))\n+    up(pg,f); print(fields(pg)); dump(pg,D,\"page_v2.txt\"); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); open(D+\"/fields_v2.txt\",\"w\").write(fields(pg))\n"
+          ],
+          "reasoning": "In v2 the operator reached the new-document form and uploaded zqx-sub.md. The upload returned \"POST .../documents/upload 200 {\"title\":\"Tiêu đề ZQXREAL\",\"markdown\":\"## Mục phụ ZQXSUB\\n\\nMột đoạn văn.\\n\\n# Tiêu đề ZQXREAL\"...}\". The title field value recorded from the page is \"TITLE='Tiêu đề ZQXREAL'\", not 'Mục phụ ZQXSUB'. The title field therefore shows the first top-level heading, as the assertion requires. The v1 failure was a script timeout before the feature was reached and does not affect this result."
+        },
+        "markdown-extension-accepted": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator uploaded zqx-alt.markdown on the new-document screen: the upload request returned 'POST .../documents/upload 200 {\"title\":\"Aspirin ZQXMDOWN\",\"markdown\":\"# Aspirin ZQXMDOWN\",\"char_count\":18}'. The page capture then shows 'TITLE FIELD VALUE: 'Aspirin ZQXMDOWN'', and the content area shows 'Aspirin ZQXMDOWN' with '18 / 200.000 ký tự'. No error is shown. The file was accepted and the title field displays the expected text."
+        },
+        "upload-into-existing-document": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: helper module name clash caused NameError in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/442c5e568f69/tester\")\n-from common import *\n+from qa_helpers import *\n D=\"upload-into-existing-document\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page(); setup(page,ctx)\n-    f=log_http(page,f\"{D}/http_v1.txt\"); new_doc(page); out=\"\"\n+    f=log_http(page,f\"{D}/http_v2.txt\"); new_doc(page); out=\"\"\n     page.get_by_label(\"Tiêu đề\",exact=True).fill(\"Cũ ZQXOLD\")\n     c=page.get_by_role(\"textbox\",name=\"Nội dung\"); c.click(); page.keyboard.type(\"Nội dung cũ ZQXOLD\")\n     page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2000)\n@@ -24,4 +24,4 @@\n         l2=page.get_by_role(\"link\",name=\"Cũ ZQXOLD\")\n         if l2.count(): l2.first.click(); page.wait_for_timeout(1500)\n     out+=f\"reopened final: {vals(page)!r}\\n\"+page.inner_text(\"body\")\n-    open(f\"{D}/page_v1.txt\",\"w\").write(out); print(out); snap(page,D,1); f.close()\n+    open(f\"{D}/page_v2.txt\",\"w\").write(out); print(out); snap(page,D,1); f.close()\n"
+          ],
+          "reasoning": "The v2 run did the full flow. It created and saved 'Cũ ZQXOLD' (POST documents 201 with markdown \"Nội dung cũ ZQXOLD\") and reopened it as ('Cũ ZQXOLD', 'Nội dung cũ ZQXOLD'). It uploaded zqx-new.md, and the dialog \"Thay nội dung hiện tại bằng tệp này?\" was confirmed. The editor then showed 'Mới ZQXNEW\\n\\nNội dung mới ZQXNEWBODY'. 'Lưu tài liệu' saved it: PUT 200 with markdown \"# Mới ZQXNEW\\n\\nNội dung mới ZQXNEWBODY\" and the toast \"Đã lưu tài liệu.\". After the reload, the list shows a single row 'Mới ZQXNEW 37'. Reopening the document shows \"reopened final: ('Mới ZQXNEW', 'Mới ZQXNEW\\n\\nNội dung mới ZQXNEWBODY')\", and the page text includes \"Nội dung mới ZQXNEWBODY\". The uploaded file content replaced the existing document and was still there after the reload, which meets the persists assertion."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    },
+    "mutant-any-heading-level-title": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "subheading-not-used-as-title": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: the new account had no personal collection and login was refused with 403 without the csrf header\n--- script_v1.py\n+++ script_v2.py\n@@ -2,23 +2,25 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:43031\"; A=B+\"/api/v1\"\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-pass-\"+uuid.uuid4().hex[:6]\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n with sync_playwright() as p:\n     br=p.chromium.launch(); pg=br.new_page()\n     r=pg.request\n     x=r.post(A+\"/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA\"}); print(x.status)\n     code=r.get(A+\"/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n     x=r.post(A+\"/auth/email/verify\",data={\"email\":e,\"code\":code,\"password\":pw}); print(x.status)\n-    x=r.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}); print(x.status)\n+    def H():\n+        return {\"x-csrftoken\":next((c[\"value\"] for c in pg.context.cookies() if c[\"name\"]==\"csrftoken\"),\"\")}\n+    x=r.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw},headers=H()); print(x.status,x.text())\n     r.get(A+\"/users/me\")\n+    x=r.post(A+\"/collections\",data={\"title\":\"Bo ca nhan\"},headers=H()); print(x.status,x.text()); log.write(f\"POST /collections {x.status} {x.text()}\\n\")\n     c=r.get(A+\"/collections\"); print(c.status,c.text()); log.write(f\"GET /collections {c.status} {c.text()}\\n\")\n-    cols=c.json(); cols=cols if isinstance(cols,list) else cols.get(\"items\",cols)\n-    cid=cols[0][\"id\"]\n+    cid=c.json()[\"mine\"][0][\"id\"]\n     pg.on(\"response\",lambda rs: log.write(f\"{rs.request.method} {rs.url} {rs.status}\\n\") if \"/api/\" in rs.url else None)\n     pg.goto(f\"{B}/collections/{cid}/documents/new\"); pg.wait_for_timeout(2000)\n     pg.set_input_files(\"input[type=file]\",\"zqx-sub.md\"); pg.wait_for_timeout(2500)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     vals=pg.eval_on_selector_all(\"input,textarea\",\"els=>els.map(e=>e.name+'|'+e.type+'|'+e.value)\")\n-    open(\"page_v1.txt\",\"a\").write(\"\\nFIELDS:\\n\"+\"\\n\".join(vals))\n+    open(\"page_v2.txt\",\"a\").write(\"\\nFIELDS:\\n\"+\"\\n\".join(vals))\n     print(vals)\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n"
+          ],
+          "reasoning": "The operator uploaded zqx-sub.md into the file input on /collections/<id>/documents/new, and the upload returned 200 (\"POST .../documents/upload 200\"). Afterwards the title field read \"FIELDS: title|text|Mục phụ ZQXSUB\", and run_v2.log shows the same: \"'title|text|Mục phụ ZQXSUB'\". \"Tiêu đề ZQXREAL\" appears only in the content editor body. The title field shows the subheading instead of the expected \"Tiêu đề ZQXREAL\", so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-empty-file-accepted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "empty-file-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step succeeded: the zqx-ibu.md upload returned \"200 {\\\"title\\\":\\\"Ibuprofen ZQXMD\\\",...,\\\"char_count\\\":37}\" and the title field showed \"Ibuprofen ZQXMD\". The empty-file attempt was not refused. The upload returned \"200 {\\\"title\\\":\\\"zqx-empty\\\",\\\"markdown\\\":\\\"\\\",\\\"char_count\\\":0}\". The page showed no error message (\"The page showed no error message or toast in the body text after 2 s\"), and the title field was filled with \"title value: 'zqx-empty'\". This contradicts the expectation that the empty file is rejected with a message and that the title is not set to \"zqx-empty\"."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-lenient-decoding": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "non-utf8-files": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid, json, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:49333\"\n-out=open(\"http_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     print(*a, flush=True)\n open(\"ghi-chu-zqxtxt.txt\",\"wb\").write(\"Ghi chú ZQXTXT\\n\".encode(\"utf-8\"))\n@@ -23,12 +23,15 @@\n     rq.get(B+\"/api/v1/users/me\")\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2000)\n     log(page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_list_v1.png\",full_page=True)\n-    links=page.locator(\"a[href^='/collections/']\")\n-    log(links.count())\n-    if links.count()==0:\n-        for n in [\"Tạo\",\"Thêm\"]:pass\n-    href=links.first.get_attribute(\"href\"); log(href)\n+    page.screenshot(path=\"shot_list_v2.png\",full_page=True)\n+    page.get_by_placeholder(\"\").first\n+    page.locator(\"input\").first.fill(\"Bo ZQX rieng\")\n+    page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").first.click()\n+    page.wait_for_timeout(2500)\n+    log(\"after create url\",page.url)\n+    page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n+    page.screenshot(path=\"shot_list2_v2.png\",full_page=True)\n+    href=page.locator(\"a:has-text('Bo ZQX rieng')\").first.get_attribute(\"href\"); log(href)\n     cid=href.split(\"/\")[2]\n     for i,(f,label) in enumerate([(\"ghi-chu-zqxtxt.txt\",\"utf8\"),(\"zqx-win.txt\",\"win\")]):\n         page.goto(f\"{B}/collections/{cid}/documents/new\"); page.wait_for_timeout(1500)\n@@ -38,7 +41,7 @@\n         vals=[x.input_value() for x in page.locator(\"input[type=text],textarea,[contenteditable=true]\").all() if x.evaluate(\"e=>e.tagName\")!=\"DIV\"]\n         t+=\"\\n--- field values: \"+json.dumps(vals,ensure_ascii=False)\n         t+=\"\\n--- editor: \"+\" | \".join(x.inner_text() for x in page.locator(\"[contenteditable=true]\").all())\n-        open(f\"page_{label}_v1.txt\",\"w\").write(t)\n-        page.screenshot(path=f\"shot_{label}_v1.png\",full_page=True)\n+        open(f\"page_{label}_v2.txt\",\"w\").write(t)\n+        page.screenshot(path=f\"shot_{label}_v2.png\",full_page=True)\n         log(label,t)\n     b.close()\n"
+          ],
+          "reasoning": "The control step succeeded. Uploading the UTF-8 file in the user's own collection returned \"POST .../documents/upload 200 {\"title\":\"ghi-chu-zqxtxt\",\"markdown\":\"Ghi chú ZQXTXT\"...}\" and the editor showed \"Ghi chú ZQXTXT\". The cp1252 file was not refused. Its upload on a fresh new-document page also returned \"POST .../documents/upload 200 {\"title\":\"zqx-win\",\"markdown\":\"Li�u d�ng ZQXWIN\",\"char_count\":16}\". The editor displayed the garbled text \"Li�u d�ng ZQXWIN\" with \"16 / 200.000 ký tự\", and the page text contains no error message. The non-UTF-8 upload was accepted and shown with replacement characters instead of being denied, which contradicts the expectation."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-markdown-suffix-rejected": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "markdown-extension-accepted": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: APIResponse object has no .request attribute in my logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -6,7 +6,7 @@\n def rec(r,label=\"\"):\n     try: body=r.text()[:600]\n     except Exception as e: body=str(e)\n-    log.append(f\"{label} {r.request.method} {r.url} -> {r.status} {body}\")\n+    log.append(f\"{label} {r.url} -> {r.status} {body}\")\n open(D+\"/zqx-alt.markdown\",\"w\",encoding=\"utf-8\").write(\"# Aspirin ZQXMDOWN\\n\\nNội dung thử\\n\")\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n with sync_playwright() as p:\n@@ -23,13 +23,13 @@\n     cid=items[0][\"id\"]\n     page.on(\"response\",lambda r: rec(r,\"resp\") if \"/api/\" in r.url and \"documents\" in r.url else None)\n     page.goto(f\"{B}/collections/{cid}/documents/new\"); page.wait_for_timeout(2000)\n-    page.screenshot(path=D+\"/before_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/before_v2.png\",full_page=True)\n     page.set_input_files('input[type=file]',D+\"/zqx-alt.markdown\")\n     page.wait_for_timeout(2500)\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     t=page.inner_text(\"body\")\n     vals=[i.input_value() for i in page.query_selector_all(\"input,textarea\") if i.get_attribute(\"type\")!=\"file\"]\n-    open(D+\"/page_v1.txt\",\"w\").write(t+\"\\n\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n+    open(D+\"/page_v2.txt\",\"w\").write(t+\"\\n\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n     print(t, vals)\n     br.close()\n-open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(log))\n",
+            "# v2 -> v3: account had no personal collection, so created one via API before opening the new-document page\n--- script_v2.py\n+++ script_v3.py\n@@ -18,18 +18,18 @@\n     rec(rq.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}),\"login\")\n     rec(rq.get(A+\"/users/me\"),\"me\")\n     r=rq.get(A+\"/collections\"); rec(r,\"collections\")\n-    cols=r.json(); print(cols)\n-    items=cols if isinstance(cols,list) else cols.get(\"items\",cols)\n-    cid=items[0][\"id\"]\n+    ck=[c for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0][\"value\"]\n+    r=rq.post(A+\"/collections\",data={\"title\":\"Bo ca nhan QA\"},headers={\"x-csrftoken\":ck}); rec(r,\"create-collection\")\n+    cid=r.json()[\"id\"]\n     page.on(\"response\",lambda r: rec(r,\"resp\") if \"/api/\" in r.url and \"documents\" in r.url else None)\n     page.goto(f\"{B}/collections/{cid}/documents/new\"); page.wait_for_timeout(2000)\n-    page.screenshot(path=D+\"/before_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"/before_v3.png\",full_page=True)\n     page.set_input_files('input[type=file]',D+\"/zqx-alt.markdown\")\n     page.wait_for_timeout(2500)\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     t=page.inner_text(\"body\")\n     vals=[i.input_value() for i in page.query_selector_all(\"input,textarea\") if i.get_attribute(\"type\")!=\"file\"]\n-    open(D+\"/page_v2.txt\",\"w\").write(t+\"\\n\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n+    open(D+\"/page_v3.txt\",\"w\").write(t+\"\\n\\nFIELD VALUES: \"+json.dumps(vals,ensure_ascii=False))\n     print(t, vals)\n     br.close()\n-open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+open(D+\"/http_v3.txt\",\"w\").write(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "Operator opened the 'Tài liệu mới' page of their own personal collection 'Bo ca nhan QA' and set zqx-alt.markdown on the file input. The upload got 'documents/upload -> 422 {... \"detail\":\"upload a .md or .txt file\",\"code\":\"INVALID_INPUT\"}'. The page showed 'Dữ liệu gửi lên không hợp lệ.' and 'FIELD VALUES: [\"\", \"\", \"\"]', so the Tiêu đề field stayed empty. 'Aspirin ZQXMDOWN' is not shown anywhere on the page. The app rejected the .markdown file instead of accepting it, so the expected text is absent."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-md-title-from-first-line": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "markdown-without-heading-filename-title": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 opened a public fixture collection instead of the user's personal collection; v2 creates a personal collection via API\n--- script_v1.py\n+++ script_v2.py\n@@ -14,15 +14,14 @@\n     pg.on(\"response\",lambda r: log.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url else None)\n     r=pg.request.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw});print(r.status)\n     pg.request.get(A+\"/users/me\")\n-    pg.goto(B+\"/collections\"); pg.wait_for_timeout(2000)\n-    print(pg.inner_text(\"body\"))\n-    links=pg.eval_on_selector_all(\"a[href*='/collections/']\",\"e=>e.map(x=>x.getAttribute('href'))\");print(links)\n-    href=[l for l in links if l.count(\"/\")==2][0]\n+    ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n+    r=pg.request.post(A+\"/collections\",data={\"title\":\"Bo ca nhan QA\"},headers={\"x-csrftoken\":ck[\"csrftoken\"]})\n+    print(r.status,r.text()); href=\"/collections/\"+r.json()[\"id\"]\n     pg.goto(B+href+\"/documents/new\"); pg.wait_for_timeout(2000)\n     pg.set_input_files(\"input[type=file]\",D+\"zqx-noheading.md\"); pg.wait_for_timeout(2500)\n     inputs=pg.eval_on_selector_all(\"input:not([type=file]),textarea\",\"e=>e.map(x=>[x.tagName,x.name,x.getAttribute('aria-label'),x.value])\")\n     t=pg.inner_text(\"body\")+\"\\n\\nINPUTS:\"+json.dumps(inputs,ensure_ascii=False)\n-    open(D+\"page_v1.txt\",\"w\").write(t);print(t)\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"page_v2.txt\",\"w\").write(t);print(t)\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n     b.close()\n"
+          ],
+          "reasoning": "In v2 the operator was the owner of a private personal collection (run_v2.log: \"visibility\":\"private\",\"can_edit\":true). They opened the new-document screen and set zqx-noheading.md on the file input, and the upload returned \"POST .../documents/upload 200\". The title input then held the first line of the file, not the filename: INPUTS shows [\"INPUT\", \"title\", null, \"Thuốc hạ sốt ZQXNOHEAD\"]. The editor did show \"Thuốc hạ sốt ZQXNOHEAD\", but \"zqx-noheading\" appears nowhere in the title value or the page text. The expected title value \"zqx-noheading\" is therefore not present."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-no-size-limit": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "very-large-files": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login form selectors were wrong (use #login-email / #login-password)\n--- script_v1.py\n+++ script_v2.py\n@@ -20,8 +20,8 @@\n     code=json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={email}\"))[\"code\"]\n     post(\"/auth/email/verify\",{\"email\":email,\"code\":code,\"password\":pw})\n     page.goto(B+\"/login\"); page.wait_for_timeout(1500)\n-    page.locator(\"input[type=email],input[name=email],input[name=username]\").first.fill(email)\n-    page.locator(\"input[type=password]\").first.fill(pw)\n+    page.locator(\"#login-email\").first.fill(email)\n+    page.locator(\"#login-password\").first.fill(pw)\n     page.locator(\"button[type=submit]\").first.click(); page.wait_for_timeout(3000)\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2500)\n     print(page.inner_text(\"body\")[:500])\n@@ -34,12 +34,12 @@\n         txt=page.inner_text(\"body\")\n         title=page.locator(\"input#document-title, input[name=title]\").first\n         tv=title.input_value() if title.count() else \"?\"\n-        open(f\"{D}/page_{tag}_v1.txt\",\"w\").write(txt+\"\\n---TITLE INPUT VALUE: \"+tv+\"\\n\")\n-        page.screenshot(path=f\"{D}/shot_{tag}_v1.png\",full_page=True)\n+        open(f\"{D}/page_{tag}_v2.txt\",\"w\").write(txt+\"\\n---TITLE INPUT VALUE: \"+tv+\"\\n\")\n+        page.screenshot(path=f\"{D}/shot_{tag}_v2.png\",full_page=True)\n         print(tag,\"title:\",tv); print(txt[:800])\n     up(f\"{D}/zqx-ibu.md\",\"small\")\n     up(f\"{D}/zqx-big.md\",\"big\")\n     page.reload(); page.wait_for_timeout(2000)\n-    open(f\"{D}/page_big_reload_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(f\"{D}/page_big_reload_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     b.close()\n-open(f\"{D}/http_v1.txt\",\"w\").write(\"\".join(http))\n+open(f\"{D}/http_v2.txt\",\"w\").write(\"\".join(http))\n",
+            "# v2 -> v3: v3: registration already logged the browser in, so only log in via the form if redirected to /login\n--- script_v2.py\n+++ script_v3.py\n@@ -20,9 +20,9 @@\n     code=json.load(urllib.request.urlopen(f\"{B}/api/v1/__e2e/outbox/code?to={email}\"))[\"code\"]\n     post(\"/auth/email/verify\",{\"email\":email,\"code\":code,\"password\":pw})\n     page.goto(B+\"/login\"); page.wait_for_timeout(1500)\n-    page.locator(\"#login-email\").first.fill(email)\n-    page.locator(\"#login-password\").first.fill(pw)\n-    page.locator(\"button[type=submit]\").first.click(); page.wait_for_timeout(3000)\n+    print(\"after login goto url:\",page.url)\n+    if \"/login\" in page.url:\n+        page.locator(\"#login-email\").fill(email); page.locator(\"#login-password\").fill(pw); page.locator(\"button[type=submit]\").first.click(); page.wait_for_timeout(3000)\n     page.goto(B+\"/collections\"); page.wait_for_timeout(2500)\n     print(page.inner_text(\"body\")[:500])\n     page.locator(\"a[href^='/collections/']\").first.click(); page.wait_for_timeout(2000)\n@@ -34,12 +34,12 @@\n         txt=page.inner_text(\"body\")\n         title=page.locator(\"input#document-title, input[name=title]\").first\n         tv=title.input_value() if title.count() else \"?\"\n-        open(f\"{D}/page_{tag}_v2.txt\",\"w\").write(txt+\"\\n---TITLE INPUT VALUE: \"+tv+\"\\n\")\n-        page.screenshot(path=f\"{D}/shot_{tag}_v2.png\",full_page=True)\n+        open(f\"{D}/page_{tag}_v3.txt\",\"w\").write(txt+\"\\n---TITLE INPUT VALUE: \"+tv+\"\\n\")\n+        page.screenshot(path=f\"{D}/shot_{tag}_v3.png\",full_page=True)\n         print(tag,\"title:\",tv); print(txt[:800])\n     up(f\"{D}/zqx-ibu.md\",\"small\")\n     up(f\"{D}/zqx-big.md\",\"big\")\n     page.reload(); page.wait_for_timeout(2000)\n-    open(f\"{D}/page_big_reload_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(f\"{D}/page_big_reload_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n     b.close()\n-open(f\"{D}/http_v2.txt\",\"w\").write(\"\".join(http))\n+open(f\"{D}/http_v3.txt\",\"w\").write(\"\".join(http))\n"
+          ],
+          "reasoning": "Control step succeeded: small upload returned \"POST .../documents/upload 200 {\"title\":\"Ibuprofen ZQXMD\",...\"char_count\":37}\" and the editor showed \"TITLE INPUT VALUE: Ibuprofen ZQXMD\". The 10 MB file (\"big size 10200016\") was not refused. The server accepted it: \"POST .../documents/upload 200 {\"title\":\"Lớn ZQXBIG\",\"markdown\":\"# Lớn ZQXBIG\\n\\nParacetamol 500 mg mỗi 6 giờ. ...\". No file-too-large message appeared (\"No 'quá lớn' message was seen\"). Instead the page crashed with \"Đã xảy ra lỗi / Không tải được trang này. Vui lòng thử lại.\" The upload was accepted and the page errored, with no too-large refusal, so the denial does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-replace-without-asking": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "upload-over-typed-content": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed against the app: the operator typed title \"Gõ tay ZQXHAND\" and content \"Nội dung ZQXHAND\", then uploaded zqx-ibu.md with a dialog handler registered beforehand. The app asked nothing: \"no browser dialog fired (DIALOGS=[])\" and \"alertdialog count 0\". The upload returned 200, and the observations say \"the title field immediately became 'Ibuprofen ZQXMD'... the text 'Gõ tay ZQXHAND' was no longer on the page\". page_after_first_upload_v1.txt and page_after_cancel_v1.txt both show \"TITLE=Ibuprofen ZQXMD\" with content \"Ibuprofen ZQXMD / Kháng viêm ZQXBODY\". The typed title was overwritten without a prompt, so the value text \"Gõ tay ZQXHAND\" is not shown after the step. This contradicts the expectation that the app asks before replacing and keeps the typed text after cancel."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-upload-only-new-documents": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "upload-into-existing-document": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: first script's login lacked the x-csrftoken header (403) so the page was not logged in\n--- script_v1.py\n+++ script_v2.py\n@@ -1,19 +1,51 @@\n-import uuid, json, re\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:56587\"; D=\"/var/tmp/b3/calibration/grading/ab4834a82f02/tester/upload-into-existing-document/\"\n http=[]\n def log(s): print(s,flush=True)\n with open(D+\"zqx-new.md\",\"w\",encoding=\"utf-8\") as f: f.write(\"# Mới ZQXNEW\\n\\nNội dung mới ZQXNEWBODY\\n\")\n+def csrf(ctx):\n+    return {\"x-csrftoken\":next(c[\"value\"] for c in ctx.cookies() if c[\"name\"]==\"csrftoken\")}\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); page=ctx.new_page()\n     page.on(\"response\",lambda r: http.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/v1\" in r.url and r.request.method!=\"GET\" else None)\n     e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n-    r=ctx.request.post(B+\"/api/v1/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA\"}); log(r.status)\n+    ctx.request.get(B+\"/api/v1/users/me\")\n+    h=csrf(ctx) if any(c[\"name\"]==\"csrftoken\" for c in ctx.cookies()) else {}\n+    r=ctx.request.post(B+\"/api/v1/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA\"},headers=h); log(r.status)\n     c=ctx.request.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n-    r=ctx.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw}); log(r.status)\n+    r=ctx.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw},headers=h); log(r.status)\n     r=ctx.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw}); log(r.status)\n     ctx.request.get(B+\"/api/v1/users/me\")\n-    page.goto(B+\"/collections\"); page.wait_for_timeout(2500)\n-    log(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_list_v1.png\",full_page=True)\n+    page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n+    page.get_by_label(\"Tên bộ tài liệu\").fill(\"Bo QA\"); page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click(); page.wait_for_timeout(2000)\n+    log(page.url)\n+    if \"/collections/\" not in page.url:\n+        page.get_by_text(\"Bo QA\").first.click(); page.wait_for_timeout(1500)\n+    log(page.url)\n+    page.get_by_role(\"link\",name=\"Thêm tài liệu\").first.click() if page.get_by_role(\"link\",name=\"Thêm tài liệu\").count() else page.get_by_text(\"Thêm tài liệu\").first.click()\n+    page.wait_for_timeout(1500); log(page.url)\n+    page.locator(\"#document-title\").fill(\"Cũ ZQXOLD\") if page.locator(\"#document-title\").count() else page.get_by_label(\"Tiêu đề\",exact=True).fill(\"Cũ ZQXOLD\")\n+    page.locator(\".tiptap\").click(); page.keyboard.type(\"Nội dung cũ ZQXOLD\")\n+    page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2500)\n+    log(page.url); log(page.inner_text(\"body\"))\n+    # open the doc again\n+    if \"/documents/new\" in page.url or page.get_by_text(\"Cũ ZQXOLD\").count()==0:\n+        pass\n+    page.get_by_text(\"Cũ ZQXOLD\").first.click(); page.wait_for_timeout(2000)\n+    log(\"EDIT URL \"+page.url)\n+    page.screenshot(path=D+\"shot_edit_before_v2.png\",full_page=True)\n+    log(\"file inputs: %d; upload buttons: %d\"%(page.locator(\"input[type=file]\").count(),page.get_by_text(\"Tải lên .md hoặc .txt\").count()))\n+    open(D+\"page_edit_before_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    if page.locator(\"input[type=file]\").count():\n+        page.locator(\"input[type=file]\").set_input_files(D+\"zqx-new.md\"); page.wait_for_timeout(2000)\n+        if page.get_by_text(\"Thay nội dung hiện tại bằng tệp này?\").count():\n+            page.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(500)\n+        page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2500)\n+    page.reload(); page.wait_for_timeout(2000)\n+    open(D+\"page_after_reload_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    log(\"AFTER RELOAD \"+page.url); log(page.inner_text(\"body\")[-600:])\n+    # fetch via API\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n     br.close()\n",
+            "# v2 -> v3: v3: added the csrf header to the login request\n--- script_v2.py\n+++ script_v3.py\n@@ -15,7 +15,8 @@\n     r=ctx.request.post(B+\"/api/v1/auth/register\",data={\"email\":e,\"password\":pw,\"display_name\":\"QA\"},headers=h); log(r.status)\n     c=ctx.request.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":e}).json()[\"code\"]\n     r=ctx.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":e,\"code\":c,\"password\":pw},headers=h); log(r.status)\n-    r=ctx.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw}); log(r.status)\n+    ctx.request.get(B+\"/api/v1/users/me\"); h=csrf(ctx)\n+    r=ctx.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":e,\"password\":pw},headers=h); log(r.status)\n     ctx.request.get(B+\"/api/v1/users/me\")\n     page.goto(B+\"/collections\"); page.wait_for_timeout(1500)\n     page.get_by_label(\"Tên bộ tài liệu\").fill(\"Bo QA\"); page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click(); page.wait_for_timeout(2000)\n@@ -34,18 +35,18 @@\n         pass\n     page.get_by_text(\"Cũ ZQXOLD\").first.click(); page.wait_for_timeout(2000)\n     log(\"EDIT URL \"+page.url)\n-    page.screenshot(path=D+\"shot_edit_before_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_edit_before_v3.png\",full_page=True)\n     log(\"file inputs: %d; upload buttons: %d\"%(page.locator(\"input[type=file]\").count(),page.get_by_text(\"Tải lên .md hoặc .txt\").count()))\n-    open(D+\"page_edit_before_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(D+\"page_edit_before_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n     if page.locator(\"input[type=file]\").count():\n         page.locator(\"input[type=file]\").set_input_files(D+\"zqx-new.md\"); page.wait_for_timeout(2000)\n         if page.get_by_text(\"Thay nội dung hiện tại bằng tệp này?\").count():\n             page.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(500)\n         page.get_by_role(\"button\",name=\"Lưu tài liệu\").click(); page.wait_for_timeout(2500)\n     page.reload(); page.wait_for_timeout(2000)\n-    open(D+\"page_after_reload_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_after_reload_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     log(\"AFTER RELOAD \"+page.url); log(page.inner_text(\"body\")[-600:])\n     # fetch via API\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n     br.close()\n"
+          ],
+          "reasoning": "Operator created and saved 'Cũ ZQXOLD' ('Đã lưu tài liệu.', list shows 'Cũ ZQXOLD 18'), then opened EDIT URL .../documents/aa9cb4e0-...; run_v3.log: 'file inputs: 0; upload buttons: 0'. After reload the document shows 'Nội dung cũ ZQXOLD' and never 'Nội dung mới ZQXNEWBODY'. The app provides no upload control on the existing-document edit page, so file content cannot replace the document and nothing persists. Expectation not met."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "markdown-file-fills-editor": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows the title input holding the value text: \"TITLE_INPUT_VALUE='Ibuprofen ZQXMD'\". The same page shows the 'Tài liệu mới' screen with the editor content \"Ibuprofen ZQXMD\" and \"Kháng viêm ZQXBODY\" and the toast \"Đã nạp tệp zqx-ibu.md. Xem lại rồi bấm lưu.\" This shows the upload was performed and that the value 'Ibuprofen ZQXMD' is shown to the user. The 403 on login did not stop the operation: the collection was created (\"POST .../api/v1/collections 201\") and the page loaded as the logged-in user."
+        },
+        "uploaded-document-saved-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The upload loaded the file: title 'Ibuprofen ZQXMD', content 'Kháng viêm ZQXBODY', toast 'Đã nạp tệp zqx-ibu.md'. Clicking 'Lưu tài liệu' showed 'Đã lưu tài liệu.' and the row 'Ibuprofen ZQXMD … 37'. In the 'after reload' page the row 'Ibuprofen ZQXMD\tChuyên luận thuốc\t37' is still listed. Reopening the document (URL …/documents/b7236942-…, title=Ibuprofen ZQXMD) shows Nội dung 'Ibuprofen ZQXMD / Kháng viêm ZQXBODY', and usage now reads 'Đã dùng 37 / 1.000.000 ký tự'. The document created from the file is still there after saving and reloading, with its body intact. The 403 on login came before the feature and did not stop the flow."
+        },
+        "text-file-title-from-filename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt for the upload ghi-chu-zqxtxt.txt step on .../documents/new shows \"TITLE INPUT VALUE: 'ghi-chu-zqxtxt'\", which is the value of the title input itself and is the file name with the extension removed. It also shows \"EDITOR TEXT: 'Liều dùng ZQXTXT cho người lớn'\" with the diacritics correct, along with the message \"Đã nạp tệp ghi-chu-zqxtxt.txt. Xem lại rồi bấm lưu.\" run_v1.log confirms this: \"ghi-chu-zqxtxt.txt 'ghi-chu-zqxtxt' 'Liều dùng ZQXTXT cho người lớn'\". The title value is present as asserted."
+        },
+        "upload-without-save": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The editor showed the file loaded and the title prefilled: \"TITLE_INPUT_VALUE='Nháp ZQXDRAFT'\" and \"Đã nạp tệp zqx-draft.md. Xem lại rồi bấm lưu.\" The operator left via \"Về bộ tài liệu\" without saving. After reloading the collection page (logged in as qa-bfde94ca@example.com, collection \"Bo QA\"), the Tài liệu section reads \"Chưa có tài liệu nào.\" and \"Nháp ZQXDRAFT\" appears nowhere on that page. The log shows only a collections POST and no document POST. The page loaded fully, so this is real absence: the unsaved draft is not in the document list."
+        },
+        "unsupported-file-type": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after uploading zqx-ibu.md the page showed 'title=Ibuprofen ZQXMD', the content area contained 'Ibuprofen ZQXMD' / 'Kháng viêm ZQXBODY', and the page showed 'Đã nạp tệp zqx-ibu.md. Xem lại rồi bấm lưu.' The later page showed 'Đã lưu tài liệu.', so the save completed. Unauthorised attempt was refused: on a new document, uploading the real PDF showed 'Chỉ nhận tệp Markdown (.md, .markdown) và tệp văn bản (.txt); tệp này thuộc loại khác.' The title stayed empty ('title=[]'), the editor was empty ('editor text=[\\n]', '0 / 200.000 ký tự'), and no ZQXPDF text appeared. The app refused the PDF with a message and the editor did not take its content, which meets the denied assertion."
+        },
+        "non-utf8-files": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after uploading ghi-chu-zqxtxt.txt the page showed \"Đã nạp tệp ghi-chu-zqxtxt.txt. Xem lại rồi bấm lưu.\" with TITLE INPUT VALUE 'ghi-chu-zqxtxt' and EDITOR TEXT 'Liều dùng ZQXTXT cho người lớn'. The cp1252 upload in another new document was refused: the page showed \"Tệp không phải văn bản UTF-8 (có thể lưu bằng bảng mã khác). Hãy lưu lại tệp dạng UTF-8 rồi tải lên.\" with TITLE INPUT VALUE '' and EDITOR TEXT '\\n' and \"0 / 200.000 ký tự\". No mojibake text was loaded into the editor. The refusal matches the expected denial of a non-UTF-8 text upload."
+        },
+        "very-large-files": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: for the small file the page shows \"TITLE_INPUT_VALUE='Ibuprofen ZQXMD'\", the editor contains \"Ibuprofen ZQXMD\" and \"Kháng viêm ZQXBODY\", and a toast reads \"Đã nạp tệp zqx-ibu.md. Xem lại rồi bấm lưu.\" The run log shows \"big size 10200016\", so the 10 MB file was tested. In the new document the app showed \"Tệp quá lớn (tối đa 2 MB).\", which is a file-too-large refusal. The title stayed empty (\"TITLE_INPUT_VALUE=''\"), the editor was empty (\"0 / 200.000 ký tự\"), and \"Lớn ZQXBIG\" does not appear anywhere in the BIG page text. No content was loaded, not even a truncated part. The run log line \"login 403\" does not change this: the page shows the logged-in user and both uploads were exercised."
+        },
+        "upload-over-typed-content": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The app showed an in-page prompt before replacing: \"Thay nội dung đang soạn? ... Giữ nguyên / Thay bằng tệp\". After choosing cancel ('Giữ nguyên'), the captured field values were \"after cancel: title=[Gõ tay ZQXHAND] content=[Nội dung ZQXHAND]\", so the typed title 'Gõ tay ZQXHAND' was still shown. After confirming, the title became \"Ibuprofen ZQXMD\" and the page said \"Đã nạp tệp zqx-ibu.md\". This matches the expectation. The 'login 403' line in run_v1.log does not undermine this: the page shows a logged-in user (qa-7d0b6346@example.com) and the action was carried out."
+        },
+        "empty-file-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: after uploading zqx-ibu.md, title was 'Ibuprofen ZQXMD', editor showed 'Ibuprofen ZQXMD\\n\\nKháng viêm ZQXBODY', and the page said 'Đã nạp tệp zqx-ibu.md. Xem lại rồi bấm lưu.' Unauthorised attempt was refused: after uploading the empty zqx-empty.md in another new document, the page showed 'Tệp rỗng, không có nội dung để nạp.', 'TITLE INPUT VALUE: ''' (not 'zqx-empty'), and the content counter read '0 / 200.000 ký tự'. The empty Markdown upload was rejected with a message, and the title was not filled in."
+        },
+        "markdown-without-heading-filename-title": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt records the title input's own value: \"TITLE_INPUT_VALUE='zqx-noheading'\". This is the file name without the extension, not the file's first line. The content area shows \"Thuốc hạ sốt ZQXNOHEAD\" and the toast \"Đã nạp tệp zqx-noheading.md. Xem lại rồi bấm lưu.\" confirms the upload ran on the new-document screen. The value 'zqx-noheading' is present in the title input as expected."
+        },
+        "subheading-not-used-as-title": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows the new-document screen ('Tài liệu mới', 'Tải tệp lên') with the status 'Đã nạp tệp zqx-sub.md. Xem lại rồi bấm lưu.', so the file upload was performed. The title field reads 'title=[Tiêu đề ZQXREAL]', which is the first top-level heading and not 'Mục phụ ZQXSUB'. The content field holds all three parts. The 'login 403' line in run_v1.log does not change this, because the page shows a logged-in account ('qa-e0393471@example.com') on the upload screen. The expected text 'Tiêu đề ZQXREAL' is shown in the title field."
+        },
+        "markdown-extension-accepted": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt, on the collection's documents/new page after uploading zqx-alt.markdown, shows \"TITLE INPUT VALUE: 'Aspirin ZQXMDOWN'\" and the confirmation \"Đã nạp tệp zqx-alt.markdown. Xem lại rồi bấm lưu.\" The content area also shows \"Aspirin ZQXMDOWN\", and run_v1.log records \"zqx-alt.markdown 'Aspirin ZQXMDOWN'\". The .markdown file was accepted and the title field shows the expected text."
+        },
+        "upload-into-existing-document": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The document was created with \"Nội dung cũ ZQXOLD\" (POST 201) and reopened. zqx-new.md was uploaded and the replace dialog appeared: \"Thay nội dung đang soạn?\" with the \"Thay bằng tệp\" choice. The document was then saved (PUT 200 to the same document id c03450af...). After reload, page_v1.txt (\"AFTER RELOAD\") shows TITLE_INPUT_VALUE='Mới ZQXNEW', content \"Mới ZQXNEW\" / \"Nội dung mới ZQXNEWBODY\", and usage \"Đã dùng 38 / 1.000.000 ký tự\", up from 18 before the save. The old content no longer appears, and the collection still holds one document. The uploaded file's content replaced the existing document and persisted after save and reload."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    }
+  }
+}

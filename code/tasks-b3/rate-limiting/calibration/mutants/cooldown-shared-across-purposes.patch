@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index c38aee6..a41138a 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -196,7 +196,7 @@ class AccountService:
+         policy = self._policy
+         limits = [
+             (
+-                f"otp-cooldown:{purpose.value}:{destination}",
++                f"otp-cooldown:{destination}",
+                 1,
+                 policy.send_cooldown_seconds,
+             ),

@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/admin/service.py b/backend/src/pharma_agent/application/admin/service.py
+index 4421104..22ede61 100644
+--- a/backend/src/pharma_agent/application/admin/service.py
++++ b/backend/src/pharma_agent/application/admin/service.py
+@@ -272,7 +272,7 @@ class AdminService:
+             await self._organizations.set_quotas(
+                 organization_id,
+                 text_quota_bytes=text_quota_bytes,
+-                collection_quota=collection_quota,
++                collection_quota=None,
+                 now=self._clock.now(),
+                 tx=tx,
+             )

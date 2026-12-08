@@ -1,0 +1,14 @@
+diff --git a/backend/src/pharma_agent/application/organizations/invitations.py b/backend/src/pharma_agent/application/organizations/invitations.py
+index 98c678a..ecb225a 100644
+--- a/backend/src/pharma_agent/application/organizations/invitations.py
++++ b/backend/src/pharma_agent/application/organizations/invitations.py
+@@ -372,6 +372,9 @@ class InvitationService:
+         )
+         if not policy.can_decide_invitation(actor, organization_id):
+             raise ForbiddenRole("only owners and editors reject invitations")
++        organization = await self._organization(actor, organization_id)
++        async with self._tx.begin() as tx:
++            invitation = await self._send(tx, actor, organization, invitation, "vi")
+         return await self._close(
+             actor,
+             invitation,

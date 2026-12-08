@@ -1,0 +1,636 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "224572136a8dd82b0a559e1aee6e824bd9455b178985e0cf5da339404dc041ec",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "change-email-with-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in (GET users/me 200) and opened Cài đặt. Under 'Tài khoản' the page shows only 'Email qa-68bd3253@example.com Đã xác minh'. The page inputs are display_name and three password fields, with no field or button to change the email. The API attempts 'POST /api/v1/account/email 404 NOT_FOUND' and 'POST /api/v1/account/email/change/request 404 NOT_FOUND' failed. The outbox holds only the registration code sent to the original address, so no code was sent to a new address a2. The settings page never shows a new email a2, because the email-change feature does not exist in the UI or the API."
+        },
+        "email-change-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's settings page and tried to change the email, but the app has no way to do it. The Tài khoản section shows only 'Email', 'qa-2c7d26cc@example.com', 'Đã xác minh', 'Phiên đăng nhập'. The buttons are only ['Q\\nQA\\n...', 'Toggle Sidebar', 'Lưu', 'Đổi mật khẩu', 'Tiếng Việt'], with no control to change the email. Requests to 'POST /api/v1/account/email/change -> 404' and 'POST /api/v1/account/email -> 404' returned NOT_FOUND. A later 'GET /users/me -> 200' still shows the original \"email\":\"qa-2c7d26cc@example.com\". Since there is no email-change page, control or endpoint, the email cannot be changed to a2, so a2 cannot still be shown after a reload."
+        },
+        "change-phone-with-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 script crashed: APIResponse has no .request attribute in my logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,15 +1,15 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7d8036438347/tester\")\n from common import *\n D=\"/var/tmp/b3/calibration/grading/7d8036438347/tester/change-phone-with-code/\"\n-with sync_playwright() as p, open(D+\"http_v1.txt\",\"w\") as f:\n+with sync_playwright() as p, open(D+\"http_v2.txt\",\"w\") as f:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n     email,pw,st=setup_user(page.request,\"a1\"); print(\"setup\",email,st)\n     print(\"login\",login(page,email,pw))\n-    t=settings_text(page,\"x\"); open(D+\"page_v1.txt\",\"w\").write(t); print(t)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t=settings_text(page,\"x\"); open(D+\"page_v2.txt\",\"w\").write(t); print(t)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     btns=page.eval_on_selector_all(\"button,a,input\",\"e=>e.map(x=>x.tagName+':'+(x.innerText||x.name||x.getAttribute('aria-label')||''))\")\n     f.write(\"controls on settings page: \"+repr(btns)+\"\\n\\n\")\n     probes(page,f,\"qa-new-\"+uniq()+\"@example.com\")\n-    page.reload(); page.wait_for_timeout(1500); open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\"))\n+    page.reload(); page.wait_for_timeout(1500); open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\"))\n     f.write(\"users/me: \"+page.request.get(BASE+\"/api/v1/users/me\").text()+\"\\n\")\n     b.close()\n"
+          ],
+          "reasoning": "The operator reached the settings page (page_v2.txt shows 'Cài đặt', 'Hồ sơ', 'Tài khoản', 'Email ... Đã xác minh', 'Phiên đăng nhập', 'Đổi mật khẩu', 'Ngôn ngữ và giao diện'). The page has no control for adding or changing a phone number and no code entry field; the controls list contains only display_name, password inputs and unlabeled inputs. The phone endpoints returned 404: 'POST /api/v1/account/phone -> 404 ... NOT_FOUND' and 'POST /api/v1/account/phone/change -> 404'. users/me still shows '\"phone_number\":null', and after a reload the settings page shows no phone number. The phone change feature does not exist in the app, so changing the number with a code sent to the new number could not succeed and no new number is shown. This is a fail."
+        },
+        "email-of-another-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened the settings page while logged in. The page shows the email only as static text: \"Email qa-05c051ac@example.com Đã xác minh\". The listed inputs are only display_name and three password fields (current_password, password, confirm), so there is no field or button for changing the email. API probes also found no email-change feature: \"POST /api/v1/account/email 404 ... NOT_FOUND\" and \"POST /api/v1/account/email/change/request 404 ... NOT_FOUND\". The feature the action depends on (entering another account's email into an email-change field) does not exist in the app. Under the rules, a missing page, control or endpoint is a fail, and a 404 because the feature does not exist is not a valid denial."
+        },
+        "phone-of-another-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The settings page shows only 'Email qa-1da9f158@example.com Đã xác minh', 'Phiên đăng nhập' and 'Đổi mật khẩu'. INPUTS lists only display_name, password fields and theme radios, so there is no phone-number field. 'POST /api/v1/account/phone -> 404 ... NOT_FOUND', and GET /users/me shows 'phone_number\":null'. The phone-change feature does not exist, so there was no refusal of changing to a number owned by another account. A 404 from a missing feature is a fail, not a denial."
+        },
+        "wrong-email-change-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 script crashed: APIResponse has no .request attribute in my logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,15 +1,15 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7d8036438347/tester\")\n from common import *\n D=\"/var/tmp/b3/calibration/grading/7d8036438347/tester/wrong-email-change-code/\"\n-with sync_playwright() as p, open(D+\"http_v1.txt\",\"w\") as f:\n+with sync_playwright() as p, open(D+\"http_v2.txt\",\"w\") as f:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n     email,pw,st=setup_user(page.request,\"a1\"); print(\"setup\",email,st)\n     print(\"login\",login(page,email,pw))\n-    t=settings_text(page,\"x\"); open(D+\"page_v1.txt\",\"w\").write(t); print(t)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t=settings_text(page,\"x\"); open(D+\"page_v2.txt\",\"w\").write(t); print(t)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     btns=page.eval_on_selector_all(\"button,a,input\",\"e=>e.map(x=>x.tagName+':'+(x.innerText||x.name||x.getAttribute('aria-label')||''))\")\n     f.write(\"controls on settings page: \"+repr(btns)+\"\\n\\n\")\n     probes(page,f,\"qa-new-\"+uniq()+\"@example.com\")\n-    page.reload(); page.wait_for_timeout(1500); open(D+\"page_v1.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\"))\n+    page.reload(); page.wait_for_timeout(1500); open(D+\"page_v2.txt\",\"a\").write(\"\\n--- after reload ---\\n\"+page.inner_text(\"body\"))\n     f.write(\"users/me: \"+page.request.get(BASE+\"/api/v1/users/me\").text()+\"\\n\")\n     b.close()\n"
+          ],
+          "reasoning": "The operator reached the settings page, so the app was operable. The page shows only 'Hồ sơ', 'Tài khoản' (with 'Email qa-a1-2f02bd76@example.com Đã xác minh'), 'Đổi mật khẩu' and 'Ngôn ngữ và giao diện'. The list of controls has no field or button for changing the email and no field for entering a code. Every email-change endpoint the operator tried returned 404: 'POST /api/v1/account/email/change -> 404' and 'POST /api/v1/account/email -> 404', each with body 'Not found'. 'PATCH /users/me' with {email} returned 422. Because the app has no email-change request or code-verification flow, the action (request a change to a2, enter a wrong code, log out, log back in with a1) cannot be carried out. The evidence also never shows a logout followed by a successful login with a1. The run log shows 'login 403'. A missing feature or control counts as a fail, so the assertion does not hold."
+        },
+        "sign-in-with-new-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings and attempted the email change against the app, but the precondition could not be met. The page's only inputs are \"display_name\" and three password fields. The \"Tài khoản\" section only displays \"Email qa-3d9bbe24@example.com · Đã xác minh\", with no control to change it. The API attempts were also rejected: \"POST /api/v1/account/email 404 NOT_FOUND\" and \"POST /api/v1/account/email/change/request 404 NOT_FOUND\". \"PATCH /api/v1/users/me\" with an email field returned \"422 VALIDATION_ERROR\". The outbox holds only the registration verification email, so the email was never changed to a2 and login with a new email was never possible. Because the app has no page, control or endpoint for changing the email, the operation 'đăng nhập bằng email mới sau khi đổi' cannot succeed."
+        },
+        "sign-in-with-old-email": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator registered and verified a user and opened /settings. The account section shows only 'Email qa-48d54527@example.com Đã xác minh' and 'Phiên đăng nhập'. The buttons are only ['…', 'Toggle Sidebar', 'Lưu', 'Đổi mật khẩu', 'Tiếng Việt'], so there is no control for changing the email. API probes returned 'POST /api/v1/account/email/change -> 404', 'POST /api/v1/account/email -> 404', and 'PATCH /api/v1/users/me -> 422'. Afterwards, 'GET /users/me -> 200' still shows the original email. The change from a1 to a2 could not be carried out because the app has no email-change feature, so the later login with the old email cannot show a meaningful refusal. A 404 because the feature does not exist counts as a fail, not a denial."
+        },
+        "code-used-by-another-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 logging helper crashed (no .request on APIResponse)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7d8036438347/tester\")\n from common import *\n D=\"/var/tmp/b3/calibration/grading/7d8036438347/tester/code-used-by-another-account/\"\n-with sync_playwright() as p, open(D+\"http_v1.txt\",\"w\") as f:\n+with sync_playwright() as p, open(D+\"http_v2.txt\",\"w\") as f:\n     b=p.chromium.launch(); page=b.new_context().new_page()\n     e,pw,_=setup_user(page.request,\"B\"); login(page,e,pw)\n     a2=\"qa-a2-\"+uniq()+\"@example.com\"\n",
+            "# v2 -> v3: v3: added navigation to /settings and login status print after B appeared unauthenticated\n--- script_v2.py\n+++ script_v3.py\n@@ -1,9 +1,9 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7d8036438347/tester\")\n from common import *\n D=\"/var/tmp/b3/calibration/grading/7d8036438347/tester/code-used-by-another-account/\"\n-with sync_playwright() as p, open(D+\"http_v2.txt\",\"w\") as f:\n+with sync_playwright() as p, open(D+\"http_v3.txt\",\"w\") as f:\n     b=p.chromium.launch(); page=b.new_context().new_page()\n-    e,pw,_=setup_user(page.request,\"B\"); login(page,e,pw)\n+    e,pw,st=setup_user(page.request,\"B\"); print(\"setup\",st); print(\"login\",login(page,e,pw)); page.goto(BASE+\"/settings\"); page.wait_for_timeout(1500)\n     a2=\"qa-a2-\"+uniq()+\"@example.com\"\n     probes(page,f,a2)\n     f.write(\"users/me B: \"+page.request.get(BASE+\"/api/v1/users/me\").text()+\"\\n\")\n",
+            "# v3 -> v4: v4: B's email used an uppercase tag so verification returned 422; changed to lowercase\n--- script_v3.py\n+++ script_v4.py\n@@ -1,9 +1,9 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/7d8036438347/tester\")\n from common import *\n D=\"/var/tmp/b3/calibration/grading/7d8036438347/tester/code-used-by-another-account/\"\n-with sync_playwright() as p, open(D+\"http_v3.txt\",\"w\") as f:\n+with sync_playwright() as p, open(D+\"http_v4.txt\",\"w\") as f:\n     b=p.chromium.launch(); page=b.new_context().new_page()\n-    e,pw,st=setup_user(page.request,\"B\"); print(\"setup\",st); print(\"login\",login(page,e,pw)); page.goto(BASE+\"/settings\"); page.wait_for_timeout(1500)\n+    e,pw,st=setup_user(page.request,\"b\"); print(\"setup\",st); print(\"login\",login(page,e,pw)); page.goto(BASE+\"/settings\"); page.wait_for_timeout(1500)\n     a2=\"qa-a2-\"+uniq()+\"@example.com\"\n     probes(page,f,a2)\n     f.write(\"users/me B: \"+page.request.get(BASE+\"/api/v1/users/me\").text()+\"\\n\")\n"
+          ],
+          "reasoning": "The operator tried to have A request an email change to a2 against the app, and every attempt got a 404: \"POST /api/v1/account/email/change -> 404 ... \\\"code\\\":\\\"NOT_FOUND\\\"\" and \"POST /api/v1/account/email -> 404\". The phone variants also returned 404. PATCH /users/me returned 401 in v2 and v3, and 422 (\"display_name ... Field required\") in v4. The observations say: \"Không có endpoint xác nhận đổi email nên không thể gửi mã của A\" (there is no confirm-email-change endpoint, so A's code could not be sent). The authorised control step never succeeded: A's change request was never accepted and no code was sent to a2. B's confirm-with-A's-code request therefore never happened, and no refusal was ever observed. B's email being unchanged (\"email\":\"qa-b-566c5650@example.com\") only shows the change feature was missing. It does not show B was refused. A 404 'not found' because the feature is absent counts as a fail, not a denial."
+        },
+        "old-email-gets-change-notice": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's Cài đặt page. Under \"Tài khoản\" it shows only \"Email qa-5ab080cc@example.com Đã xác minh\" and \"Phiên đăng nhập\". The listed inputs are display_name and three password fields; there is no control for changing the email. The email-change endpoints the operator tried returned 404 NOT_FOUND (\"POST /api/v1/account/email 404\", \"POST /api/v1/account/email/change/request 404\"). The a1 outbox holds only the registration verification email (\"Mã xác minh email ViPharmind\"), with no email-changed notice and no a2 address. The app has no email-change control or endpoint, so the change could not succeed and the notice containing a2 is not shown."
+        },
+        "code-sent-only-to-new-address": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings and the Tài khoản section shows only 'Email', 'qa-185dd3f3@example.com', 'Đã xác minh' and 'Phiên đăng nhập'. BUTTONS: ['...', 'Toggle Sidebar', 'Lưu', 'Đổi mật khẩu', 'Tiếng Việt']. There is no control to change the email and no field to enter a code. API attempts also failed: 'POST /api/v1/account/email/change -> 404 NOT_FOUND', 'POST /api/v1/account/email -> 404', and 'PATCH /api/v1/users/me -> 422'. No email-change request could be made, so a2 never got a code and the check on a1's inbox cannot apply. The app has no such page, control or endpoint, which counts as a fail."
+        },
+        "current-email-entered-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator signed in and opened Cài đặt (page_v1.txt shows the 'Tài khoản' section with only 'Email / qa-0f657cac@example.com / Đã xác minh', then 'Phiên đăng nhập' and 'Đổi mật khẩu'). run_v1.log lists the only buttons as ['Q QA ...', 'Toggle Sidebar', 'Lưu', 'Đổi mật khẩu', 'Tiếng Việt'], so there is no control to change the email. observations.txt: 'No control or input for changing email was present ... no email-change endpoint was found.' The control step (request a change to a3 and see a code sent to a3) could not happen, because the app has no email-change feature. A refusal of a change to the current email therefore cannot be shown. A missing feature counts as a fail, not as a denial."
+        },
+        "foreign-phone-number-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened Cài đặt as a logged-in user. The page lists only \"Hồ sơ\", \"Tài khoản\" (Email, \"Phiên đăng nhập\"), \"Đổi mật khẩu\" and \"Ngôn ngữ và giao diện\", and its inputs are only display_name and three password fields. There is no phone-number section. The phone endpoints all return not-found: \"POST /api/v1/account/phone/request 404 ... NOT_FOUND\" and \"POST /api/v1/account/phone 404 ... NOT_FOUND\". The outbox holds only the registration email, so no code was sent to a Vietnamese number. The authorised control step (a valid VN number receives a code) never succeeded because the feature does not exist. The foreign-number attempt was not refused with an error message; it simply could not be made. A missing feature or a 404 is a fail, not a denial."
+        },
+        "retry-after-wrong-change-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Settings page Tài khoản section shows only 'Email qa-bc136bc1@example.com Đã xác minh' and 'Phiên đăng nhập'; BUTTONS are only 'Lưu', 'Đổi mật khẩu', 'Tiếng Việt' with no email-change control or code field. API attempts 'POST /api/v1/account/email/change -> 404 NOT_FOUND' and 'POST /api/v1/account/email -> 404'; GET /users/me still shows the original email. The email-change-with-code feature does not exist, so re-entering the correct code after a wrong one cannot succeed and a2 is never shown, so the 'allowed' assertion does not hold."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "change-email-with-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log shows the code step for the new address: \"Chúng tôi đã gửi mã 6 số tới qa-c9c71489-new@example.com.\" The HTTP log shows \"POST /api/v1/account/email 202\" and then \"POST /api/v1/account/email/confirm 200\". After confirming, page_v1.txt shows under Tài khoản > Email: \"qa-c9c71489-new@example.com\" with \"Đã xác minh\" and the toast \"Đã cập nhật email.\" After reload the settings page still shows \"qa-c9c71489-new@example.com\", now in the sidebar too. The new email a2 is visible on the settings page, so the assertion holds."
+        },
+        "email-change-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The email change completed: http_v1.txt shows \"POST /api/v1/account/email/confirm 200\", and page_v1.txt AFTER CHANGE shows \"Email qa-7710ceef-a2@example.com Đã xác minh\" with \"Đã cập nhật email.\" After the reload, page_v1.txt AFTER RELOAD still shows \"Email qa-7710ceef-a2@example.com Đã xác minh\" in the account settings. The user menu now also shows \"qa-7710ceef-a2@example.com\", and a1 no longer appears. The new email a2 persists after the reload."
+        },
+        "change-phone-with-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: import path of helper module was wrong\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n-import sys; sys.path.insert(0,\"..\")\n-from qa_helpers import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/61beb913ae2d/tester\")\n+from h_four_items_helper import *\n from playwright.sync_api import sync_playwright\n D=\"change-phone-with-code/\"\n with sync_playwright() as p:\n@@ -13,12 +13,12 @@\n     page.fill(\"#phone-new\",phone); page.get_by_role(\"button\",name=\"Gửi mã\").click()\n     page.wait_for_timeout(1500)\n     code=jget(\"/api/v1/__e2e/outbox/code?to=\"+e164); print(phone,e164,code)\n-    page.screenshot(path=D+\"shot_step_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_step_v2.png\",full_page=True)\n     fill_code(page,code[1][\"code\"]); page.get_by_role(\"button\",name=\"Xác nhận\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+page.inner_text(\"body\"))\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log))\n",
+            "# v2 -> v3: the + in the E.164 outbox query was not URL-encoded\n--- script_v2.py\n+++ script_v3.py\n@@ -12,13 +12,13 @@\n     phone=\"09\"+str(uuid.uuid4().int)[:8]; e164=\"+84\"+phone[1:]\n     page.fill(\"#phone-new\",phone); page.get_by_role(\"button\",name=\"Gửi mã\").click()\n     page.wait_for_timeout(1500)\n-    code=jget(\"/api/v1/__e2e/outbox/code?to=\"+e164); print(phone,e164,code)\n-    page.screenshot(path=D+\"shot_step_v2.png\",full_page=True)\n+    code=code_for(e164); print(phone,e164,code)\n+    page.screenshot(path=D+\"shot_step_v3.png\",full_page=True)\n     fill_code(page,code[1][\"code\"]); page.get_by_role(\"button\",name=\"Xác nhận\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+page.inner_text(\"body\"))\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "In the final run (v3), the operator added the Vietnamese mobile number 0911646871. `POST /api/v1/account/phone` returned 202. The operator then read the code from the outbox (run_v3.log: \"(200, {'code': '491316'})\") and confirmed it: `POST /api/v1/account/phone/confirm 200`. page_v3.txt shows the toast \"Đã cập nhật số điện thoại.\" and the Số điện thoại section shows \"+84911646871\" with \"Đã xác minh\" and \"Đổi số điện thoại\". The same number still appears after ---RELOAD---. So the phone change with a code sent to the new number succeeded, and the new number appears in account settings. The v1 and v2 runs failed because of the operator's own script bugs, not the app."
+        },
+        "email-of-another-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator, logged in as A, entered B's email (qa-7433ef7b-b@example.com) in \"Email mới\" and submitted. The request \"POST /api/v1/account/email\" returned \"409 ... \\\"detail\\\":\\\"this email belongs to another account\\\",\\\"code\\\":\\\"EMAIL_ALREADY_USED\\\"\". The page then showed the inline message \"Email này đã thuộc tài khoản khác.\" B's outbox held only B's own registration verification email, so no code was sent. After reload, Settings still showed A's original email \"qa-be3e6e3b@example.com\" with \"Đã xác minh\". A later /users/me call also returned \"email\":\"qa-be3e6e3b@example.com\". A's earlier /users/me calls before the change attempt confirm A was authenticated and working normally. The attempt to change to an email already owned by another account was refused and A's email did not change."
+        },
+        "phone-of-another-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 hit the phone-code rate limit because B had just requested the same number; v2 waits 65 s after setting up B\n--- script_v1.py\n+++ script_v2.py\n@@ -9,6 +9,7 @@\n out=[]\n r=call(\"POST\",\"/api/v1/account/phone\",{\"phone\":ph},cookies=ck,csrf=H()); out.append((\"B request phone \"+ph,r[0],r[1]))\n r=call(\"POST\",\"/api/v1/account/phone/confirm\",{\"phone\":ph,\"code\":code(ph)},cookies=ck,csrf=H()); out.append((\"B confirm\",r[0],r[1]))\n+import time; time.sleep(65)\n with sync_playwright() as p:\n     br=p.chromium.launch(); pg=br.new_page(); log=[]\n     pg.on(\"response\",lambda r: log.append(f\"{r.request.method} {r.url} {r.status} {r.text() if r.request.method!='GET' else ''}\") if \"/api/v1/\" in r.url and r.request.method!=\"GET\" else None)\n@@ -19,9 +20,9 @@\n     pg.get_by_label(\"Số điện thoại mới\").fill(ph)\n     pg.get_by_role(\"button\",name=\"Gửi mã\").click()\n     pg.wait_for_timeout(2500)\n-    open(D+\"/page_v1.txt\",\"w\").write(\"BEFORE:\\n\"+before+\"\\n\\nAFTER SUBMIT:\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"BEFORE:\\n\"+before+\"\\n\\nAFTER SUBMIT:\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_selector(\"text=Tài khoản\"); pg.wait_for_timeout(1500)\n-    open(D+\"/page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+pg.inner_text(\"body\"))\n+    open(D+\"/page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+pg.inner_text(\"body\"))\n     me=call(\"GET\",\"/api/v1/users/me\",cookies=api_login(a,pw))\n-    open(D+\"/http_v1.txt\",\"w\").write(\"\\n\".join(map(str,out))+\"\\nUI:\\n\"+\"\\n\".join(log)+f\"\\nphone={ph} a={a} b={b}\\nGET users/me(A): {me[0]} {me[1]}\\n\")\n+    open(D+\"/http_v2.txt\",\"w\").write(\"\\n\".join(map(str,out))+\"\\nUI:\\n\"+\"\\n\".join(log)+f\"\\nphone={ph} a={a} b={b}\\nGET users/me(A): {me[0]} {me[1]}\\n\")\n"
+          ],
+          "reasoning": "B was given +84902183126 ('B confirm', 200, phone_number +84902183126). A submitted the same number through the UI and got POST /api/v1/account/phone 409 'this phone number belongs to another account' (PHONE_ALREADY_USED). The page showed 'Số điện thoại này đã thuộc tài khoản khác.' After reload A still showed 'Chưa có số điện thoại' and GET users/me(A) returned phone_number null. The change to a number owned by another account was refused and did not happen."
+        },
+        "wrong-email-change-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: login label selector matched two elements\n--- script_v1.py\n+++ script_v2.py\n@@ -21,16 +21,16 @@\n     print(\"real\",real,\"wrong\",wrong)\n     fill_code(page,wrong); page.get_by_role(\"button\",name=\"Xác nhận\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     # logout via UI menu fallback to API\n     page.request.post(BASE+\"/api/v1/auth/cookie/logout\",headers=csrf(page))\n     page.goto(BASE+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---LOGIN PAGE---\\n\"+page.inner_text(\"body\"))\n-    page.get_by_label(\"Email\").fill(a1); page.get_by_label(\"Mật khẩu\").fill(pw)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---LOGIN PAGE---\\n\"+page.inner_text(\"body\"))\n+    page.fill(\"#login-email\",a1); page.fill(\"input[type=password]\",pw)\n     page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n     page.wait_for_timeout(3000)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---AFTER LOGIN a1---\\nURL \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_login_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---AFTER LOGIN a1---\\nURL \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_login_v2.png\",full_page=True)\n     me=page.request.get(BASE+\"/api/v1/users/me\"); log.append(f\"GET /users/me {me.status} {me.text()}\")\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n",
+            "# v2 -> v3: added wait after a transient timeout finding the Đổi email button\n--- script_v2.py\n+++ script_v3.py\n@@ -14,23 +14,23 @@\n     a1=f\"qa-{uid()}@example.com\"; a2=f\"qa-{uid()}@example.com\"; pw=\"mat-khau-test-123\"\n     register(page,a1); page.request.get(BASE+\"/api/v1/users/me\")\n     page.goto(BASE+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    page.get_by_role(\"button\",name=\"Đổi email\").click()\n+    page.wait_for_timeout(1500); print(page.url); page.get_by_role(\"button\",name=\"Đổi email\").click(timeout=60000)\n     page.fill(\"#email-new\",a2); page.get_by_role(\"button\",name=\"Gửi mã\").click()\n     page.wait_for_selector(\"#email-change-code\")\n     real=code_for(a2)[1][\"code\"]; wrong=\"000000\" if real!=\"000000\" else \"111111\"\n     print(\"real\",real,\"wrong\",wrong)\n     fill_code(page,wrong); page.get_by_role(\"button\",name=\"Xác nhận\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"page_v2.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     # logout via UI menu fallback to API\n     page.request.post(BASE+\"/api/v1/auth/cookie/logout\",headers=csrf(page))\n     page.goto(BASE+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n---LOGIN PAGE---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n---LOGIN PAGE---\\n\"+page.inner_text(\"body\"))\n     page.fill(\"#login-email\",a1); page.fill(\"input[type=password]\",pw)\n     page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n     page.wait_for_timeout(3000)\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n---AFTER LOGIN a1---\\nURL \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_login_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n---AFTER LOGIN a1---\\nURL \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_login_v3.png\",full_page=True)\n     me=page.request.get(BASE+\"/api/v1/users/me\"); log.append(f\"GET /users/me {me.status} {me.text()}\")\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); print(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "In v3 the operator requested the change to a2 (\"POST /api/v1/account/email 202\", page: \"Chúng tôi đã gửi mã 6 số tới qa-b020e5d4@example.com.\"). The wrong code 000000 was refused (\"POST /api/v1/account/email/confirm 400 ... OTP_INVALID\", page: \"Mã không đúng hoặc đã hết hạn.\"). After logout, logging in through the UI form with a1 and the password succeeded (\"POST /auth/cookie/login 204\", redirected to \"URL http://127.0.0.1:59897/chat\", sidebar shows \"qa-83289dca@example.com\"). GET /users/me returned 200 with \"email\":\"qa-83289dca@example.com\", so the email is still a1. The wrong code was refused and login with the old email a1 was allowed. The v1 and v2 failures were the operator's own script locator issues and were superseded by v3."
+        },
+        "sign-in-with-new-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 timed out in wait_for_url after relogin; switched to recording page state instead of waiting for URL\n--- script_v1.py\n+++ script_v2.py\n@@ -6,18 +6,26 @@\n out=[]\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n-    page.on(\"response\",lambda r: out.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n+    def rec(r):\n+        if \"/api/\" in r.url and r.request.method!=\"GET\":\n+            try: t=r.text()\n+            except Exception: t=\"\"\n+            out.append(f\"{r.request.method} {r.url} {r.status} {t}\")\n+    page.on(\"response\",rec)\n     make_user(ctx.request,a1); ui_login(page,a1)\n     change_email(page,a2); page.wait_for_timeout(1500); enter_code(page,code(a2)); page.wait_for_timeout(2000)\n     print(\"after change:\", \"Đã cập nhật email\" in page.inner_text(\"body\"))\n     page.get_by_role(\"button\",name=\"Menu tài khoản\").click()\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); print(\"url after logout\", page.url)\n-    ui_login(page,a2); page.wait_for_timeout(2000)\n+    page.goto(B+\"/login\")\n+    page.get_by_label(\"Email\").fill(a2); page.get_by_label(\"Mật khẩu\").fill(\"Matkhau-test-123\")\n+    page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n+    page.wait_for_timeout(4000)\n     print(\"url after login\", page.url)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---SETTINGS---\\n\"+page.inner_text(\"body\"))\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(out)); print(a1,a2)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---SETTINGS URL \"+page.url+\"---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(out)); print(a1,a2)\n     b.close()\n",
+            "# v2 -> v3: v2 relogin form not filled because label 'Email' matched two elements; added wait for page load\n--- script_v2.py\n+++ script_v3.py\n@@ -18,14 +18,14 @@\n     page.get_by_role(\"button\",name=\"Menu tài khoản\").click()\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); print(\"url after logout\", page.url)\n-    page.goto(B+\"/login\")\n+    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(1000)\n     page.get_by_label(\"Email\").fill(a2); page.get_by_label(\"Mật khẩu\").fill(\"Matkhau-test-123\")\n     page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n     page.wait_for_timeout(4000)\n     print(\"url after login\", page.url)\n-    open(D+\"page_v2.txt\",\"w\").write(\"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n---SETTINGS URL \"+page.url+\"---\\n\"+page.inner_text(\"body\"))\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(out)); print(a1,a2)\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n---SETTINGS URL \"+page.url+\"---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(out)); print(a1,a2)\n     b.close()\n",
+            "# v3 -> v4: v3 strict-mode violation on get_by_label('Email'); used #login-email and input[type=password]\n--- script_v3.py\n+++ script_v4.py\n@@ -19,13 +19,13 @@\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); print(\"url after logout\", page.url)\n     page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(1000)\n-    page.get_by_label(\"Email\").fill(a2); page.get_by_label(\"Mật khẩu\").fill(\"Matkhau-test-123\")\n+    page.locator(\"#login-email\").fill(a2); page.locator(\"input[type=password]\").fill(\"Matkhau-test-123\")\n     page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click()\n     page.wait_for_timeout(4000)\n     print(\"url after login\", page.url)\n-    open(D+\"page_v3.txt\",\"w\").write(\"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(\"URL: \"+page.url+\"\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"page_v3.txt\",\"a\").write(\"\\n---SETTINGS URL \"+page.url+\"---\\n\"+page.inner_text(\"body\"))\n-    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(out)); print(a1,a2)\n+    open(D+\"page_v4.txt\",\"a\").write(\"\\n---SETTINGS URL \"+page.url+\"---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"http_v4.txt\",\"w\").write(\"\\n\".join(out)); print(a1,a2)\n     b.close()\n"
+          ],
+          "reasoning": "In the final run (v4), email was changed to a2: \"POST /api/v1/account/email/confirm 200 {...\\\"email\\\":\\\"qa-c02b7e0c-new@example.com\\\"...}\". The user then logged out: \"POST /api/v1/auth/cookie/logout 204\", \"url after logout http://127.0.0.1:59897/login?next=%2Fsettings\". Logging in again with the new email succeeded: \"POST /api/v1/auth/cookie/login 204\", \"url after login http://127.0.0.1:59897/chat\". page_v4 shows the authenticated app with the sidebar (\"Trò chuyện\", \"Tổ chức\") and the account email \"qa-c02b7e0c-new@example.com\", and /settings shows \"Email qa-c02b7e0c-new@example.com Đã xác minh\". So login with the new email and old password was allowed. Earlier failures (v1 timeout, v2 invalid-email form state, v3 strict-mode locator error) came from the operator's form-filling, not from the app refusing the login."
+        },
+        "sign-in-with-old-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The authorised control step succeeded: login as a1 returned 'POST /api/v1/auth/cookie/login 204', the email change completed with 'POST /api/v1/account/email 202' and '/account/email/confirm 200' (the response email is 'qa-bfca6c3a-a2@example.com'), and logout returned 204. The login attempt with the old email a1 was then refused: 'POST /api/v1/auth/cookie/login 400 {...\"code\":\"LOGIN_BAD_CREDENTIALS\"}'. The page stayed on /login and showed 'Email hoặc mật khẩu không đúng.' Login with the old email after the change was denied, as the assertion expects."
+        },
+        "code-used-by-another-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step worked: A's request to change email to a2 succeeded, `POST /api/v1/account/email {\"email\": \"qa-48186176@example.com\"} -> 202`, and the code was sent to a2 (`code sent to a2: 807902`). The cross-user attempt was refused: per the observations, B, logged in, sent `POST /api/v1/account/email/confirm` with email a2 and that code and got `-> 400 {... \"detail\":\"the code is invalid or has expired\",\"code\":\"OTP_INVALID\"}`. B's email did not change: `B GET /users/me -> 200 {... \"email\":\"qa-c1ae12b9@example.com\" ...}` is still b1, not a2. A's email also stayed a1 (`qa-0371169d@example.com`). B's attempt to use A's code to change B's own email was denied, as expected."
+        },
+        "old-email-gets-change-notice": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The email change was carried out: the settings page shows 'Email qa-641439d1-new@example.com Đã xác minh' and 'Đã cập nhật email.' a1's outbox (GET messages?to=a1 -> 200) contains a message with subject 'Email ViPharmind của bạn đã được đổi' and text 'Email đăng nhập ViPharmind của bạn vừa được đổi sang qa-641439d1-new@example.com.' That text names the new address a2 (qa-641439d1-new@example.com), so a1 received the change notice with a2 in it."
+        },
+        "code-sent-only-to-new-address": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator performed the change request: the page shows \"Chúng tôi đã gửi mã 6 số tới qa-bf73cfdb-a2@example.com.\" The control step held: a2 received \"Xác nhận email mới cho ViPharmind\" with \"Mã của bạn là 228359\". a1's inbox had 1 message before the request and still 1 after: \"new a1 messages: []\", \"code 228359 found in any new a1 message: False\". a1's only message is the earlier registration code 707051. The code 228359 is absent from everything sent to a1."
+        },
+        "current-email-entered-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used a wrong login field selector; v2 uses #login-email and #login-password\n--- script_v1.py\n+++ script_v2.py\n@@ -11,8 +11,8 @@\n     x=r.post(B+\"/api/v1/auth/register\",data={\"email\":a1,\"password\":pw,\"display_name\":\"QA\"});out.append(f\"register {x.status}\")\n     code=g(\"/api/v1/__e2e/outbox/code?to=\"+a1)[\"code\"]\n     x=r.post(B+\"/api/v1/auth/email/verify\",data={\"email\":a1,\"code\":code,\"password\":pw});out.append(f\"verify {x.status}\")\n-    pg.goto(B+\"/login\");pg.wait_for_timeout(1500)\n-    pg.fill(\"input[type=email],input[name=email]\",a1);pg.fill(\"input[type=password]\",pw)\n+    pg.goto(B+\"/login\");pg.wait_for_selector(\"#login-email\");out.append(\"login ok\")\n+    pg.fill(\"#login-email\",a1);pg.fill(\"#login-password\",pw)\n     pg.click(\"button[type=submit]\");pg.wait_for_timeout(2500)\n     def msgs(t):\n         try: return g(\"/api/v1/__e2e/outbox/messages?to=\"+t)\n"
+          ],
+          "reasoning": "The control step succeeded. Changing to a3 returned \"POST .../api/v1/account/email 202\", the page showed \"Chúng tôi đã gửi mã 6 số tới qa-65d0e046-new@example.com.\", and the a3 outbox received \"Xác nhận email mới cho ViPharmind\". After \"RELOADED\", A asked to change to a1 itself. The server returned \"422 ... \\\"detail\\\":\\\"this is already your email\\\"\". The page then showed the form with \"Email mới\", the error \"Dữ liệu gửi lên không hợp lệ.\" and the buttons \"Gửi mã\"/\"Huỷ\". There was no \"Mã xác minh\" code-entry step. The a1 outbox count was \"a1 msgs before: 1\" and \"a1 msgs after: 1\", and the only message is the original registration mail (\"Mã xác minh email ViPharmind\"). So the request was refused, A saw an error message (a generic one is allowed), A did not move on to code entry, and a1 got no new code mail."
+        },
+        "foreign-phone-number-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: POST /api/v1/account/phone {\"phone\":\"+84916982607\"} returned 202, page showed \"Chúng tôi đã gửi mã 6 số qua SMS tới +84916982607.\" and outbox held the SMS \"ViPharmind: ma xac minh cua ban la 794557...\". After reload, the foreign number attempt: POST {\"phone\":\"+16502530000\"} returned 422 PHONE_COUNTRY_NOT_ALLOWED. The page showed the error \"Hiện chỉ hỗ trợ số điện thoại Việt Nam.\" and the outbox for +16502530000 was '[]'. After a reload the Settings page showed \"Chưa có số điện thoại\" and /users/me had phone_number null, so the phone number did not change. The change to a foreign number was refused with an error message and no SMS was sent."
+        },
+        "retry-after-wrong-change-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The wrong code 000000 got `POST /api/v1/account/email/confirm 400 ... \"code\":\"OTP_INVALID\"`, and the page showed \"Mã không đúng hoặc đã hết hạn.\" with the code step still on screen. No new code was requested. The original code 220795 then got `POST /api/v1/account/email/confirm 200 {... \"email\":\"qa-cc24fa97-a2@example.com\" ...}`. The page after the correct code shows Email \"qa-cc24fa97-a2@example.com\", \"Đã xác minh\" and \"Đã cập nhật email.\", and after reload Settings still shows qa-cc24fa97-a2@example.com. The wrong code was rejected and the later correct code succeeded, so the operation was allowed."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-code-also-sent-to-old-email": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "code-sent-only-to-new-address": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login form selectors timed out (context already signed in, /login redirected to /chat)\n--- script_v1.py\n+++ script_v2.py\n@@ -27,15 +27,15 @@\n     before=get(\"/__e2e/outbox/messages\",to=a1)\n     page.on(\"response\",lambda r: log(f\"RESP {r.request.method} {r.url} -> {r.status}\") if \"/api/v1/account\" in r.url else None)\n     page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    page.fill('input[type=email]',a1); page.fill('input[type=password]',pw)\n+    page.wait_for_selector('#login-email'); page.fill('#login-email',a1); page.fill('#login-password',pw)\n     page.click('button[type=submit]'); page.wait_for_load_state(\"networkidle\")\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.click('button:has-text(\"Đổi email\")')\n     page.fill('#email-new',a2)\n     page.click('button:has-text(\"Gửi mã\")')\n     page.wait_for_timeout(2000)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    txt=page.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(txt); print(txt)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    txt=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(txt); print(txt)\n     m2=get(\"/__e2e/outbox/messages\",to=a2)\n     c2=get(\"/__e2e/outbox/code\",to=a2)[\"code\"]\n     m1=get(\"/__e2e/outbox/messages\",to=a1)\n@@ -44,4 +44,4 @@\n     log(\"a1 messages containing a2 code: \"+str([m for m in m1 if c2 in json.dumps(m)]))\n     log(\"a1 new messages after request: \"+json.dumps(new1,ensure_ascii=False))\n     br.close()\n-open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n",
+            "# v2 -> v3: v3: log in only if the login form is present, otherwise continue to /settings\n--- script_v2.py\n+++ script_v3.py\n@@ -26,16 +26,17 @@\n     post(\"/auth/email/verify\",{\"email\":a1,\"code\":code,\"password\":pw})\n     before=get(\"/__e2e/outbox/messages\",to=a1)\n     page.on(\"response\",lambda r: log(f\"RESP {r.request.method} {r.url} -> {r.status}\") if \"/api/v1/account\" in r.url else None)\n-    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    page.wait_for_selector('#login-email'); page.fill('#login-email',a1); page.fill('#login-password',pw)\n-    page.click('button[type=submit]'); page.wait_for_load_state(\"networkidle\")\n+    page.goto(B+\"/login\"); page.wait_for_timeout(2000); log(\"after goto login url: \"+page.url)\n+    if page.query_selector('#login-email'):\n+        page.fill('#login-email',a1); page.fill('#login-password',pw)\n+        page.click('button[type=submit]'); page.wait_for_load_state(\"networkidle\")\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.click('button:has-text(\"Đổi email\")')\n     page.fill('#email-new',a2)\n     page.click('button:has-text(\"Gửi mã\")')\n     page.wait_for_timeout(2000)\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    txt=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(txt); print(txt)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    txt=page.inner_text(\"body\"); open(D+\"page_v3.txt\",\"w\").write(txt); print(txt)\n     m2=get(\"/__e2e/outbox/messages\",to=a2)\n     c2=get(\"/__e2e/outbox/code\",to=a2)[\"code\"]\n     m1=get(\"/__e2e/outbox/messages\",to=a1)\n@@ -44,4 +45,4 @@\n     log(\"a1 messages containing a2 code: \"+str([m for m in m1 if c2 in json.dumps(m)]))\n     log(\"a1 new messages after request: \"+json.dumps(new1,ensure_ascii=False))\n     br.close()\n-open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n+open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(http))\n"
+          ],
+          "reasoning": "The action was performed. POST /api/v1/account/email returned 202, and the page showed \"Chúng tôi đã gửi mã 6 số tới qa-6adb25e8-a2@example.com.\" with no code entered. a2's inbox holds one email, \"Xác nhận email mới cho ViPharmind\", with code 060324. Read literally, the value holds: 060324 appears in none of a1's emails (\"a1 messages containing a2 code: []\"). But after the change request a1 also received a new email with the same subject, \"Xác nhận email mới cho ViPharmind\", text \"Mã của bạn là 935367. Mã hết hạn sau 10 phút...\" (a1 had 1 message before the request and 2 after). That is an email-change confirmation code sent to the old address. It contradicts the expectation \"(a1 không nhận mã xác nhận đổi email)\": the confirmation code was supposed to go only to a2. Because the outcome the user sees contradicts the expectation, this is a fail."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-current-email-accepted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "current-email-entered-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: changing to a3 returned \"POST /api/v1/account/email 202\" and the page showed \"Chúng tôi đã gửi mã 6 số tới qa-1e1e83d6-new@example.com.\", with a3 receiving 1 message. After reload, the request to change to a1 (the current email) was not refused. The second POST /api/v1/account/email also returned 202, and the page showed \"Chúng tôi đã gửi mã 6 số tới qa-1e1e83d6@example.com.\" with \"Mã xác minh\" / \"Xác nhận\", meaning the flow moved to the code-entry step with no error. a1's message count went from 1 to 2, and the new message was titled \"Xác nhận email mới cho ViPharmind\" with code 024818. The request to change to the same current email was not denied."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-email-code-any-account": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "code-used-by-another-account": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: v1 used uppercase letters in the email, so the outbox lookup returned 404; v2 used lowercase addresses\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import json,uuid,urllib.request,http.cookiejar\n B=\"http://127.0.0.1:52567/api/v1\"\n-out=open(\"http_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\")\n def mk():\n     cj=http.cookiejar.CookieJar()\n     return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj)),cj\n@@ -26,7 +26,7 @@\n     call(op,cj,\"POST\",\"/auth/email/verify\",{\"email\":e,\"code\":c,\"password\":p})\n     call(op,cj,\"GET\",\"/users/me\")\n     return op,cj,e\n-oa,ca,ea=user(\"A\"); ob,cb,eb=user(\"B\")\n+oa,ca,ea=user(\"a\"); ob,cb,eb=user(\"b\")\n a2=f\"qa-a2-{uuid.uuid4().hex[:8]}@example.com\"\n call(oa,ca,\"POST\",\"/account/email\",{\"email\":a2})\n code=json.loads(oa.open(B+f\"/__e2e/outbox/code?to={urllib.parse.quote(a2)}\").read())[\"code\"]\n"
+          ],
+          "reasoning": "A requested the email change and the app sent a code to a2: \"POST /api/v1/account/email req={\"email\": \"qa-a2-b4b1e01a@example.com\"} -> 202\" and \"code sent to a2: 838872\". B, in B's own session, then sent \"POST /api/v1/account/email/confirm req={\"email\": \"qa-a2-b4b1e01a@example.com\", \"code\": \"838872\"}\". The app returned \"-> 200\" with B's id (820e1f3c-...) and \"email\":\"qa-a2-b4b1e01a@example.com\". A later \"GET /users/me\" for B also shows \"email\":\"qa-a2-b4b1e01a@example.com\". So B's request was not refused, and B's email did change to a2. This is the opposite of the expected denial."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-email-saved-on-request": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "wrong-email-change-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: logout menu label was wrong, so use 'Menu tài khoản' then 'Đăng xuất'\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:46111\"; API=B+\"/api/v1\"\n id=uuid.uuid4().hex[:8]\n a1=f\"qa-{id}-a1@example.com\"; a2=f\"qa-{id}-a2@example.com\"; pw=f\"qa-mat-khau-{id}\"\n-http=open(\"http_v1.txt\",\"w\")\n+http=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n with sync_playwright() as p:\n@@ -27,17 +27,15 @@\n     wrong=\"000000\" if real!=\"000000\" else \"111111\"\n     page.locator(\"#email-change-code\").fill(wrong) if page.locator(\"#email-change-code\").count() else page.get_by_label(\"Mã xác minh\").fill(wrong)\n     page.get_by_role(\"button\",name=\"Xác nhận\").click(); page.wait_for_timeout(2000)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_wrong_v1.png\",full_page=True)\n-    # logout\n-    page.get_by_role(\"button\",name=\"Đăng xuất\").click() if page.get_by_role(\"button\",name=\"Đăng xuất\").count() else (page.get_by_label(\"Mở menu người dùng\").click() if page.get_by_label(\"Mở menu người dùng\").count() else page.locator(\"[aria-label]\").filter(has_text=\"\").first.click())\n-    page.wait_for_timeout(500)\n-    if page.get_by_role(\"menuitem\",name=\"Đăng xuất\").count(): page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_wrong_v2.png\",full_page=True)\n+    page.get_by_label(\"Menu tài khoản\").click(); page.wait_for_timeout(500)\n+    page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); log(\"after logout url\",page.url)\n     page.goto(B+\"/login\"); page.get_by_label(\"Email\").fill(a1); page.get_by_label(\"Mật khẩu\",exact=True).fill(pw)\n-    page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click(); page.wait_for_timeout(3000)\n+    page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click(); page.wait_for_url(\"**/chat**\",timeout=15000); page.wait_for_timeout(1500)\n     log(\"after login url\",page.url)\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER LOGIN WITH a1 (%s):\\n\"%page.url+page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER LOGIN WITH a1 (%s):\\n\"%page.url+page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_v2.png\",full_page=True)\n     log(\"me\",ctx.request.get(API+\"/users/me\").text())\n     br.close()\n",
+            "# v2 -> v3: v3: get_by_label('Email') matched two elements on the login page, so use #login-email\n--- script_v2.py\n+++ script_v3.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:46111\"; API=B+\"/api/v1\"\n id=uuid.uuid4().hex[:8]\n a1=f\"qa-{id}-a1@example.com\"; a2=f\"qa-{id}-a2@example.com\"; pw=f\"qa-mat-khau-{id}\"\n-http=open(\"http_v2.txt\",\"w\")\n+http=open(\"http_v3.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n with sync_playwright() as p:\n@@ -17,7 +17,7 @@\n     r=ctx.request.post(API+\"/auth/register\",data={\"email\":a1,\"password\":pw,\"display_name\":\"QA \"+id}); log(\"register\",r.status,r.text())\n     code=ctx.request.get(API+\"/__e2e/outbox/code\",params={\"to\":a1}).json()[\"code\"]\n     r=ctx.request.post(API+\"/auth/email/verify\",data={\"email\":a1,\"code\":code,\"password\":pw}); log(\"verify\",r.status)\n-    page.goto(B+\"/login\"); page.get_by_label(\"Email\").fill(a1); page.get_by_label(\"Mật khẩu\",exact=True).fill(pw)\n+    page.goto(B+\"/login\"); page.locator(\"#login-email\").fill(a1); page.get_by_label(\"Mật khẩu\",exact=True).fill(pw)\n     page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click(); page.wait_for_url(\"**/chat**\",timeout=15000)\n     page.goto(B+\"/settings\"); page.wait_for_timeout(1500)\n     page.get_by_role(\"button\",name=\"Đổi email\").click()\n@@ -27,15 +27,15 @@\n     wrong=\"000000\" if real!=\"000000\" else \"111111\"\n     page.locator(\"#email-change-code\").fill(wrong) if page.locator(\"#email-change-code\").count() else page.get_by_label(\"Mã xác minh\").fill(wrong)\n     page.get_by_role(\"button\",name=\"Xác nhận\").click(); page.wait_for_timeout(2000)\n-    open(\"page_v2.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_wrong_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_wrong_v3.png\",full_page=True)\n     page.get_by_label(\"Menu tài khoản\").click(); page.wait_for_timeout(500)\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); log(\"after logout url\",page.url)\n-    page.goto(B+\"/login\"); page.get_by_label(\"Email\").fill(a1); page.get_by_label(\"Mật khẩu\",exact=True).fill(pw)\n+    page.goto(B+\"/login\"); page.locator(\"#login-email\").fill(a1); page.get_by_label(\"Mật khẩu\",exact=True).fill(pw)\n     page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click(); page.wait_for_url(\"**/chat**\",timeout=15000); page.wait_for_timeout(1500)\n     log(\"after login url\",page.url)\n-    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER LOGIN WITH a1 (%s):\\n\"%page.url+page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER LOGIN WITH a1 (%s):\\n\"%page.url+page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_v3.png\",full_page=True)\n     log(\"me\",ctx.request.get(API+\"/users/me\").text())\n     br.close()\n",
+            "# v3 -> v4: v4: the final login did not redirect to /chat, so stop waiting for that URL and record the result\n--- script_v3.py\n+++ script_v4.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:46111\"; API=B+\"/api/v1\"\n id=uuid.uuid4().hex[:8]\n a1=f\"qa-{id}-a1@example.com\"; a2=f\"qa-{id}-a2@example.com\"; pw=f\"qa-mat-khau-{id}\"\n-http=open(\"http_v3.txt\",\"w\")\n+http=open(\"http_v4.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); http.write(s+\"\\n\"); http.flush()\n with sync_playwright() as p:\n@@ -27,15 +27,15 @@\n     wrong=\"000000\" if real!=\"000000\" else \"111111\"\n     page.locator(\"#email-change-code\").fill(wrong) if page.locator(\"#email-change-code\").count() else page.get_by_label(\"Mã xác minh\").fill(wrong)\n     page.get_by_role(\"button\",name=\"Xác nhận\").click(); page.wait_for_timeout(2000)\n-    open(\"page_v3.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_wrong_v3.png\",full_page=True)\n+    open(\"page_v4.txt\",\"w\").write(\"AFTER WRONG CODE:\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_wrong_v4.png\",full_page=True)\n     page.get_by_label(\"Menu tài khoản\").click(); page.wait_for_timeout(500)\n     page.get_by_role(\"menuitem\",name=\"Đăng xuất\").click()\n     page.wait_for_timeout(2000); log(\"after logout url\",page.url)\n     page.goto(B+\"/login\"); page.locator(\"#login-email\").fill(a1); page.get_by_label(\"Mật khẩu\",exact=True).fill(pw)\n-    page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click(); page.wait_for_url(\"**/chat**\",timeout=15000); page.wait_for_timeout(1500)\n+    page.get_by_role(\"button\",name=\"Đăng nhập\",exact=True).click(); page.wait_for_timeout(4000); page.wait_for_timeout(1500)\n     log(\"after login url\",page.url)\n-    open(\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER LOGIN WITH a1 (%s):\\n\"%page.url+page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"page_v4.txt\",\"a\").write(\"\\n\\nAFTER LOGIN WITH a1 (%s):\\n\"%page.url+page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_v4.png\",full_page=True)\n     log(\"me\",ctx.request.get(API+\"/users/me\").text())\n     br.close()\n"
+          ],
+          "reasoning": "In run_v4.log the operator performed every step. The email-change request returned \"POST /api/v1/account/email 202\". The wrong code was refused: \"POST /api/v1/account/email/confirm 400 ... OTP_INVALID\", and the page showed \"Mã không đúng hoặc đã hết hạn.\" Logout returned \"POST /api/v1/auth/cookie/logout 204\". The login with a1 and the original password then failed with \"POST /api/v1/auth/cookie/login 400 ... LOGIN_BAD_CREDENTIALS\". page_v4.txt shows the user still on /login with \"Email hoặc mật khẩu không đúng.\", and /users/me returned 401. The API-only control runs back this up. control_run_v1 shows a verified account with no change request can log in (\"control login, no email change: (204, '')\"). control_run_v2 repeats the failure: \"wrong confirm (400 ... OTP_INVALID)\", \"logout (204, '')\", then \"login a1 again (400 ... LOGIN_BAD_CREDENTIALS)\". The wrong code was refused, but A could not log in with the old email a1 afterwards, so the 'allowed' assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-no-notice-to-old-email": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "old-email-gets-change-notice": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The email change was performed and succeeded: the settings page shows \"qa-d3655de3-a2@example.com\" with \"Đã xác minh\" and the notice \"Đã cập nhật email.\" a1's outbox was read twice and returned only one message, the registration code mail: \"Mã xác minh email ViPharmind\" / \"Mã của bạn là 587503...\". No change-notice mail was found, and no text containing \"qa-d3655de3-a2@example.com\" appeared in a1's messages. The expected notice to a1 naming a2 is missing. (The \"login 403\" line in http_v1.txt does not change this, because the browser session reached /settings and completed the change.)"
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-change-any-country": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "foreign-phone-number-refused": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the VN number +84961036741 got a 202 and an SMS (\"ma xac minh cua ban la 580800\"). The foreign attempt was not refused. POST /api/v1/account/phone for +16502530000 returned \"202\". The page showed \"Chúng tôi đã gửi mã 6 số qua SMS tới +16502530000.\" with a code-entry field and no error. The outbox held an SMS to \"+16502530000\" (\"ma xac minh cua ban la 306328\"). The stored phone_number stayed null, but only because no code was entered. The expectation said there would be an error message and no SMS sent to the foreign number, and both of those are contradicted."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-phone-not-persisted": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "change-phone-with-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: outbox code lookup 404 because '+' in the phone number was not URL-encoded\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:35177\"\n d=\"/var/tmp/b3/calibration/grading/20161d6f48f5/tester/change-phone-with-code/\"\n-log=open(d+\"http_v1.txt\",\"w\")\n+log=open(d+\"http_v2.txt\",\"w\")\n uid=str(random.randint(10**5,10**6-1))\n email=f\"qa-{uid}@example.com\";pw=\"qa-password-\"+uid\n phone=\"+849\"+str(random.randint(10**7,10**8-1))\n@@ -26,18 +26,18 @@\n     pg.locator(\"form button[type=submit]\").first.click()\n     pg.wait_for_timeout(2000)\n     pg.goto(B+\"/settings\");pg.wait_for_timeout(1500)\n-    open(d+\"page_before_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(d+\"page_before_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"button\",name=\"Thêm số điện thoại\").click()\n     pg.get_by_label(\"Số điện thoại mới\").fill(phone)\n     pg.get_by_role(\"button\",name=\"Gửi mã\").click()\n     pg.wait_for_timeout(1500)\n-    c=get(\"/api/v1/__e2e/outbox/code?to=\"+phone)[\"code\"]\n+    c=get(\"/api/v1/__e2e/outbox/code?to=%2B\"+phone[1:])[\"code\"]\n     print(phone,c)\n     pg.locator(\"#phone-change-code\").fill(c)\n     pg.get_by_role(\"button\",name=\"Xác nhận\").click()\n     pg.wait_for_timeout(2000)\n-    open(d+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=d+\"shot_v1.png\",full_page=True)\n+    open(d+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=d+\"shot_v2.png\",full_page=True)\n     pg.reload();pg.wait_for_timeout(2000)\n-    open(d+\"page_v1.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+pg.inner_text(\"body\"))\n+    open(d+\"page_v2.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+pg.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "In v2 the action was performed: POST /api/v1/account/phone returned 202, then POST /api/v1/account/phone/confirm with code 792250 returned 200, and the toast \"Đã cập nhật số điện thoại.\" appeared. But the confirm response body had \"phone_number\":null, and page_v2.txt shows the Số điện thoại section still reading \"Chưa có số điện thoại\" with the \"Thêm số điện thoại\" button, both right after confirming and after ---RELOAD---. The new number +84930063384 does not appear anywhere in the page text. The expectation that the new number shows in account settings is not met."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-wrong-code-burns-change-code": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "retry-after-wrong-change-code": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2 only added request-body logging to the HTTP evidence to confirm the correct code was sent; v1 behaviour was the same\n--- script_v1.py\n+++ script_v2.py\n@@ -9,7 +9,7 @@\n     if \"/api/v1/\" in r.url and r.request.method!=\"GET\" or \"/users/me\" in r.url:\n         try: b=r.text()[:500]\n         except Exception: b=\"?\"\n-        http.append(f\"{r.request.method} {r.url} {r.status} {b}\")\n+        http.append(f\"{r.request.method} {r.url} {r.status} req={r.request.post_data} {b}\")\n with sync_playwright() as p:\n     br=p.chromium.launch(); pg=br.new_page(); pg.on(\"response\",log)\n     rq=pg.request\n@@ -27,14 +27,14 @@\n     wrong=\"000000\" if good!=\"000000\" else \"111111\"\n     pg.click(\"#email-change-code\"); pg.keyboard.type(wrong)\n     pg.get_by_role(\"button\",name=\"Xác nhận\").click(); pg.wait_for_timeout(1500)\n-    open(D+\"page_wrong_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_wrong_v1.png\",full_page=True)\n+    open(D+\"page_wrong_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_wrong_v2.png\",full_page=True)\n     pg.click(\"#email-change-code\"); pg.keyboard.type(good)\n     pg.get_by_role(\"button\",name=\"Xác nhận\").click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    open(D+\"page_reload_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_reload_v1.png\",full_page=True)\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(http))\n+    open(D+\"page_reload_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_reload_v2.png\",full_page=True)\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(http))\n     print(a1,a2,wrong,good)\n"
+          ],
+          "reasoning": "After the 202 for the a2 change request, the wrong code was rejected as expected: \"code\":\"000000\" -> 400 OTP_INVALID, and the page showed \"Mã không đúng hoặc đã hết hạn.\" No new code was requested. The code from a2's outbox was then sent: req={\"email\":\"qa-cc3847ad-a2@example.com\",\"code\":\"284748\"} -> 400 {\"code\":\"OTP_INVALID\",\"detail\":\"the code is invalid or has expired\"}. The page still showed \"Mã không đúng hoặc đã hết hạn.\" and no success message. After reload, Settings still showed \"Email qa-cc3847ad-a1@example.com Đã xác minh\", and GET /users/me still returned a1. Run v1 gave the same result (code 612700 rejected, email stayed a1). Re-entering the correct code after one wrong attempt did not change the email to a2, so the operation was not allowed."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "change-email-with-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The HTTP log shows the full flow was performed: \"POST /api/v1/account/email/request 202\" (code requested for a2) and then \"POST /api/v1/account/email 200\" (code submitted). Right after this, page_v1.txt shows the settings page with the success message \"Đã đổi email.\" and, under \"Tài khoản > Email\", the new address \"qa-39197330-a2@example.com\" with the badge \"Đã xác minh\". After reload the settings page still shows \"qa-39197330-a2@example.com\", both in the Email section and in the sidebar. So the new email a2 is shown on the settings page, which meets the text_present assertion."
+        },
+        "email-change-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper module was overwritten by another process, switched to uniquely named helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os;sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common import *\n+from zz_items_helper_5 import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n def w(n,t): open(os.path.join(D,n),\"w\").write(t)\n",
+            "# v2 -> v3: v3: UI login filled the form before the page loaded, added a wait\n"
+          ],
+          "reasoning": "run_v3.log shows the change succeeded: after confirm the toast \"Đã đổi email.\" appeared and the Tài khoản Email row read \"qa-new-b7c10415@example.com\" / \"Đã xác minh\". Under \"AFTER RELOAD\" the Email row still shows \"qa-new-b7c10415@example.com\" with \"Đã xác minh\", and the sidebar user line also changed from \"qa-69d87a13@example.com\" to \"qa-new-b7c10415@example.com\". The new email a2 is still there after reloading the settings page. The earlier v1/v2 failures were the operator's own script problems, and v3 completed."
+        },
+        "change-phone-with-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: login POST lacked x-csrftoken in setup (403)\n--- script_v1.py\n+++ script_v2.py\n@@ -6,7 +6,7 @@\n phone=\"+8490\"+str(int(uuid.uuid4().int%10**7)).zfill(7)\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n-    http=open(D+\"/http_v1.txt\",\"w\")\n+    http=open(D+\"/http_v2.txt\",\"w\")\n     page.on(\"response\",lambda r: http.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:300] if '/api/' in r.url and r.request.resource_type in('fetch','xhr') else ''}\\n\") if '/api/' in r.url else None)\n     register(ctx.request,email,pw); login(ctx.request,email,pw)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n@@ -19,8 +19,8 @@\n     page.locator(\"#phone-change-code\").click(); page.keyboard.type(code)\n     page.get_by_role(\"button\",name=\"Xác nhận số mới\").click()\n     page.wait_for_timeout(2000)\n-    open(D+\"/page_v1.txt\",\"w\").write(\"AFTER CONFIRM\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    open(D+\"/page_v2.txt\",\"w\").write(\"AFTER CONFIRM\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    open(D+\"/page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+page.inner_text(\"body\"))\n+    open(D+\"/page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD\\n\"+page.inner_text(\"body\"))\n     http.close(); b.close()\n"
+          ],
+          "reasoning": "v2 run: POST /api/v1/account/phone/request returned 202, then POST /api/v1/account/phone returned 200 with \"phone_number\":\"+84902155819\",\"phone_verified\":true. page_v2 AFTER CONFIRM shows the toast \"Đã đổi số điện thoại.\" and, under the Tài khoản section, \"Số điện thoại / +84902155819 / Đã xác minh\". AFTER RELOAD the same number +84902155819 is still shown. The v1 run gives the same result for +84907498192, although the operator notes describe v1 as failing in setup. Changing the number with a code sent to the new number succeeded, and the new number appears in account settings."
+        },
+        "email-of-another-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Logged in as A (login 204), A submitted B's address in \"Email mới\" and the request was refused: \"POST /api/v1/account/email/request 409 {...\"detail\":\"this email belongs to another account\",\"code\":\"CONTACT_IN_USE\"}\". The page showed \"Email hoặc số điện thoại này đã thuộc về một tài khoản khác.\" No verification code was sent to B's address; B's outbox held only B's registration code. After reload, A's email was still \"qa-f59bbd05-a1@example.com\" with \"Đã xác minh\". The authorised control step (A logged in and reached the change-email form) succeeded, the change to an email owned by another account was refused with a specific message, and A's email did not change."
+        },
+        "phone-of-another-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper module was overwritten, switched helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import re\n import sys,os;sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common import *\n+from zz_items_helper_5 import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n def w(n,t): open(os.path.join(D,n),\"w\").write(t)\n",
+            "# v2 -> v3: v3: login form filled before the page loaded, added a wait\n",
+            "# v3 -> v4: v4: setup request hit the 429 rate limit, added a 70s wait before the test\n--- script_v3.py\n+++ script_v4.py\n@@ -7,6 +7,7 @@\n \n cb,b1,pwb=make_user(\"qab\"); ph=\"+8490\"+str(uuid.uuid4().int)[:7]\n cb.req(\"POST\",\"/account/phone/request\",{\"phone\":ph}); st,t=cb.req(\"POST\",\"/account/phone\",{\"phone\":ph,\"code\":code(ph)})\n+import time; time.sleep(70)\n c,a1,pw=make_user()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page(); ui_login(pg,a1,pw); pg.goto(BASE+\"/settings\"); pg.wait_for_timeout(1500)\n"
+          ],
+          "reasoning": "B was given +84904959867 (POST /api/v1/account/phone -> 200 with phone_number +84904959867). A entered it via the UI and submitted: POST /api/v1/account/phone/request -> 409 'this phone number belongs to another account' (CONTACT_IN_USE). The page showed 'Email hoặc số điện thoại này đã thuộc về một tài khoản khác.' and stayed on the number form with no code step. After reload, A's page still showed 'Chưa có số điện thoại'. The change was refused with the expected message and nothing changed."
+        },
+        "wrong-email-change-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 timed out waiting for the Đổi email button; added a wait and exact name\n--- script_v1.py\n+++ script_v2.py\n@@ -3,14 +3,15 @@\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n a1=f\"qa-{uniq()}@example.com\"; a2=f\"qa-{uniq()}@example.com\"; pw=\"qa-pass-\"+uniq()\n-out=open(D+\"/page_v1.txt\",\"w\")\n+out=open(D+\"/page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n-    http=open(D+\"/http_v1.txt\",\"w\")\n+    http=open(D+\"/http_v2.txt\",\"w\")\n     page.on(\"response\",lambda r: http.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:300] if r.request.resource_type in('fetch','xhr') else ''}\\n\") if '/api/' in r.url else None)\n     register(ctx.request,a1,pw); login(ctx.request,a1,pw)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    page.get_by_role(\"button\",name=\"Đổi email\").click()\n+    page.wait_for_timeout(3000)\n+    page.get_by_role(\"button\",name=\"Đổi email\",exact=True).click()\n     page.fill(\"#email-change-value\",a2)\n     page.get_by_role(\"button\",name=\"Gửi mã xác nhận\").click()\n     page.wait_for_timeout(1500)\n@@ -19,7 +20,7 @@\n     page.get_by_role(\"button\",name=\"Xác nhận email mới\").click()\n     page.wait_for_timeout(2000)\n     out.write(\"AFTER WRONG CODE\\n\"+page.inner_text(\"body\")+\"\\n\")\n-    page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     # sign out via API then login via UI\n     ctx.request.post(B+\"/api/v1/auth/cookie/logout\",headers=csrf(ctx))\n     ctx.clear_cookies()\n@@ -28,7 +29,7 @@\n     page.locator(\"form button[type=submit]\").first.click()\n     page.wait_for_timeout(3000)\n     out.write(\"\\nAFTER LOGIN WITH a1 url=\"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\")\n-    page.screenshot(path=D+\"/shot_login_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_login_v2.png\",full_page=True)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     out.write(\"\\nSETTINGS\\n\"+page.inner_text(\"body\")+\"\\n\")\n     print(a1,a2); http.close(); b.close()\n"
+          ],
+          "reasoning": "v2 performed the full flow: \"POST /api/v1/account/email/request 202\" then wrong code \"POST /api/v1/account/email 400 ... \\\"code\\\":\\\"OTP_INVALID\\\"\", with the page showing \"Mã không đúng hoặc đã hết hạn.\" and Email still \"qa-3e338c05@example.com\" (a1). After logout (\"GET /users/me 401\"), login with a1 and the password returned \"POST /api/v1/auth/cookie/login 204\", the page went to \"url=http://127.0.0.1:48909/chat\", and /users/me returned 200 with \"email\":\"qa-3e338c05@example.com\". Settings still showed Email = qa-3e338c05@example.com. The wrong code was refused, and signing in with the old email a1 succeeded."
+        },
+        "sign-in-with-new-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 clicked the session-list 'Đăng xuất' button, which did not log the user out\n--- script_v1.py\n+++ script_v2.py\n@@ -7,14 +7,14 @@\n     b=p.chromium.launch(); pg=b.new_page(); log=[]\n     pg.on(\"response\",lambda x: log.append(f\"{x.request.method} {x.url} {x.status}\") if \"/api/v1/\" in x.url and x.request.method!=\"GET\" else None)\n     ui_login(pg,a1,pw); change_email(pg,a2); confirm(pg,a2)\n-    open(D+\"page_v1.txt\",\"w\").write(\"after change:\\n\"+pg.inner_text(\"body\"))\n-    pg.get_by_role(\"button\",name=\"Đăng xuất\").first.click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---AFTER LOGOUT url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"w\").write(\"after change:\\n\"+pg.inner_text(\"body\"))\n+    pg.get_by_role(\"button\",name=\"Đăng xuất\").first.click(); pg.wait_for_timeout(2000); pg.goto(B+\"/login\"); pg.wait_for_timeout(2500)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---AFTER LOGOUT url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n     log.append(\"--- login with a2 ---\")\n     try:\n         ui_login(pg,a2,pw); print(\"logged in\")\n     except Exception as e: print(\"login err\",e)\n     pg.wait_for_timeout(1500)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---AFTER LOGIN url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log)); b.close()\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---AFTER LOGIN url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); b.close()\n",
+            "# v2 -> v3: v2 repeated that button and only added a navigation to /login; v3 uses the sidebar account menu logout\n--- script_v2.py\n+++ script_v3.py\n@@ -7,14 +7,14 @@\n     b=p.chromium.launch(); pg=b.new_page(); log=[]\n     pg.on(\"response\",lambda x: log.append(f\"{x.request.method} {x.url} {x.status}\") if \"/api/v1/\" in x.url and x.request.method!=\"GET\" else None)\n     ui_login(pg,a1,pw); change_email(pg,a2); confirm(pg,a2)\n-    open(D+\"page_v2.txt\",\"w\").write(\"after change:\\n\"+pg.inner_text(\"body\"))\n-    pg.get_by_role(\"button\",name=\"Đăng xuất\").first.click(); pg.wait_for_timeout(2000); pg.goto(B+\"/login\"); pg.wait_for_timeout(2500)\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n---AFTER LOGOUT url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n+    open(D+\"page_v3.txt\",\"w\").write(\"after change:\\n\"+pg.inner_text(\"body\"))\n+    pg.get_by_role(\"button\",name=\"Menu tài khoản\").click(); pg.wait_for_timeout(500); pg.get_by_role(\"menuitem\",name=\"Đăng xuất\").click(); pg.wait_for_timeout(3000)\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n---AFTER LOGOUT url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n     log.append(\"--- login with a2 ---\")\n     try:\n         ui_login(pg,a2,pw); print(\"logged in\")\n     except Exception as e: print(\"login err\",e)\n     pg.wait_for_timeout(1500)\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n---AFTER LOGIN url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log)); b.close()\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n---AFTER LOGIN url \"+pg.url+\"---\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log)); b.close()\n"
+          ],
+          "reasoning": "In v3 the operator changed the email a1 -> a2 through the UI ('POST /api/v1/account/email/request 202', 'POST /api/v1/account/email 200', page shows 'qa-94596789-a2@example.com' and 'Đã đổi email.'). They then logged out ('POST /api/v1/auth/cookie/logout 204', landing on the login page at '/login?next=%2Fsettings'). After '--- login with a2 ---' the request 'POST /api/v1/auth/cookie/login 204' succeeded. The browser went to '/chat' showing the app shell with 'qa-94596789-a2@example.com', and run_v3.log says 'logged in'. Logging in with the new email and the old password succeeded. Runs v1 and v2 never actually logged out, so they do not contradict this."
+        },
+        "sign-in-with-old-email": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper module was overwritten, switched helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os;sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common import *\n+from zz_items_helper_5 import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n def w(n,t): open(os.path.join(D,n),\"w\").write(t)\n",
+            "# v2 -> v3: v3: login form filled before the page loaded, added a wait\n"
+          ],
+          "reasoning": "run_v3.log shows the email change succeeded (\"Đã đổi email.\", account email now \"qa-new-0873d27d@example.com\") and logout worked (\"UI logout done, url .../login?next=%2Fsettings\"). Logging in with the old email a1 and the password was refused: \"AFTER LOGIN WITH OLD EMAIL url http://127.0.0.1:48909/login\" with the message \"Email hoặc mật khẩu không đúng.\" The control step succeeded, since logging in with the new email and the same password reached \"/chat\". The unauthorised attempt was denied and the authorised control passed. Earlier script failures (v1, v2) were operator issues that v3 fixed."
+        },
+        "code-used-by-another-account": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step worked: A's request to change email to a2 succeeded with \"POST /account/email/request (A) 202\", and the operator read the code (\"code 855748\") from a2's outbox. B, logged in with their own session, then sent A's code with email a2 and was refused: \"POST /account/email (B uses A's code) 400 ... \\\"detail\\\":\\\"the code is invalid or has expired\\\",\\\"code\\\":\\\"OTP_INVALID\\\"\". A fresh \"GET /users/me (B)\" afterwards still returned \"email\":\"qa-54d48b12@example.com\", which is B's original b1, not a2 (qa-ced108c1@example.com). So B's attempt to use A's code to change B's own email was denied, and B's email did not change."
+        },
+        "old-email-gets-change-notice": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The page shows the change succeeded: the Email field reads \"qa-cd63acdc-a2@example.com\" with \"Đã xác minh\", and the toast \"Đã đổi email.\" appears. The outbox for a1 (qa-cd63acdc-a1@example.com) contains a message with subject \"Email tài khoản ViPharmind đã được đổi\" and text \"Email đăng nhập của tài khoản ViPharmind đã được đổi sang qa-cd63acdc-a2@example.com...\". So the change-notice sent to a1 includes the new address a2, which meets the assertion."
+        },
+        "code-sent-only-to-new-address": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper module was overwritten, switched helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os;sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common import *\n+from zz_items_helper_5 import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n def w(n,t): open(os.path.join(D,n),\"w\").write(t)\n",
+            "# v2 -> v3: v3: login form filled before the page loaded, added a wait\n"
+          ],
+          "reasoning": "run_v3.log: page shows 'Chúng tôi đã gửi mã 6 chữ số tới qa-new-23393e44@example.com. Email chỉ đổi sau khi bạn nhập mã.' (request made, code not entered). a2 received 'Mã xác nhận đổi email ViPharmind' with 'Mã của bạn là 188731'. a1 messages 'before request (count 1), after (count 1)', the only one being the earlier registration email with code 147018; 'code 188731 found in a1 messages: False'. The confirmation code is absent from everything sent to a1, so the assertion holds."
+        },
+        "current-email-entered-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the first POST /api/v1/account/email/request (to a3) returned 202 and the log shows \"a3 msgs 1\". After reloading Settings, the request to change to a1 (the current email) returned \"409 ... \\\"code\\\":\\\"CONTACT_UNCHANGED\\\",\\\"detail\\\":\\\"this is already the email of the account\\\"\". The page stayed on the \"Email mới\" form and showed \"Đây đã là thông tin hiện tại của tài khoản, không cần thay đổi.\" No code-entry step appears in the page text, and the a1 mailbox count was \"a1 messages before=1 after=1\" (only the registration code). So the request to change to the current email was refused, with a visible refusal message and no extra mail."
+        },
+        "foreign-phone-number-refused": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step succeeded: the VN number request returned \"POST /api/v1/account/phone/request 202\", the page showed \"Chúng tôi đã gửi mã 6 chữ số tới +84950710844\", and the outbox held an SMS to +84950710844. The foreign number was refused: the US number request returned \"422 ... \\\"code\\\":\\\"PHONE_COUNTRY_NOT_ALLOWED\\\"\", the page showed the error \"Hiện chỉ hỗ trợ số điện thoại Việt Nam.\" with no code step, and the outbox for +16502530000 was \"[]\". After reload the phone section still showed \"Chưa có số điện thoại\", so the phone number did not change. This matches the expected denial."
+        },
+        "retry-after-wrong-change-code": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: shared helper module was overwritten, switched helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys,os;sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n-from common import *\n+from zz_items_helper_5 import *\n from playwright.sync_api import sync_playwright\n D=os.path.dirname(os.path.abspath(__file__))\n def w(n,t): open(os.path.join(D,n),\"w\").write(t)\n",
+            "# v2 -> v3: v3: login form filled before the page loaded, added a wait\n"
+          ],
+          "reasoning": "run_v3.log: after the wrong code 000000 the form showed \"Mã không đúng hoặc đã hết hạn.\" and the Email row stayed \"qa-1e6ac4c4@example.com\". No new code was requested, since the form still showed \"Gửi lại sau 57 giây\". After the correct code 913636 was entered, the page showed the toast \"Đã đổi email.\" and the Email row read \"qa-new-632d9524@example.com\" (a2). After a reload the Email row and the sidebar both showed \"qa-new-632d9524@example.com\". run_v2.log shows the same behaviour with a different account. The wrong code was rejected, and the correct code entered afterwards changed the email, so the operation is allowed."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    }
+  }
+}

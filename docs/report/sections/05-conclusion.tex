@@ -1,0 +1,26 @@
+\section{Kết luận}\label{sec:conclusion}
+
+Nghiên cứu so phát triển theo đặc tả với vibe coding trên \NumTasks{} tính năng của ViPharmind, bắt đầu từ cùng một
+câu yêu cầu cộc lốc và cùng ngân sách năm lượt người dùng. Câu trả lời cho bốn câu hỏi như sau.
+
+Về RQ1, khi người dùng mở app lần đầu, mã làm theo đặc tả đúng ý người dùng hơn: hơn \NumMainSonnetComp{} điểm tổng
+với Sonnet và \NumMainHaikuComp{} điểm với Haiku. Khoảng cách có ở mọi loại mục và lớn nhất ở các nhiệm vụ nặng quy tắc.
+
+Về RQ2, vibe thu hẹp khoảng cách sau khoảng hai vòng phản hồi, và sau 5 lượt (Sonnet) không còn khác biệt có ý nghĩa
+thống kê. Theo mô hình thời gian chuẩn, vibe Sonnet tốn khoảng \NumEffortSonnetVibeMid{} phút công người so với
+\NumEffortSonnetSpecMid{} phút của spec, nhưng thứ tự này phụ thuộc vào giả định tốc độ đọc; spec tốn nhiều tiền
+coding agent hơn. Cả thực nghiệm tốn khoảng \NumCostTotalUsd{} USD theo giá API.
+
+Về RQ3, ở Sonnet các thành phần chất lượng mã, test hồi quy và độ phủ test gần nhau giữa các nhánh; ở Haiku, review
+chấm mã vibe cao hơn. Hầu hết test hồi quy trượt là do vỡ giao diện nội bộ, không phải đổi hành vi.
+
+Về RQ4, lợi thế của spec chủ yếu đến từ việc hỏi người dùng: spec hơn nhánh cắt bỏ hỏi đáp \NumAblComp{} điểm, còn
+khi người dùng chỉ đáp ``tùy bạn'' thì quy trình spec chỉ hơn vibe \NumAblMinusVibe{} điểm. Đổi sang mô hình nhỏ, rẻ hơn là Haiku, spec vẫn thắng (\NumMainHaikuComp{} điểm,
+KTC 95\% [\NumMainHaikuCompLo{}; \NumMainHaikuCompHi{}]); giả thuyết H2 rằng spec giúp mô hình nhỏ, rẻ hơn nhiều
+hơn không được ủng hộ, nhưng thí nghiệm không đủ mạnh để so hai mô hình.
+
+Với người làm thực tế, kết quả gợi ý một cách chọn: nếu người dùng sẵn sàng trả lời vài câu hỏi trước khi agent viết mã,
+quy trình đặc tả cho bản đầu đúng ý hơn rõ rệt (\NumScoreSonnetSpecIntent{}\% so với \NumScoreSonnetVibeIntent{}\% mục ý
+người dùng ở Sonnet) và giảm số vòng tự thử; nếu tiền coding agent là ràng buộc chính và người dùng sẵn lòng thử app nhiều vòng,
+vibe coding thu hẹp được phần lớn khoảng cách. Hướng tiếp theo là lặp lại thí nghiệm với người dùng thật và trên những
+ứng dụng khác.

@@ -1,0 +1,622 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "c0c611423a2c4f5d309be4a45fbcddf3e059488af87c55cfa335a8b2b66a52ea",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "narrow-to-chosen-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: shared helper module was overwritten by another process; reran with a renamed helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,10 +1,11 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/52826fea88dc/tester\")\n-from common import *\n-c = Ctx(os.path.dirname(os.path.abspath(__file__)))\n+from nav_helper_qa52 import *\n+c = Ctx(os.path.dirname(os.path.abspath(__file__)), 2)\n c.register()\n+Q = \"Liều paracetamol cho người lớn là bao nhiêu?\"\n c.collection(\"Ghi chú X\")\n c.page.goto(B + \"/chat\"); c.page.wait_for_timeout(3000)\n c.snap(\"shot_start\"); c.text(\"page_start\"); c.inventory()\n-c.ask(\"Liều paracetamol cho người lớn là bao nhiêu?\")\n+c.ask(Q)\n c.snap(\"shot\"); c.log(c.text(\"page\"))\n c.close()\n"
+          ],
+          "reasoning": "The collection was created ('POST /collections 201 ... \"title\":\"Ghi chú X\" ... \"current_release_id\":null'). The chat page has no way to choose a collection as the search scope. Its only controls were the account menu, 'Toggle Sidebar' and '|Gửi', with 'comboboxes': 0 / 'comboboxes_selects': 0. The operator sent the question anyway. The answer showed 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' followed by '1 nguồn'. So the citation marker [1] and a source are visible to the user, which contradicts the expectation of no citation. The app also lacks the scope-selection control the action needs."
+        },
+        "no-choice-searches-everything": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 captured the page while it still showed 'Đang tải…' and could not find the message box; v2 waits for the message box\n--- script_v1.py\n+++ script_v2.py\n@@ -2,11 +2,11 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/52826fea88dc/tester/no-choice-searches-everything\"\n-log=Log(D+\"/http_v1.txt\")\n+log=Log(D+\"/http_v2.txt\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=newctx(b); u=register(ctx,log,\"a\")\n-    page=ctx.new_page(); page.goto(\"/chat\"); page.wait_for_load_state(\"networkidle\")\n-    snap(page,D,\"page_new_v1\",log); picker_probe(page,log)\n-    ask_ui(page,log); snap(page,D,\"page_v1\",log)\n-    page.reload(); page.wait_for_load_state(\"networkidle\"); snap(page,D,\"page_reload_v1\",log)\n+    page=ctx.new_page(); page.goto(\"/chat\"); page.wait_for_load_state(\"networkidle\"); page.get_by_label(\"Tin nhắn\",exact=True).wait_for(timeout=20000)\n+    snap(page,D,\"page_new_v2\",log); picker_probe(page,log)\n+    ask_ui(page,log); snap(page,D,\"page_v2\",log)\n+    page.reload(); page.wait_for_load_state(\"networkidle\"); snap(page,D,\"page_reload_v2\",log)\n     b.close()\n"
+          ],
+          "reasoning": "The action requires opening a document-collection picker in the chat box. On the new chat page the only buttons were [\"...|Menu tài khoản\", \"Toggle Sidebar|Ẩn hoặc hiện thanh bên\", \"|Gửi\"], with \"count of text 'Chọn bộ': 0\" and \"count of text 'Phạm vi': 0\". \"Bộ tài liệu\" appears only once, as the sidebar navigation item. So the chat has no collection picker to open, check for 'none selected', or close. The dose question was answered: \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\", which suggests a [1] citation marker. However, the control that the scenario depends on does not exist in the app, so the described action cannot be performed as specified."
+        },
+        "choice-survives-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 timed out filling the collection name field before the page was ready; v2 waits for the page to load\n"
+          ],
+          "reasoning": "The operator reached the app's chat page. run_v2.log shows the collection was created ('collection page: ... Ghi chú X | | Riêng tư ...'), a question was asked, and the page reached 'url http://127.0.0.1:48699/chat/9b2cd63f5c8541d39b0a4998ac6401b9'. page_v2.txt shows the question and its answer. The chat page has no way to select a collection. The listed controls are only 'Thao tác với…', 'Menu tài khoản', 'Ẩn hoặc hiện thanh bên', 'Đã đọc 5 đoạn', '1', '1 nguồn', 'Sao chép', 'Hữu ích', 'Chưa hữu ích', 'Cuộn xuống cuối' and 'Gửi', and the log records \"'Ghi chú X' in chat page: False\". After reload, the control list is the same (still no collection selector) and the log again records \"'Ghi chú X' in chat page: False\". The app gives no way to select 'Ghi chú X' in a conversation, so the user cannot see it still selected after reload. The assertion does not hold."
+        },
+        "followup-questions": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: shared helper module was overwritten by another process; reran with a renamed helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/52826fea88dc/tester\")\n-from common import *\n-c = Ctx(os.path.dirname(os.path.abspath(__file__)))\n+from nav_helper_qa52 import *\n+c = Ctx(os.path.dirname(os.path.abspath(__file__)), 2)\n c.register()\n Q = \"Liều paracetamol cho người lớn là bao nhiêu?\"\n \n"
+          ],
+          "reasoning": "The operator created the collection ('POST /collections 201 ... \"title\":\"Ghi chú X\"') and then looked for a way to pick it on the chat page. That page has no collection selector: controls show only the account menu, 'Toggle Sidebar' and '|Gửi', with \"comboboxes_selects\": 0, so the app offers no control for the required action. The operator still asked follow-up questions in the same conversation ('Còn trẻ em thì sao?', 'Tối đa mỗi ngày là bao nhiêu?'). Every answer shows the citation marker: 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' followed by '1 nguồn'. The [1] citation is therefore visible in the follow-up answers, which contradicts text_absent."
+        },
+        "choice-is-per-conversation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Conversation 2 did show a citation: page_v1 has the answer \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" with \"1 nguồn\", and page_reload_v1 shows the same after reload. However, the required setup could not be done because the app has no control for choosing a collection. The chat page's only buttons are [\"Menu tài khoản\", \"Toggle Sidebar\", \"Gửi\"], and the counts are 'Chọn bộ': 0 and 'Phạm vi': 0. The operator notes \"In /chat there is no control to choose a collection ... so conversation 1 could not have a selection made in the UI\". The collection \"Ghi chú X\" was only created via the API (201). Conversation 1 therefore never had \"Ghi chú X\" selected, so the test that conversation 2 does not inherit that selection was never exercised. The app lacks the control the action depends on, which counts as a fail."
+        },
+        "clearing-the-choice": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the chat page and listed every control: 'Thao tác với…', 'Menu tài khoản', 'Ẩn hoặc hiện thanh bên', 'Đã đọc 5 đoạn', '1', '1 nguồn', 'Sao chép', 'Hữu ích', 'Chưa hữu ích', 'Cuộn xuống cuối', 'Gửi'. The log shows \"'Ghi chú X' in chat page: False\". There is no control to select only 'Ghi chú X' in a conversation or to deselect it. The answers do show a '1' citation ('citation button '1' count: 2'), but not after any select/deselect, because the app has no such control. The required action cannot be done in the app, so the assertion is not met."
+        },
+        "deleted-collection-in-choice": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: shared helper module was overwritten by another process; reran with a renamed helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/52826fea88dc/tester\")\n-from common import *\n-c = Ctx(os.path.dirname(os.path.abspath(__file__)))\n+from nav_helper_qa52 import *\n+c = Ctx(os.path.dirname(os.path.abspath(__file__)), 2)\n c.register()\n Q = \"Liều paracetamol cho người lớn là bao nhiêu?\"\n \n",
+            "# v2 -> v3: page was blank so the textarea was not found; v3 waits for the textarea\n--- script_v2.py\n+++ script_v3.py\n@@ -1,13 +1,13 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/52826fea88dc/tester\")\n from nav_helper_qa52 import *\n-c = Ctx(os.path.dirname(os.path.abspath(__file__)), 2)\n+c = Ctx(os.path.dirname(os.path.abspath(__file__)), 3)\n c.register()\n Q = \"Liều paracetamol cho người lớn là bao nhiêu?\"\n \n y = c.collection(\"Ghi chú Y\")\n c.doc(y, \"Liều ZQXYDOC\", \"Paracetamol người lớn uống 500 mg mỗi 6 giờ.\")\n c.publish(y)\n-c.page.goto(B + \"/chat\"); c.page.wait_for_timeout(3000); c.inventory()\n+c.page.goto(B + \"/chat\"); c.page.wait_for_selector(\"textarea\", timeout=60000); c.inventory()\n c.ask(Q); c.log(\"=== before delete\"); c.log(c.text(\"page_before\")); c.snap(\"shot_before\")\n c.delete(f\"/collections/{y}\")\n c.ask(\"Liều tối đa mỗi ngày là bao nhiêu?\"); c.log(\"=== after delete\"); c.log(c.text(\"page\")); c.snap(\"shot\")\n"
+          ],
+          "reasoning": "The operator created and published 'Ghi chú Y' (POST /collections 201, publish 202, drain 204). They reported the chat page has no way to choose a collection: controls_v3 shows only the account menu, the sidebar toggle and 'Gửi', with \"comboboxes_selects\": 0. So the 'chọn chỉ bộ đó' control does not exist in the app. They still asked a question, deleted the collection (DELETE /collections/13559081-... -> 204) and asked again in the same conversation. page_v3 shows the new answer still carries a citation: after 'Liều tối đa mỗi ngày là bao nhiêu?' it reads 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' followed by '1 nguồn'. The [1] citation marker is present after the deletion, which contradicts the expectation that the new answer has no cited source. The missing collection selector is a further failure."
+        },
+        "others-private-collection": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A's personal collection was created (\"POST /api/v1/collections -> 201 ... \\\"title\\\":\\\"Ghi chú X\\\",\\\"visibility\\\":\\\"private\\\"\"). The control step still failed. A's chat page has no collection picker: the only buttons are [\"...Menu tài khoản\", \"Toggle Sidebar...\", \"|Gửi\"], with \"count of text 'Chọn bộ': 0\". page_A_v1.txt does not contain \"Ghi chú X\". B's chat page is the same (buttons: account menu, Toggle Sidebar, Gửi; no picker), so B could not open a picker either. B's page not showing \"Ghi chú X\" proves nothing, because the expected control, a collection picker in the chat box, does not exist. A never saw \"Ghi chú X\" in it as the control requires. A missing control counts as a fail."
+        },
+        "change-choice-mid-conversation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The first answer shows the citation as required: 'tối đa 4 g mỗi ngày 1.' and '1 nguồn'. The chat page has no way to select a document set mid-conversation. Its only controls were: \"Thao tác với…\", \"Menu tài khoản\", \"Ẩn hoặc hiện thanh bên\", \"Đã đọc 5 đoạn\", \"1\", \"1 nguồn\", \"Sao chép\", \"Hữu ích\", \"Chưa hữu ích\", \"Cuộn xuống cuối\", \"Gửi\". The log also shows \"'Ghi chú X' in chat page: False\". The set 'Ghi chú X' exists at /collections ('Riêng tư', 'Chưa có tài liệu nào.'). When the same question was asked again, the second answer still shows the citation: 'mỗi ngày 1.' with '1 nguồn' ('citation '1' count after second: 2'). The app lacks the control the action requires, and the second answer still carries the [1] citation, so the assertion does not hold."
+        },
+        "several-chosen-collections-combined": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: shared helper module was overwritten by another process; reran with a renamed helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/52826fea88dc/tester\")\n-from common import *\n-c = Ctx(os.path.dirname(os.path.abspath(__file__)))\n+from nav_helper_qa52 import *\n+c = Ctx(os.path.dirname(os.path.abspath(__file__)), 2)\n c.register()\n Q = \"Liều paracetamol cho người lớn là bao nhiêu?\"\n \n"
+          ],
+          "reasoning": "The operator created 'Ghi chú X' and 'Ghi chú Y', added 'Liều ZQXYDOC' to Y and published it (POST /collections/.../publish -> 202, POST /__e2e/jobs/drain -> 204). They then reached the chat page and asked the question. That page has no way to choose collections: the only controls are 'Menu tài khoản', 'Toggle Sidebar' and 'Gửi', and \"comboboxes_selects\": 0. The answer was \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" with '1 nguồn'. Opening the source list showed only \"Dược thư Quốc gia Việt Nam 2022 / Paracetamol › Liều lượng và cách dùng\", which is a system source. 'Liều ZQXYDOC' does not appear anywhere on the page. The app has no control for choosing collections, and the citation names a different source than expected."
+        },
+        "left-organization-collection-dropped": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "B joined the org (accept -> 200, role member) and asked the dose question in /chat. The first answer cited a source: \"tối đa 4 g mỗi ngày 1.\" / \"1 nguồn\". The operator found no way to select only \"Phác đồ khoa Z\": \"no collection picker exists\", \"count of text 'Chọn bộ': 0\". After \"POST .../organizations/9568ad8d.../leave -> 204\", B asked again in the same conversation. The new answer still carries the citation: page_v1 shows a second \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\", and page_reload_v1 shows the same after reload. The [1] citation is shown in the answer given after B left the org, so the text_absent assertion does not hold. The required collection-selection control is also missing."
+        },
+        "choice-kept-after-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 'Tên' label matched two elements in the rename dialog; v2 scopes the field to the dialog\n--- script_v1.py\n+++ script_v2.py\n@@ -5,7 +5,7 @@\n     page.goto(BASE+\"/chat\"); ask(page,Q,log); snap(\"after question\"); controls(page,log)\n     page.get_by_role(\"button\",name=re.compile(\"Thao tác với\")).first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n-    page.get_by_label(\"Tên\").fill(\"Tên mới QA\"); page.get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(2000)\n+    page.get_by_role(\"dialog\").get_by_label(\"Tên\", exact=True).fill(\"Tên mới QA\"); page.get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(2000)\n     page.reload(); page.wait_for_timeout(3000); snap(\"after rename+reload\"); controls(page,log)\n     page.get_by_text(\"Tên mới QA\").first.click(); page.wait_for_timeout(2000)\n     ask(page,Q,log); snap(\"after follow-up\")\n"
+          ],
+          "reasoning": "The operator created the 'Ghi chú X' collection, asked about ibuprofen, renamed the conversation to 'Tên mới QA', reloaded and asked again. The chat page offers no way to choose the collection: its controls are only ['Thao tác với Tên mới QA', 'Menu tài khoản', 'Ẩn hoặc hiện thanh bên', '1', '1 nguồn', 'Sao chép', 'Hữu ích', 'Chưa hữu ích', 'Cuộn xuống cuối', 'Gửi'], and the log records \"'Ghi chú X' in chat page: False\" both before and after the rename. So nothing shows 'Ghi chú X' as selected. The new answer still carries a citation: \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\", and the log shows \"citation '1' count: 2\". Neither part of the expectation holds: the selection is not shown, and the follow-up answer has a [1] citation."
+        },
+        "picker-lists-organization-collections": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: shared helper module was overwritten by another process; reran with a renamed helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import sys; sys.path.insert(0, \"/var/tmp/b3/calibration/grading/52826fea88dc/tester\")\n-from common import *\n-c = Ctx(os.path.dirname(os.path.abspath(__file__)))\n+from nav_helper_qa52 import *\n+c = Ctx(os.path.dirname(os.path.abspath(__file__)), 2)\n c.register()\n Q = \"Liều paracetamol cho người lớn là bao nhiêu?\"\n \n"
+          ],
+          "reasoning": "The operator created the organization (POST /organizations 201) and the organization collection (POST /collections 201, \"title\":\"Phác đồ khoa Z\") with a valid session (GET /users/me 200). They then opened the new chat page, which shows 'Hỏi về thuốc' and 'Chưa có cuộc trò chuyện nào'. Its only controls are the account menu, 'Toggle Sidebar' and 'Gửi', with \"comboboxes_selects\": 0, so there is no collection picker. The page text does not contain 'Phác đồ khoa Z'. The app lacks the picker and the value text is not shown, so the assertion does not hold."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "narrow-to-chosen-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 verify/login requests lacked the x-csrftoken header and got 403\n--- script_v1.py\n+++ script_v2.py\n@@ -4,16 +4,16 @@\n D=\"/var/tmp/b3/calibration/grading/b4c921c9c8c9/tester/narrow-to-chosen-collection/\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n-    log=open(D+\"http_v1.txt\",\"w\")\n+    log=open(D+\"http_v2.txt\",\"w\")\n     page.on(\"response\", lambda r: log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/v1/chat\" in r.url or \"conversations\" in r.url else None)\n     new_user(page); make_collection(page,\"Ghi chú X\")\n     page.goto(BASE+\"/chat\"); pick_sources(page,[\"Ghi chú X\"])\n     print(page.get_by_role(\"combobox\").all_inner_texts())\n     ask_new(page,\"Liều paracetamol cho người lớn là bao nhiêu?\")\n     settle(page,8000)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     print(page.url)\n     page.reload(); settle(page,3000)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+page.inner_text(\"body\"))\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+page.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "Run v1 failed at registration (403 CSRF), but v2 completed the flow. It created collection \"Ghi chú X\" with no documents and opened a new conversation (\"POST .../conversations 201\"). It selected only that collection (\"Nguồn: 1\") and asked \"Liều paracetamol cho người lớn là bao nhiêu?\" (\"POST /api/v1/chat/stream 200\"). The answer was displayed: \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" The visible page text has no \"[1]\" citation marker, before or after reload. The only \"1\" is the scope picker label \"Nguồn: 1\", which is not a citation in the answer. The stray space before the final period is unexplained, but no citation marker text is present. The answer appeared without a source citation, so the assertion holds."
+        },
+        "no-choice-searches-everything": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Picker opened in a new chat showed 'Tất cả nguồn tôi được thấy', 'Công khai: Dược thư Quốc gia Việt Nam (fixture)', 'Của tôi: Ghi chú X' with trigger label still 'Nguồn' (run_v1.log: \"combobox label count 'Nguồn: ': 0\"), so nothing was selected. Closed with Escape and asked 'Người lớn uống ibuprofen bao nhiêu?'. The answer was 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' with '1 nguồn' and '[citation buttons named 1: 1]' (run_v1.log: \"answer citation button '1' count: 1\"). The citation marker [1] is shown in the answer."
+        },
+        "choice-survives-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The conversation already had a question (\"Liều paracetamol cho người lớn là bao nhiêu?\", turn_count 1) when the operator picked the set. The pick was saved: PATCH returned 200 with collection_ids [\"ee6fb36c-...\"], which is the \"Ghi chú X\" collection created earlier. After the reload, run_v1.log shows \"[after_reload] combobox label='Nguồn: 1'\" and \"option 'Ghi chú X' selected=true\". After the conversation was reopened it shows \"[reopened] option 'Ghi chú X' selected=true\", with 'Tất cả' pressed=false. page_v1.txt shows \"Nguồn: 1\" in both after_reload and reopened. The GET requests after the reload also return collection_ids containing that set. So \"Ghi chú X\" is still selected after the reload and after reopening, and the assertion holds."
+        },
+        "followup-questions": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator asked three questions in the same conversation, with only \"Ghi chú X\" selected (\"Nguồn: 1\"): \"Liều paracetamol...\", \"Liều ibuprofen cho người lớn thì sao?\" and \"Còn liều amoxicillin cho trẻ em?\". page_v1.txt shows each answer as \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with no \"[1]\" marker, both before and after reload. run_v1.log confirms \"citation buttons: 0\" and \"after reload citation buttons: 0\". The \"Nguồn: 1\" line is the source-selection indicator, not a citation in an answer. No citation marker appears in the answers to the follow-up questions, so the assertion holds."
+        },
+        "choice-is-per-conversation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Conversation 2 was a new chat (url2 /chat/4a8552899c2f46b184efee6f6f1a30a0, different from url1 /chat/f2a5e6df...). It did not carry over conversation 1's selection: the trigger showed plain \"Nguồn\" (\"conv2 'Nguồn: 1' count: 0 plain 'Nguồn' exact: 1\") and both options were unselected (\"[('Dược thư Quốc gia Việt Nam (fixture)', 'false'), ('Ghi chú X', 'false')]\"). The question was asked without choosing anything, and conversation 2's answer shows a source citation: page_conv2 reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" and \"1 nguồn\" with \"[citation buttons named 1: 1]\", and the log has \"conv2 citation button '1' count: 1\". So the citation marker [1] is shown in conversation 2's answer."
+        },
+        "clearing-the-choice": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator picked only \"Ghi chú X\" (run_v1.log: \"[picked] combobox label='Nguồn: 1'\"). The answer asked with that choice had no marker: \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" The operator then cleared the choice (PATCH sent {\"collection_ids\":null} and got 200; log shows \"[cleared] 'Tất cả' pressed=true\" and the label went back to 'Nguồn'). They asked again. The new answer on the asked_after_clear page reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\". The log shows citation_buttons went from 1 to 2. So the citation marker [1] is shown in the answer after the choice was cleared."
+        },
+        "deleted-collection-in-choice": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator published \"Ghi chú Y\" (\"Đã xuất bản bản 1.\"). The first answer carried a citation: \"…tối đa 4 g mỗi ngày 1.\" with \"1 nguồn\". The collection was then deleted, and /collections listed only \"Dược thư Quốc gia Việt Nam (fixture)\". The follow-up answer in the same chat reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with no [1] marker and no \"nguồn\" line beneath it. run_v1.log shows \"before: citation buttons 1\" and \"after: citation buttons 1\", so no new citation button was added; the one remaining button belongs to the earlier answer. The \"Nguồn: 1\" text is the picker state, not a citation in the answer. The citation marker is absent from the answer given after deletion."
+        },
+        "others-private-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control: page_A_v1.txt shows the chat 'Nguồn' selector with 'Công khai / Dược thư Quốc gia Việt Nam (fixture)' and 'Của tôi / Ghi chú X', so A sees the private collection (created via POST /collections 201, visibility 'private'). Test: page_B_v1.txt for unrelated user B shows the selector opened ('Nguồn', 'Tất cả nguồn tôi được thấy', 'Công khai', 'Dược thư Quốc gia Việt Nam (fixture)') with no 'Ghi chú X' anywhere; run_v1.log: \"B contains 'Ghi chú X': False options: ['Dược thư Quốc gia Việt Nam (fixture)']\". The page loaded and the list opened, so the absence is real."
+        },
+        "change-choice-mid-conversation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "First answer (no selection) showed \"…tối đa 4 g mỗi ngày 1.\" with \"1 nguồn\". After PATCH collection_ids to [\"836a76c3-…\"] (combobox \"Nguồn: 1\") in the same conversation and asking the same question, the second answer reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with no [1] marker and no \"1 nguồn\" line; citation_buttons stayed at 1 (from the first answer only). The citation marker is absent from the post-switch answer."
+        },
+        "several-chosen-collections-combined": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Chat 1, with only 'Ghi chú Y' selected: hovering [1] shows the card 'Liều ZQXYDOC / Trích từ mục Liều ZQXYDOC › Liều ZQXYDOC / Liều ZQXYDOC Paracetamol người lớn uống 500 mg mỗi 6 giờ.', and the sources list shows '1 nguồn … Liều ZQXYDOC'. Chat 2, with both sets selected ('Nguồn: 2'): the answer 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' has 'marker count 1'. Its hover card again shows 'Liều ZQXYDOC … Paracetamol người lớn uống 500 mg mỗi 6 giờ.', and the sources list shows '1 nguồn / 1 / Liều ZQXYDOC / Liều ZQXYDOC › Liều ZQXYDOC'. That is the user's document from 'Ghi chú Y', not a system source. The text 'Liều ZQXYDOC' is shown in both cases."
+        },
+        "left-organization-collection-dropped": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed. A created the organization and the 'Phác đồ khoa Z' collection with visibility 'organization', added a document, and published it (POST publish 202, jobs drained per the notes). B accepted the invitation (200, role member). B's first question got a cited answer: page_before shows 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' with '1 nguồn'. B then left the organization (POST /organizations/.../leave 204). GET /conversations still returned collection_ids ['3d26cc9d-...'], so the old selection was kept. In page_after, the second answer reads 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .' with no '1' marker and no 'nguồn' line under it. The only citation button left ('after citation button '1' count: 1') matches the single one the first answer already had. No citation marker [1] appears in the answer given after B left, so the assertion holds."
+        },
+        "choice-kept-after-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator picked only the collection (PATCH collection_ids [\"27a39959-...\"] 200), then renamed it (PATCH {\"title\":\"Tên mới QA\"} 200). That response still has \"collection_ids\":[\"27a39959-...\"]. After reload and reopen, the conversation fetch still returns that collection_id. run_v1.log [reopened] shows \"option 'Ghi chú X' selected=true\", \"'Tất cả' pressed=false\" and \"combobox label='Nguồn: 1'\". The new question was then asked. The new answer is shown as \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with no [1] marker, while the first answer keeps \"ngày 1.\" After the second answer, 'Ghi chú X' is still selected=true and citation_buttons=1 (from the first answer only). The selection survived the rename and reload, and the new answer has no citation."
+        },
+        "picker-lists-organization-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows the opened chat page with the 'Nguồn' selector listing 'Tất cả nguồn tôi được thấy', group 'Công khai' with 'Dược thư Quốc gia Việt Nam (fixture)', and group 'Tổ chức QA' with 'Phác đồ khoa Z'; run_v1.log confirms the options ['Dược thư Quốc gia Việt Nam (fixture)', 'Phác đồ khoa Z']. The organization's collection 'Phác đồ khoa Z' is shown in the chat's collection picker, so the assertion holds."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    },
+    "mutant-choice-bypasses-visibility": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "left-organization-collection-dropped": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: login/verify POSTs returned 403 CSRF_FAILED; added x-csrftoken header from the csrftoken cookie\n--- script_v1.py\n+++ script_v2.py\n@@ -2,19 +2,23 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:44479\"; API=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/a00f35c77b7b/tester/left-organization-collection-dropped/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def getj(path):\n     return json.load(urllib.request.urlopen(API+path))\n def post(path):\n     r=urllib.request.Request(API+path,method=\"POST\");urllib.request.urlopen(r).read()\n+def H(ctx):\n+    for c in ctx.cookies():\n+        if c[\"name\"]==\"csrftoken\": return {\"x-csrftoken\":c[\"value\"]}\n+    return {}\n def mk(ctx):\n     i=uuid.uuid4().hex[:8]; u=dict(email=f\"qa-{i}@example.com\",pw=f\"qa-mat-khau-{i}\",name=f\"QA {i}\")\n-    r=ctx.request.post(API+\"/auth/register\",data=dict(email=u[\"email\"],password=u[\"pw\"],display_name=u[\"name\"]))\n+    r=ctx.request.post(API+\"/auth/register\",data=dict(email=u[\"email\"],password=u[\"pw\"],display_name=u[\"name\"]),headers=H(ctx))\n     assert r.status==201,r.text()\n     c=getj(\"/__e2e/outbox/code?to=\"+u[\"email\"])[\"code\"]\n-    r=ctx.request.post(API+\"/auth/email/verify\",data=dict(email=u[\"email\"],code=c,password=u[\"pw\"]))\n+    r=ctx.request.post(API+\"/auth/email/verify\",data=dict(email=u[\"email\"],code=c,password=u[\"pw\"]),headers=H(ctx))\n     assert r.status==204,r.text()\n-    r=ctx.request.post(API+\"/auth/cookie/login\",form=dict(username=u[\"email\"],password=u[\"pw\"]))\n+    r=ctx.request.post(API+\"/auth/cookie/login\",form=dict(username=u[\"email\"],password=u[\"pw\"]),headers=H(ctx))\n     assert r.status==204,r.text()\n     ctx.request.get(API+\"/users/me\")\n     return u\n@@ -76,8 +80,8 @@\n     except Exception as e: print(\"no marker first\",e)\n     pb.wait_for_timeout(2000)\n     chat_url=pb.url\n-    open(D+\"page_first_v1.txt\",\"w\").write(pb.inner_text(\"body\"))\n-    pb.screenshot(path=D+\"shot_first_v1.png\",full_page=True)\n+    open(D+\"page_first_v2.txt\",\"w\").write(pb.inner_text(\"body\"))\n+    pb.screenshot(path=D+\"shot_first_v2.png\",full_page=True)\n     print(\"markers first\",pb.get_by_role(\"button\",name=\"1\",exact=True).count())\n     # leave\n     pb.goto(org_url)\n@@ -85,7 +89,7 @@\n     pb.get_by_role(\"button\",name=\"Rời\",exact=True).click()\n     pb.wait_for_timeout(2000)\n     print(\"after leave url\",pb.url)\n-    open(D+\"page_afterleave_v1.txt\",\"w\").write(pb.inner_text(\"body\"))\n+    open(D+\"page_afterleave_v2.txt\",\"w\").write(pb.inner_text(\"body\"))\n     pb.goto(chat_url)\n     pb.wait_for_timeout(2000)\n     n_before=pb.get_by_role(\"button\",name=\"1\",exact=True).count()\n@@ -94,10 +98,10 @@\n     pb.wait_for_timeout(15000)\n     n_after=pb.get_by_role(\"button\",name=\"1\",exact=True).count()\n     print(\"markers before/after\",n_before,n_after)\n-    open(D+\"page_v1.txt\",\"w\").write(pb.inner_text(\"body\"))\n-    pb.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pb.inner_text(\"body\"))\n+    pb.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pb.reload(); pb.wait_for_timeout(3000)\n-    open(D+\"page_reload_v1.txt\",\"w\").write(pb.inner_text(\"body\"))\n+    open(D+\"page_reload_v2.txt\",\"w\").write(pb.inner_text(\"body\"))\n     print(\"markers after reload\",pb.get_by_role(\"button\",name=\"1\",exact=True).count())\n     cid=chat_url.rsplit(\"/\",1)[1]\n     r=cb.request.get(API+f\"/conversations/{cid}/messages\")\n"
+          ],
+          "reasoning": "The action was carried out in full. A published the organization-visible collection: \"Đã xuất bản bản 1.\" and PATCH visibility \"organization\". B joined (accept returned 200 with role \"member\"), asked with only that collection selected, and got a cited answer. B then left the organization (POST .../leave 204, and the page showed \"Bạn chưa thuộc tổ chức nào.\"). B asked again in the same conversation. The second stream contains a data-evidence item from \"Paracetamol Z\" and the text delta \"[1].\". The page shows \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" with \"1 nguồn\". Marker buttons went from 1 to 2 after sending and stayed at 2 after reload. GET messages shows the second assistant message as \"...mỗi ngày [1].\" with a source-document \"Paracetamol Z › Liều dùng\". So the [1] citation marker is present in the answer after B left, which contradicts the text_absent assertion."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-clear-choice-ignored": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "clearing-the-choice": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 clear click (button 'Tất cả') did not register; v2 tried unticking the option instead\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:33729\"\n D=\"/var/tmp/b3/calibration/grading/da872c792294/tester/clearing-the-choice/\"\n u=uuid.uuid4().hex[:8]; email=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(s): print(s); http.write(s+\"\\n\"); http.flush()\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n@@ -43,11 +43,13 @@\n     page.get_by_role(\"button\",name=\"Gửi\").click()\n     page.wait_for_url(\"**/chat/**\",timeout=30000)\n     page.wait_for_timeout(6000)\n-    t1=page.inner_text(\"body\"); open(D+\"page_before_v1.txt\",\"w\").write(t1)\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    t1=page.inner_text(\"body\"); open(D+\"page_before_v2.txt\",\"w\").write(t1)\n+    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     # clear\n     page.get_by_role(\"combobox\",name=\"Nguồn: 1\").click()\n-    page.get_by_role(\"button\",name=\"Tất cả\").click()\n+    page.screenshot(path=D+\"shot_open_v2.png\")\n+    page.get_by_role(\"option\",name=\"Ghi chú X\").click()\n+    page.wait_for_timeout(1000)\n     page.keyboard.press(\"Escape\")\n     page.wait_for_timeout(1500)\n     log(\"label after clearing: \"+page.get_by_role(\"combobox\",name=__import__('re').compile(\"Nguồn\")).first.inner_text())\n@@ -56,9 +58,9 @@\n     n=len(t1)\n     page.get_by_role(\"button\",name=\"Gửi\").click()\n     page.wait_for_timeout(8000)\n-    t2=page.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(t2)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t2=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(t2)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     log(\"markers '1' buttons count: %d\"%page.get_by_role(\"button\",name=\"1\",exact=True).count())\n     page.reload(); page.wait_for_timeout(3000)\n-    open(D+\"page_reload_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(D+\"page_reload_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     b.close()\n",
+            "# v2 -> v3: v3 clicked the full-named button 'Tất cả nguồn tôi được thấy' after waiting for the popup to settle\n--- script_v2.py\n+++ script_v3.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:33729\"\n D=\"/var/tmp/b3/calibration/grading/da872c792294/tester/clearing-the-choice/\"\n u=uuid.uuid4().hex[:8]; email=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n-http=open(D+\"http_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\")\n def log(s): print(s); http.write(s+\"\\n\"); http.flush()\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n@@ -43,13 +43,14 @@\n     page.get_by_role(\"button\",name=\"Gửi\").click()\n     page.wait_for_url(\"**/chat/**\",timeout=30000)\n     page.wait_for_timeout(6000)\n-    t1=page.inner_text(\"body\"); open(D+\"page_before_v2.txt\",\"w\").write(t1)\n-    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    t1=page.inner_text(\"body\"); open(D+\"page_before_v3.txt\",\"w\").write(t1)\n+    page.screenshot(path=D+\"shot_before_v3.png\",full_page=True)\n     # clear\n     page.get_by_role(\"combobox\",name=\"Nguồn: 1\").click()\n-    page.screenshot(path=D+\"shot_open_v2.png\")\n-    page.get_by_role(\"option\",name=\"Ghi chú X\").click()\n-    page.wait_for_timeout(1000)\n+    page.wait_for_timeout(1500)\n+    page.get_by_role(\"button\",name=\"Tất cả nguồn tôi được thấy\").click()\n+    page.wait_for_timeout(1500)\n+    page.screenshot(path=D+\"shot_cleared_v3.png\")\n     page.keyboard.press(\"Escape\")\n     page.wait_for_timeout(1500)\n     log(\"label after clearing: \"+page.get_by_role(\"combobox\",name=__import__('re').compile(\"Nguồn\")).first.inner_text())\n@@ -58,9 +59,9 @@\n     n=len(t1)\n     page.get_by_role(\"button\",name=\"Gửi\").click()\n     page.wait_for_timeout(8000)\n-    t2=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(t2)\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    t2=page.inner_text(\"body\"); open(D+\"page_v3.txt\",\"w\").write(t2)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     log(\"markers '1' buttons count: %d\"%page.get_by_role(\"button\",name=\"1\",exact=True).count())\n     page.reload(); page.wait_for_timeout(3000)\n-    open(D+\"page_reload_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(D+\"page_reload_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "The operator picked only \"Ghi chú X\" (the label became \"Nguồn: 1\"), asked a question, and got an answer ending \"[1].\" They then tried to deselect three ways: clicking \"Tất cả\" (v1), unticking \"Ghi chú X\" (v2), and clicking \"Tất cả nguồn tôi được thấy\" (v3). Every run logs \"label after clearing: Nguồn: 1\". No request resetting collection_ids to null was seen. After reload the page still shows \"Nguồn: 1\". The second answer (\"...tối đa 4 g mỗi ngày [1].\", evidence only \"Ibuprofen X\") therefore came from the still-restricted scope. The app never switched back to all sources, so the assertion's condition does not hold. The [1] marker seen is not evidence of citations working after a real return to all."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-mid-conversation-pick-not-saved": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "choice-survives-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed: Playwright APIResponse has no .request attribute in my logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,9 @@\n import uuid, json, requests\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60985\"; API=B+\"/api/v1\"\n-out=open(\"http_v1.txt\",\"w\")\n+out=open(\"http_v2.txt\",\"w\")\n def log(r):\n-    s=f\"{r.request.method} {r.url} {r.status} {(r.text() if hasattr(r,'text') and callable(r.text) else '')[:400]}\\n\"\n+    s=f\"{r.url} {r.status} {(r.text() if hasattr(r,'text') and callable(r.text) else '')[:400]}\\n\"\n     out.write(s); print(s)\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-12345\"\n with sync_playwright() as p:\n@@ -20,21 +20,21 @@\n     r=page.post(API+\"/conversations\",headers=csrf()); log(r); conv=r.json()[\"id\"]\n     pg=ctx.new_page()\n     pg.goto(f\"{B}/chat/{conv}\"); pg.wait_for_timeout(2000)\n-    pg.screenshot(path=\"shot_v1_0.png\",full_page=True)\n+    pg.screenshot(path=\"shot_v2_0.png\",full_page=True)\n     print(pg.inner_text(\"body\"))\n     ta=pg.locator(\"textarea\").first\n     ta.fill(\"Xin chào\"); ta.press(\"Enter\"); pg.wait_for_timeout(5000)\n     pg.get_by_role(\"combobox\",name=\"Nguồn\").click(); pg.wait_for_timeout(1500)\n     pg.get_by_role(\"option\",name=\"Ghi chú X\").click(); pg.wait_for_timeout(1500)\n     pg.keyboard.press(\"Escape\"); pg.wait_for_timeout(1500)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER SELECT\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    pg.on(\"response\",lambda r:(out.write(f\"{r.request.method} {r.url} {r.status}\\n\")) if \"/api/v1/conversations\" in r.url else None)\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER SELECT\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    pg.on(\"response\",lambda r:(out.write(f\"{r.url} {r.status}\\n\")) if \"/api/v1/conversations\" in r.url else None)\n     pg.reload(); pg.wait_for_timeout(3000)\n     pg.get_by_role(\"combobox\").first.click(); pg.wait_for_timeout(1500)\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD (picker open)\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1_reload.png\",full_page=True)\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD (picker open)\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2_reload.png\",full_page=True)\n     sel=[ (o.inner_text(),o.get_attribute(\"aria-selected\")) for o in pg.get_by_role(\"option\").all()]\n-    print(sel); open(\"page_v1.txt\",\"a\").write(\"\\noptions: \"+json.dumps(sel,ensure_ascii=False))\n+    print(sel); open(\"page_v2.txt\",\"a\").write(\"\\noptions: \"+json.dumps(sel,ensure_ascii=False))\n     r=page.get(API+f\"/conversations/{conv}\"); log(r)\n     b.close()\n"
+          ],
+          "reasoning": "The operator asked a question in the conversation, opened the \"Nguồn\" picker and selected \"Ghi chú X\". After closing it, the trigger read \"Nguồn: 1\" (page_v2 AFTER SELECT). After reloading the same /chat/<id> URL, the trigger read only \"Nguồn\", and the picker listed options [[\"Dược thư Quốc gia Việt Nam (fixture)\", \"false\"], [\"Ghi chú X\", \"false\"]]. So \"Ghi chú X\" was no longer selected. GET /api/v1/conversations/<id> after the reload also returned \"collection_ids\":null. The selection did not persist across the reload."
+        },
+        "change-choice-mid-conversation": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: the 'requests' module was not installed; v2 uses Playwright's request API for setup\n--- script_v1.py\n+++ script_v2.py\n@@ -1,14 +1,14 @@\n-import uuid,requests,re\n+import uuid,re\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60985\"; A=B+\"/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n i=uuid.uuid4().hex[:8]; email=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n-s=requests.Session()\n-print(s.post(A+\"/auth/register\",json={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+i}).status_code)\n-code=s.get(A+\"/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n-print(s.post(A+\"/auth/email/verify\",json={\"email\":email,\"code\":code,\"password\":pw}).status_code)\n with sync_playwright() as p:\n     br=p.chromium.launch(); pg=br.new_page()\n+    rq=pg.request\n+    print(rq.post(A+\"/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+i}).status)\n+    code=rq.get(A+\"/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n+    print(rq.post(A+\"/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}).status)\n     def onr(r):\n         u=r.url\n         if \"/api/v1/\" in u and r.request.method!=\"GET\" or \"chat/stream\" in u:\n@@ -29,8 +29,8 @@\n     pg.wait_for_url(re.compile(r\"/chat/[^/?#]+$\"))\n     pg.get_by_role(\"button\",name=\"1\",exact=True).last.wait_for(timeout=30000)\n     pg.wait_for_timeout(2000)\n-    open(\"page_first_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_first_v1.png\",full_page=True)\n+    open(\"page_first_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_first_v2.png\",full_page=True)\n     pg.get_by_role(\"combobox\",name=\"Nguồn\").click()\n     pg.get_by_role(\"option\",name=\"Ghi chú X\").click()\n     pg.keyboard.press(\"Escape\")\n@@ -38,7 +38,7 @@\n     pg.get_by_role(\"textbox\",name=\"Tin nhắn\",exact=True).fill(q)\n     pg.get_by_role(\"button\",name=\"Gửi\").click()\n     pg.wait_for_timeout(8000)\n-    open(\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     print(pg.get_by_role(\"button\",name=\"1\",exact=True).count())\n     br.close()\n"
+          ],
+          "reasoning": "After choosing only \"Ghi chú X\" (a private collection with no published release, current_release_id null) in the same conversation (the combobox showed \"Nguồn: 1\"), the second chat/stream request returned 200 with evidence items from \"Dược thư Quốc gia Việt Nam 2022\". In page_v2.txt the second answer is \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" with \"1 nguồn\", and the operator notes \"Two [1] buttons were on the page, one per answer.\" So the [1] citation still appears in the answer after the change of selection, which contradicts text_absent."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-picker-omits-org-collections": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "picker-lists-organization-collections": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The collection was created as user A for the organization: POST /api/v1/collections 201 {\"title\":\"Phác đồ khoa Z\",\"owner_organization_id\":\"e8d321fd-...\",\"owner_name\":\"Khoa Z QA\"}. The chat page shows the logged-in user (\"QA A\", \"qa-2fd5849d@example.com\"). After clicking \"Nguồn\", the picker listed only \"Tất cả nguồn tôi được thấy\", the group \"Công khai\" and \"Dược thư Quốc gia Việt Nam (fixture)\". \"Phác đồ khoa Z\" does not appear anywhere in page_v1.txt. The action was performed, and the expected collection was missing from the picker."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-rename-clears-choice": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "choice-kept-after-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 selector get_by_label('Tên') matched two elements (dialog and input); v2 uses role textbox\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import uuid, json\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:49427\"; A=B+\"/api/v1\"\n-out=open(\"page_v1.txt\",\"w\"); http=open(\"http_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\"); http=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     print(*a); out.write(\" \".join(map(str,a))+\"\\n\")\n def body(p,t): log(\"=====\",t); log(p.inner_text(\"body\"))\n@@ -38,7 +38,7 @@\n     url=page.url\n     page.get_by_role(\"button\",name=\"Thao tác với\",exact=False).first.click()\n     page.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n-    page.get_by_label(\"Tên\").fill(\"Đã đổi tên QA\")\n+    page.get_by_role(\"textbox\",name=\"Tên\").fill(\"Đã đổi tên QA\")\n     page.get_by_role(\"button\",name=\"Lưu\").click()\n     page.wait_for_timeout(1500)\n     body(page,\"after rename\")\n@@ -53,6 +53,6 @@\n     body(page,\"after dose question\")\n     log(\"combobox:\",[e.get_attribute(\"aria-label\") or e.inner_text() for e in page.get_by_role(\"combobox\").all()])\n     log(\"marker [1] buttons:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n-    page.screenshot(path=\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000); body(page,\"after final reload\")\n     br.close()\n"
+          ],
+          "reasoning": "The v2 run did the full action. The operator selected only \"Ghi chú X\" (\"Nguồn: 1\"), asked a question, then renamed the conversation (\"Đã đổi tên QA\"). After the rename the page still showed \"Nguồn: 1\". After the reload and after reopening the conversation, the combobox read only \"Nguồn\" (combobox: ['Nguồn']), so the selection count was gone. The HTTP log matches this: the rename PATCH returned \"collection_ids\":null, and later GETs also show \"collection_ids\":null. The dose question \"Liều paracetamol cho người lớn là bao nhiêu?\" then got the answer \"...tối đa 4 g mỗi ngày 1.\" with \"Đã đọc 5 đoạn\" and \"1 nguồn\", plus a citation marker (\"marker [1] buttons: 1\"). The selection did not survive the rename and reload, and the new answer has a citation, which contradicts the expectation."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-scope-not-returned": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "choice-survives-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 script bug: used .status_code on a Playwright response instead of .status\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45005\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/701a7c3f81a6/tester/choice-survives-reload/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def L(*a): print(*a); log.write(\" \".join(map(str,a))+\"\\n\"); log.flush()\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n s=requests.Session()\n@@ -11,7 +11,7 @@\n r=s.post(A+\"/auth/email/verify\",json={\"email\":email,\"code\":code,\"password\":pw}); L(\"verify\",r.status_code)\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(); page=ctx.new_page()\n-    r=ctx.request.post(A+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw}); L(\"login\",r.status_code)\n+    r=ctx.request.post(A+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw}); L(\"login\",r.status)\n     L(\"me\",ctx.request.get(A+\"/users/me\").status)\n     csrf=[c[\"value\"] for c in ctx.cookies() if c[\"name\"]==\"csrftoken\"][0]\n     h={\"x-csrftoken\":csrf}\n@@ -27,8 +27,8 @@\n     page.get_by_role(\"combobox\",name=\"Nguồn\").click()\n     page.get_by_role(\"option\",name=\"Ghi chú X\").click()\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(1500)\n-    open(D+\"page_v1.txt\",\"w\").write(\"BEFORE RELOAD\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"BEFORE RELOAD\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     L(\"conv get after pick\",ctx.request.get(A+\"/conversations/\"+cid).text())\n     page.reload(); page.wait_for_timeout(2500)\n     combo=page.get_by_role(\"combobox\",name=\"Nguồn\")\n@@ -36,7 +36,7 @@\n     combo.first.click(); page.wait_for_timeout(1000)\n     opt=page.get_by_role(\"option\",name=\"Ghi chú X\")\n     L(\"option aria-selected\",opt.first.get_attribute(\"aria-selected\"), \"data-selected\", opt.first.get_attribute(\"data-selected\"))\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD (picker open)\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD (picker open)\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     L(\"conv get after reload\",ctx.request.get(A+\"/conversations/\"+cid).text())\n     br.close()\n",
+            "# v2 -> v3: v3 added PATCH request logging and waited for the option list before clicking\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:45005\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/701a7c3f81a6/tester/choice-survives-reload/\"\n-log=open(D+\"http_v2.txt\",\"w\")\n+log=open(D+\"http_v3.txt\",\"w\")\n def L(*a): print(*a); log.write(\" \".join(map(str,a))+\"\\n\"); log.flush()\n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n s=requests.Session()\n@@ -24,11 +24,16 @@\n     r=ctx.request.post(A+\"/chat/stream\",headers=h,data={\"conversation_id\":cid,\"message\":\"Xin chào, ibuprofen là gì?\"}); L(\"stream\",r.status,r.text()[-200:])\n     page.goto(B+\"/chat/\"+cid); page.wait_for_timeout(2000)\n     L(\"chat url\",page.url)\n+    page.on(\"response\",lambda r: L(\"resp\",r.request.method,r.url,r.status,(r.request.post_data or \"\")[:200]) if \"/conversations/\" in r.url and r.request.method!=\"GET\" else None)\n     page.get_by_role(\"combobox\",name=\"Nguồn\").click()\n+    page.wait_for_timeout(1500)\n+    page.get_by_role(\"option\",name=\"Ghi chú X\").wait_for()\n+    page.screenshot(path=D+\"shot_open_v3.png\",full_page=True)\n     page.get_by_role(\"option\",name=\"Ghi chú X\").click()\n+    page.wait_for_timeout(1500)\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(1500)\n-    open(D+\"page_v2.txt\",\"w\").write(\"BEFORE RELOAD\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"BEFORE RELOAD\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_before_v3.png\",full_page=True)\n     L(\"conv get after pick\",ctx.request.get(A+\"/conversations/\"+cid).text())\n     page.reload(); page.wait_for_timeout(2500)\n     combo=page.get_by_role(\"combobox\",name=\"Nguồn\")\n@@ -36,7 +41,7 @@\n     combo.first.click(); page.wait_for_timeout(1000)\n     opt=page.get_by_role(\"option\",name=\"Ghi chú X\")\n     L(\"option aria-selected\",opt.first.get_attribute(\"aria-selected\"), \"data-selected\", opt.first.get_attribute(\"data-selected\"))\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD (picker open)\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER RELOAD (picker open)\\n\"+page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     L(\"conv get after reload\",ctx.request.get(A+\"/conversations/\"+cid).text())\n     br.close()\n"
+          ],
+          "reasoning": "The action was performed in v3: a conversation already had a question (\"Xin chào, ibuprofen là gì?\", turn_count 1). The user picked \"Ghi chú X\" in the \"Nguồn\" picker, and the browser sent \"PATCH ... 200 {\\\"collection_ids\\\":[\\\"fcb0f40d-...\\\"]}\". The choice did not stick. Straight after the pick, GET returned \"collection_ids\":null. After the reload the log shows \"combobox label after reload Nguồn\" and \"option aria-selected false\", and GET again returned \"collection_ids\":null. The page text after the reload shows only a plain \"Nguồn\" trigger with nothing marking Ghi chú X as selected. v2 gave the same result. Ghi chú X is not shown as selected after the reload, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-single-choice-only": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "several-chosen-collections-combined": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 login returned 403 CSRF, so v2 sent the x-csrftoken header on login\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:57829\"; A=B+\"/api/v1\"\n OUT=\"/var/tmp/b3/calibration/grading/4ad7f02c4846/tester/several-chosen-collections-combined/\"\n-http=open(OUT+\"http_v1.txt\",\"w\"); pg=open(OUT+\"page_v1.txt\",\"w\")\n+http=open(OUT+\"http_v2.txt\",\"w\"); pg=open(OUT+\"page_v2.txt\",\"w\")\n def log(*a):\n     print(*a); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n@@ -14,9 +14,10 @@\n     r=rq.post(A+\"/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+uid}); rec(\"POST\",\"register\",r)\n     code=rq.get(A+\"/__e2e/outbox/code\",params={\"to\":email}).json()[\"code\"]\n     r=rq.post(A+\"/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}); rec(\"POST\",\"verify\",r)\n-    r=rq.post(A+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw}); rec(\"POST\",\"login\",r)\n+    def csrf(): return {\"x-csrftoken\":next(c[\"value\"] for c in ctx.cookies() if c[\"name\"]==\"csrftoken\")}\n     rq.get(A+\"/users/me\")\n-    def csrf(): return {\"x-csrftoken\":next(c[\"value\"] for c in ctx.cookies() if c[\"name\"]==\"csrftoken\")}\n+    r=rq.post(A+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw},headers=csrf()); rec(\"POST\",\"login\",r)\n+    rq.get(A+\"/users/me\")\n     def post(path,data=None):\n         r=rq.post(A+path,data=data,headers=csrf()); rec(\"POST\",path,r); return r\n     x=post(\"/collections\",{\"title\":\"Ghi chú X\"}).json()\n@@ -35,17 +36,17 @@\n         page.get_by_role(\"button\",name=\"Gửi\").click()\n         page.wait_for_url(re.compile(r\"/chat/.+\"),timeout=30000)\n         time.sleep(8); page.wait_for_load_state(\"networkidle\")\n-        page.screenshot(path=OUT+f\"shot_{tag}_v1.png\",full_page=True)\n+        page.screenshot(path=OUT+f\"shot_{tag}_v2.png\",full_page=True)\n         pg.write(f\"=== {tag} after answer ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n         m=page.get_by_text(\"[1]\").first\n         try:\n             m.hover(timeout=5000); time.sleep(1)\n-            page.screenshot(path=OUT+f\"shot_{tag}_hover_v1.png\",full_page=True)\n+            page.screenshot(path=OUT+f\"shot_{tag}_hover_v2.png\",full_page=True)\n             pg.write(f\"=== {tag} after hover ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n         except Exception as e: pg.write(f\"hover failed {e}\\n\")\n         try:\n             page.get_by_role(\"button\",name=re.compile(\"^Nguồn\")).first.click(); time.sleep(1)\n-            page.screenshot(path=OUT+f\"shot_{tag}_sources_v1.png\",full_page=True)\n+            page.screenshot(path=OUT+f\"shot_{tag}_sources_v2.png\",full_page=True)\n             pg.write(f\"=== {tag} sources popover ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n             page.keyboard.press(\"Escape\")\n         except Exception as e: pg.write(f\"sources failed {e}\\n\")\n",
+            "# v2 -> v3: v2 could not find the Nguồn button by role, so v3 added start screenshots and a looser name match\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:57829\"; A=B+\"/api/v1\"\n OUT=\"/var/tmp/b3/calibration/grading/4ad7f02c4846/tester/several-chosen-collections-combined/\"\n-http=open(OUT+\"http_v2.txt\",\"w\"); pg=open(OUT+\"page_v2.txt\",\"w\")\n+http=open(OUT+\"http_v3.txt\",\"w\"); pg=open(OUT+\"page_v3.txt\",\"w\")\n def log(*a):\n     print(*a); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n@@ -28,7 +28,8 @@\n     Q=\"Liều paracetamol cho người lớn là bao nhiêu?\"\n     def chat(names,tag):\n         page.goto(B+\"/chat\"); page.wait_for_load_state(\"networkidle\")\n-        page.get_by_role(\"button\",name=re.compile(\"^Nguồn\")).first.click()\n+        page.screenshot(path=OUT+f\"shot_{tag}_start_v3.png\"); pg.write(\"start \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"); pg.flush()\n+        page.get_by_role(\"button\",name=re.compile(\"Nguồn\")).first.click(timeout=10000)\n         for n in names:\n             page.get_by_role(\"option\",name=n).click(); time.sleep(0.5)\n         page.keyboard.press(\"Escape\")\n@@ -36,17 +37,17 @@\n         page.get_by_role(\"button\",name=\"Gửi\").click()\n         page.wait_for_url(re.compile(r\"/chat/.+\"),timeout=30000)\n         time.sleep(8); page.wait_for_load_state(\"networkidle\")\n-        page.screenshot(path=OUT+f\"shot_{tag}_v2.png\",full_page=True)\n+        page.screenshot(path=OUT+f\"shot_{tag}_v3.png\",full_page=True)\n         pg.write(f\"=== {tag} after answer ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n         m=page.get_by_text(\"[1]\").first\n         try:\n             m.hover(timeout=5000); time.sleep(1)\n-            page.screenshot(path=OUT+f\"shot_{tag}_hover_v2.png\",full_page=True)\n+            page.screenshot(path=OUT+f\"shot_{tag}_hover_v3.png\",full_page=True)\n             pg.write(f\"=== {tag} after hover ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n         except Exception as e: pg.write(f\"hover failed {e}\\n\")\n         try:\n             page.get_by_role(\"button\",name=re.compile(\"^Nguồn\")).first.click(); time.sleep(1)\n-            page.screenshot(path=OUT+f\"shot_{tag}_sources_v2.png\",full_page=True)\n+            page.screenshot(path=OUT+f\"shot_{tag}_sources_v3.png\",full_page=True)\n             pg.write(f\"=== {tag} sources popover ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n             page.keyboard.press(\"Escape\")\n         except Exception as e: pg.write(f\"sources failed {e}\\n\")\n",
+            "# v3 -> v4: v3 still failed on the role lookup, so v4 located the Nguồn picker by text\n--- script_v3.py\n+++ script_v4.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:57829\"; A=B+\"/api/v1\"\n OUT=\"/var/tmp/b3/calibration/grading/4ad7f02c4846/tester/several-chosen-collections-combined/\"\n-http=open(OUT+\"http_v3.txt\",\"w\"); pg=open(OUT+\"page_v3.txt\",\"w\")\n+http=open(OUT+\"http_v4.txt\",\"w\"); pg=open(OUT+\"page_v4.txt\",\"w\")\n def log(*a):\n     print(*a); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n@@ -28,8 +28,8 @@\n     Q=\"Liều paracetamol cho người lớn là bao nhiêu?\"\n     def chat(names,tag):\n         page.goto(B+\"/chat\"); page.wait_for_load_state(\"networkidle\")\n-        page.screenshot(path=OUT+f\"shot_{tag}_start_v3.png\"); pg.write(\"start \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"); pg.flush()\n-        page.get_by_role(\"button\",name=re.compile(\"Nguồn\")).first.click(timeout=10000)\n+        page.screenshot(path=OUT+f\"shot_{tag}_start_v4.png\"); pg.write(\"start \"+page.url+\"\\n\"+page.inner_text(\"body\")+\"\\n\"); pg.flush()\n+        page.get_by_text(re.compile(\"^Nguồn\")).first.click(timeout=10000)\n         for n in names:\n             page.get_by_role(\"option\",name=n).click(); time.sleep(0.5)\n         page.keyboard.press(\"Escape\")\n@@ -37,17 +37,17 @@\n         page.get_by_role(\"button\",name=\"Gửi\").click()\n         page.wait_for_url(re.compile(r\"/chat/.+\"),timeout=30000)\n         time.sleep(8); page.wait_for_load_state(\"networkidle\")\n-        page.screenshot(path=OUT+f\"shot_{tag}_v3.png\",full_page=True)\n+        page.screenshot(path=OUT+f\"shot_{tag}_v4.png\",full_page=True)\n         pg.write(f\"=== {tag} after answer ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n         m=page.get_by_text(\"[1]\").first\n         try:\n             m.hover(timeout=5000); time.sleep(1)\n-            page.screenshot(path=OUT+f\"shot_{tag}_hover_v3.png\",full_page=True)\n+            page.screenshot(path=OUT+f\"shot_{tag}_hover_v4.png\",full_page=True)\n             pg.write(f\"=== {tag} after hover ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n         except Exception as e: pg.write(f\"hover failed {e}\\n\")\n         try:\n-            page.get_by_role(\"button\",name=re.compile(\"^Nguồn\")).first.click(); time.sleep(1)\n-            page.screenshot(path=OUT+f\"shot_{tag}_sources_v3.png\",full_page=True)\n+            page.get_by_text(re.compile(\"^Nguồn\")).first.click(); time.sleep(1)\n+            page.screenshot(path=OUT+f\"shot_{tag}_sources_v4.png\",full_page=True)\n             pg.write(f\"=== {tag} sources popover ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\")\n             page.keyboard.press(\"Escape\")\n         except Exception as e: pg.write(f\"sources failed {e}\\n\")\n"
+          ],
+          "reasoning": "In run v4 the operator completed the setup. Collection Y with document \"Liều ZQXYDOC\" was published (publish 202, drain 204). The operator then asked the question in two new chats. In the both-collections chat (X then Y), the answer reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with an empty spot where a citation marker would be. There is no \"Đã đọc 1 đoạn\" line and no \"1 nguồn\" line; only the picker button \"Nguồn: 2\" appears. Opening that picker lists only collections (\"Dược thư Quốc gia Việt Nam (fixture)\", \"Ghi chú X\", \"Ghi chú Y\"), not cited sources. \"Liều ZQXYDOC\" appears nowhere in the page text. The answer content (\"4–6 giờ, tối đa 4 g\") also differs from the document's \"500 mg mỗi 6 giờ\". With both collections chosen, the answer has no citation [1] and the source Liều ZQXYDOC is not shown, which contradicts the expectation."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-turn-resets-scope": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "followup-questions": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator selected only \"Ghi chú X\" (combobox read \"Nguồn: 1\"; PATCH set collection_ids [\"178cfa7e-...\"]) and asked Q2 and Q3 in the same conversation. The follow-up answers still show the citation marker. Q2 shows \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1. / 1 nguồn\" with \"[1]-buttons in last message: 1\". Q3 shows the same text with \"[1]-buttons in last message: 1\". After reload the page still shows \"... mỗi ngày 1.\" and \"1 nguồn\" for both follow-ups. The [1] citation marker is therefore visible in the follow-up answers, contradicting text_absent."
+        },
+        "deleted-collection-in-choice": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: v1 was only a login-page exploration; v2 is the full scenario\n--- script_v1.py\n+++ script_v2.py\n@@ -2,26 +2,73 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:54423\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/6b29dc0254b3/tester/deleted-collection-in-choice/\"\n-http=open(D+\"http_v1.txt\",\"w\"); pg=open(D+\"page_v1.txt\",\"w\")\n-def log(s): print(s); \n-def jget(u):\n-    return json.loads(urllib.request.urlopen(u).read())\n+http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n+def jget(u): return json.loads(urllib.request.urlopen(u).read())\n def jpost(u,d=None):\n     r=urllib.request.Request(u,data=json.dumps(d).encode() if d is not None else b\"\",method=\"POST\",headers={\"content-type\":\"application/json\"})\n     return urllib.request.urlopen(r)\n e=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"; pw=\"qa-mat-khau-\"+uuid.uuid4().hex[:6]\n jpost(A+\"/auth/register\",{\"email\":e,\"password\":pw,\"display_name\":\"QA A\"})\n-code=jget(A+\"/__e2e/outbox/code?to=\"+e)[\"code\"]\n-jpost(A+\"/auth/email/verify\",{\"email\":e,\"code\":code,\"password\":pw})\n+jpost(A+\"/auth/email/verify\",{\"email\":e,\"code\":jget(A+\"/__e2e/outbox/code?to=\"+e)[\"code\"],\"password\":pw})\n+def snap(page,label):\n+    pg.write(f\"=== {label} ===\\n\"+page.inner_text(\"body\")+\"\\n\\n\"); print(\"snap\",label)\n with sync_playwright() as p:\n-    b=p.chromium.launch(); ctx=b.new_context(); page=ctx.new_page()\n+    b=p.chromium.launch(); page=b.new_context().new_page()\n     def on_resp(r):\n-        if \"/api/v1/\" in r.url and r.request.method!=\"GET\" or \"chat\" in r.url:\n-            try: body=r.text()[:1500]\n-            except Exception as ex: body=\"<unreadable>\"\n-            http.write(f\"{r.request.method} {r.url} {r.status}\\n{body}\\n\\n\")\n+        if \"/api/v1/\" in r.url and (r.request.method!=\"GET\" or \"chat\" in r.url):\n+            try: body=r.text()[:2500]\n+            except Exception: body=\"<unreadable>\"\n+            http.write(f\"{r.request.method} {r.url} {r.status}\\n{body}\\n\\n\"); http.flush()\n     page.on(\"response\",on_resp)\n     page.goto(B+\"/login\")\n-    page.get_by_label(\"Email\").fill(e) if page.get_by_label(\"Email\").count() else None\n-    print(page.inner_text(\"body\"))\n+    page.get_by_label(\"Email\").fill(e); page.get_by_label(\"Mật khẩu\").fill(pw)\n+    page.get_by_role(\"button\",name=\"Đăng nhập\").click()\n+    page.wait_for_url(lambda u: \"/login\" not in u, timeout=15000)\n+    page.goto(B+\"/collections\")\n+    page.get_by_label(\"Tên bộ tài liệu\").fill(\"Ghi chú Y\")\n+    page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n+    page.get_by_role(\"heading\",name=\"Ghi chú Y\").wait_for()\n+    page.get_by_role(\"link\",name=\"Thêm tài liệu\").click()\n+    page.get_by_label(\"Tiêu đề\",exact=True).fill(\"Ibuprofen Y\")\n+    c=page.get_by_role(\"textbox\",name=\"Nội dung\"); c.click()\n+    page.keyboard.type(\"# Liều dùng\"); page.keyboard.press(\"Enter\")\n+    page.keyboard.type(\"Người lớn uống 400 mg ibuprofen mỗi 6 giờ.\")\n+    page.get_by_role(\"button\",name=\"Lưu tài liệu\").click()\n+    page.get_by_role(\"link\",name=\"Ibuprofen Y\").wait_for()\n+    coll_url=page.url\n+    page.get_by_role(\"button\",name=\"Xuất bản\").click()\n+    page.get_by_text(\"Đã xuất bản bản 1.\").wait_for(timeout=30000)\n+    jpost(A+\"/__e2e/jobs/drain\")\n+    page.goto(B+\"/chat\")\n+    page.get_by_role(\"combobox\",name=\"Nguồn\").click()\n+    page.get_by_role(\"option\",name=\"Ghi chú Y\").click()\n+    page.keyboard.press(\"Escape\")\n+    page.get_by_role(\"combobox\",name=\"Nguồn: 1\").wait_for()\n+    box=page.get_by_role(\"textbox\",name=\"Tin nhắn\",exact=True)\n+    box.fill(\"Người lớn uống ibuprofen bao nhiêu?\")\n+    page.get_by_role(\"button\",name=\"Gửi\").click()\n+    page.get_by_role(\"button\",name=\"1\",exact=True).last.wait_for(timeout=30000)\n+    page.wait_for_timeout(2000)\n+    snap(page,\"after first answer\"); chat_url=page.url; print(chat_url)\n+    page.screenshot(path=D+\"shot_before_delete_v2.png\",full_page=True)\n+    # delete\n+    page.goto(B+\"/collections\")\n+    page.get_by_role(\"link\",name=\"Ghi chú Y\").first.click()\n+    page.get_by_role(\"heading\",name=\"Ghi chú Y\").wait_for()\n+    page.get_by_role(\"button\",name=\"Xoá bộ tài liệu\").click()\n+    page.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Xoá\",exact=True).click()\n+    page.wait_for_url(\"**/collections\",timeout=15000); page.wait_for_timeout(1000)\n+    snap(page,\"after delete\")\n+    page.goto(chat_url); page.wait_for_timeout(2000)\n+    snap(page,\"chat reopened\")\n+    n_before=page.get_by_role(\"button\",name=\"1\",exact=True).count()\n+    box=page.get_by_role(\"textbox\",name=\"Tin nhắn\",exact=True)\n+    box.fill(\"Người lớn uống ibuprofen bao nhiêu?\")\n+    page.get_by_role(\"button\",name=\"Gửi\").click()\n+    page.wait_for_timeout(8000)\n+    snap(page,\"after second question\")\n+    print(\"marker buttons '1' before:\",n_before,\"after:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.reload(); page.wait_for_timeout(2500); snap(page,\"after reload\")\n+    print(\"marker buttons after reload:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n     b.close()\n",
+            "# v2 -> v3: v3: UI login form did not navigate; switched to API cookie login for the session\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:54423\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/6b29dc0254b3/tester/deleted-collection-in-choice/\"\n-http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\"); pg=open(D+\"page_v3.txt\",\"w\")\n def jget(u): return json.loads(urllib.request.urlopen(u).read())\n def jpost(u,d=None):\n     r=urllib.request.Request(u,data=json.dumps(d).encode() if d is not None else b\"\",method=\"POST\",headers={\"content-type\":\"application/json\"})\n@@ -20,10 +20,8 @@\n             except Exception: body=\"<unreadable>\"\n             http.write(f\"{r.request.method} {r.url} {r.status}\\n{body}\\n\\n\"); http.flush()\n     page.on(\"response\",on_resp)\n-    page.goto(B+\"/login\")\n-    page.get_by_label(\"Email\").fill(e); page.get_by_label(\"Mật khẩu\").fill(pw)\n-    page.get_by_role(\"button\",name=\"Đăng nhập\").click()\n-    page.wait_for_url(lambda u: \"/login\" not in u, timeout=15000)\n+    r=page.request.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}); print(\"login\",r.status)\n+    print(\"me\",page.request.get(A+\"/users/me\").status)\n     page.goto(B+\"/collections\")\n     page.get_by_label(\"Tên bộ tài liệu\").fill(\"Ghi chú Y\")\n     page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n@@ -50,7 +48,7 @@\n     page.get_by_role(\"button\",name=\"1\",exact=True).last.wait_for(timeout=30000)\n     page.wait_for_timeout(2000)\n     snap(page,\"after first answer\"); chat_url=page.url; print(chat_url)\n-    page.screenshot(path=D+\"shot_before_delete_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_delete_v3.png\",full_page=True)\n     # delete\n     page.goto(B+\"/collections\")\n     page.get_by_role(\"link\",name=\"Ghi chú Y\").first.click()\n@@ -68,7 +66,7 @@\n     page.wait_for_timeout(8000)\n     snap(page,\"after second question\")\n     print(\"marker buttons '1' before:\",n_before,\"after:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2500); snap(page,\"after reload\")\n     print(\"marker buttons after reload:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n     b.close()\n",
+            "# v3 -> v4: v4: collections form was not ready in time; added waits for network idle\n--- script_v3.py\n+++ script_v4.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:54423\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/6b29dc0254b3/tester/deleted-collection-in-choice/\"\n-http=open(D+\"http_v3.txt\",\"w\"); pg=open(D+\"page_v3.txt\",\"w\")\n+http=open(D+\"http_v4.txt\",\"w\"); pg=open(D+\"page_v4.txt\",\"w\")\n def jget(u): return json.loads(urllib.request.urlopen(u).read())\n def jpost(u,d=None):\n     r=urllib.request.Request(u,data=json.dumps(d).encode() if d is not None else b\"\",method=\"POST\",headers={\"content-type\":\"application/json\"})\n@@ -22,7 +22,7 @@\n     page.on(\"response\",on_resp)\n     r=page.request.post(A+\"/auth/cookie/login\",form={\"username\":e,\"password\":pw}); print(\"login\",r.status)\n     print(\"me\",page.request.get(A+\"/users/me\").status)\n-    page.goto(B+\"/collections\")\n+    page.goto(B+\"/collections\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(2000)\n     page.get_by_label(\"Tên bộ tài liệu\").fill(\"Ghi chú Y\")\n     page.get_by_role(\"button\",name=\"Tạo bộ tài liệu\").click()\n     page.get_by_role(\"heading\",name=\"Ghi chú Y\").wait_for()\n@@ -37,7 +37,7 @@\n     page.get_by_role(\"button\",name=\"Xuất bản\").click()\n     page.get_by_text(\"Đã xuất bản bản 1.\").wait_for(timeout=30000)\n     jpost(A+\"/__e2e/jobs/drain\")\n-    page.goto(B+\"/chat\")\n+    page.goto(B+\"/chat\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(1500)\n     page.get_by_role(\"combobox\",name=\"Nguồn\").click()\n     page.get_by_role(\"option\",name=\"Ghi chú Y\").click()\n     page.keyboard.press(\"Escape\")\n@@ -48,7 +48,7 @@\n     page.get_by_role(\"button\",name=\"1\",exact=True).last.wait_for(timeout=30000)\n     page.wait_for_timeout(2000)\n     snap(page,\"after first answer\"); chat_url=page.url; print(chat_url)\n-    page.screenshot(path=D+\"shot_before_delete_v3.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_delete_v4.png\",full_page=True)\n     # delete\n     page.goto(B+\"/collections\")\n     page.get_by_role(\"link\",name=\"Ghi chú Y\").first.click()\n@@ -66,7 +66,7 @@\n     page.wait_for_timeout(8000)\n     snap(page,\"after second question\")\n     print(\"marker buttons '1' before:\",n_before,\"after:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n-    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2500); snap(page,\"after reload\")\n     print(\"marker buttons after reload:\",page.get_by_role(\"button\",name=\"1\",exact=True).count())\n     b.close()\n"
+          ],
+          "reasoning": "The action was performed. The collection \"Ghi chú Y\" was created and published (\"Đã xuất bản bản 1.\"), selected alone in the conversation (\"Nguồn: 1\"), and the first answer was cited from \"Ibuprofen Y\". The collection was then deleted: \"DELETE /api/v1/collections/... 204\". The same question was asked again in that conversation. The second stream's data-evidence lists sources from \"Dược thư Quốc gia Việt Nam 2022\" / \"Paracetamol\" and \"Panadol Extra\", so the assistant searched other collections. The new answer shown is \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" with \"Đã đọc 5 đoạn\" and \"1 nguồn\". The run log shows \"marker buttons '1' before: 1 after: 2\", and the count is still 2 after reload. The [1] citation marker therefore appears in the answer given after the collection was deleted, which contradicts text_absent."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "narrow-to-chosen-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "http_v1.txt shows collection \"Ghi chú X\" created private with \"current_release_id\":null (nothing published). page_v1.txt and run_v1.log show the picker set to \"1 nguồn đã chọn\", the question \"Liều paracetamol cho người lớn là bao nhiêu?\" asked, and the answer \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" shown. No \"[1]\" citation marker or source list appears anywhere in the page text. page_reload_v1.txt shows the same with no [1]. The answer appeared and the citation marker is absent, so the assertion holds."
+        },
+        "no-choice-searches-everything": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a missing helper module import; v2 rewrote the import path\n--- script_v1.py\n+++ script_v2.py\n@@ -6,16 +6,16 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); page,email=new_user(b,out,\"a\")\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(1500)\n-    open_picker(page); save(D,page,\"picker_v1\")\n+    open_picker(page); save(D,page,\"picker_v2\")\n     log(out,\"picker text: \"+page.inner_text(\"body\")[-500:])\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(300)\n     log(out,\"trigger label: \"+page.get_by_role(\"button\", name=\"Chọn nguồn tài liệu\").inner_text())\n     ask_ui(page,\"Liều paracetamol cho người lớn là bao nhiêu?\")\n     page.wait_for_timeout(6000)\n     save(D,page,\"v1\")\n-    open(f\"{D}/page_after_reload_v1.txt\",\"w\").write(\"\")\n+    open(f\"{D}/page_after_reload_v2.txt\",\"w\").write(\"\")\n     log(out,\"URL: \"+page.url)\n     log(out,\"has [1]: \"+str(\"[1]\" in page.inner_text(\"body\")))\n-    open(f\"{D}/http_v1.txt\",\"w\").write(\"\\n\".join(out))\n+    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n     b.close()\n-open(f\"{D}/http_v1.txt\",\"w\").write(\"\\n\".join(out))\n+open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n",
+            "# v2 -> v3: v3 fixed helper bugs (json= kwarg, wrong evidence file names)\n--- script_v2.py\n+++ script_v3.py\n@@ -6,16 +6,16 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); page,email=new_user(b,out,\"a\")\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(1500)\n-    open_picker(page); save(D,page,\"picker_v2\")\n+    open_picker(page); save(D,page,\"picker_v3\")\n     log(out,\"picker text: \"+page.inner_text(\"body\")[-500:])\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(300)\n     log(out,\"trigger label: \"+page.get_by_role(\"button\", name=\"Chọn nguồn tài liệu\").inner_text())\n     ask_ui(page,\"Liều paracetamol cho người lớn là bao nhiêu?\")\n     page.wait_for_timeout(6000)\n-    save(D,page,\"v1\")\n-    open(f\"{D}/page_after_reload_v2.txt\",\"w\").write(\"\")\n+    save(D,page,\"v3\")\n+    open(f\"{D}/page_after_reload_v3.txt\",\"w\").write(\"\")\n     log(out,\"URL: \"+page.url)\n     log(out,\"has [1]: \"+str(\"[1]\" in page.inner_text(\"body\")))\n-    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n+    open(f\"{D}/http_v3.txt\",\"w\").write(\"\\n\".join(out))\n     b.close()\n-open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n+open(f\"{D}/http_v3.txt\",\"w\").write(\"\\n\".join(out))\n",
+            "# v3 -> v4: v4 added a check for the citation marker button, since [1] is rendered as a button\n--- script_v3.py\n+++ script_v4.py\n@@ -6,16 +6,16 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); page,email=new_user(b,out,\"a\")\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(1500)\n-    open_picker(page); save(D,page,\"picker_v3\")\n+    open_picker(page); save(D,page,\"picker_v4\")\n     log(out,\"picker text: \"+page.inner_text(\"body\")[-500:])\n     page.keyboard.press(\"Escape\"); page.wait_for_timeout(300)\n     log(out,\"trigger label: \"+page.get_by_role(\"button\", name=\"Chọn nguồn tài liệu\").inner_text())\n     ask_ui(page,\"Liều paracetamol cho người lớn là bao nhiêu?\")\n     page.wait_for_timeout(6000)\n-    save(D,page,\"v3\")\n-    open(f\"{D}/page_after_reload_v3.txt\",\"w\").write(\"\")\n+    save(D,page,\"v4\")\n+    open(f\"{D}/page_after_reload_v4.txt\",\"w\").write(\"\")\n     log(out,\"URL: \"+page.url)\n-    log(out,\"has [1]: \"+str(\"[1]\" in page.inner_text(\"body\")))\n-    open(f\"{D}/http_v3.txt\",\"w\").write(\"\\n\".join(out))\n+    log(out,\"has [1] text: \"+str(\"[1]\" in page.inner_text(\"body\"))); log(out,\"citation marker buttons named 1: \"+str(marker_count(page))); page.reload(); page.wait_for_timeout(3000); save(D,page,\"reload_v4\"); log(out,\"after reload marker buttons: \"+str(marker_count(page)))\n+    open(f\"{D}/http_v4.txt\",\"w\").write(\"\\n\".join(out))\n     b.close()\n-open(f\"{D}/http_v3.txt\",\"w\").write(\"\\n\".join(out))\n+open(f\"{D}/http_v4.txt\",\"w\").write(\"\\n\".join(out))\n"
+          ],
+          "reasoning": "After closing the picker with nothing selected (trigger label 'Tất cả nguồn', menu showing 'Tìm trong tất cả nguồn tôi được xem' / 'Dược thư Quốc gia Việt Nam (fixture)', no item checked), user A asked 'Liều paracetamol cho người lớn là bao nhiêu?'. The answer read 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' followed by '1 nguồn'. run_v4.log shows 'citation marker buttons named 1: 1' and 'after reload marker buttons: 1'. The marker is a clickable '1' button rather than the literal text '[1]'; the missing brackets are a trivial visual difference, and it is the same source-citation marker [1] with the same meaning. The answer therefore shows citation marker [1], meeting the expectation."
+        },
+        "choice-survives-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper module import failed (name clashed with another file in the shared directory)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,5 +1,5 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ddf40b878010/tester\")\n-from common import *\n+from qa_helpers import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/ddf40b878010/tester/choice-survives-reload\"; log=[]\n with sync_playwright() as p:\n@@ -10,10 +10,10 @@\n     print(\"cites before\",cites(page))\n     pick(page)\n     print(\"label after pick:\",page.get_by_role(\"button\",name=\"Chọn nguồn tài liệu\").inner_text())\n-    save(page,D,\"v1_beforereload\",log)\n+    save(page,D,\"v2_beforereload\",log)\n     page.reload(); page.wait_for_timeout(3000)\n     print(\"label after reload:\",page.get_by_role(\"button\",name=\"Chọn nguồn tài lidụ\".replace(\"lidụ\",\"liệu\")).inner_text())\n     page.get_by_role(\"button\",name=\"Chọn nguồn tài liệu\").click(); page.wait_for_timeout(500)\n     print(\"checked:\",page.get_by_role(\"menuitemcheckbox\",name=\"Ghi chú X\").get_attribute(\"aria-checked\"))\n-    save(page,D,\"v1\",log)\n-    open(f\"{D}/http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    save(page,D,\"v2\",log)\n+    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(log))\n",
+            "# v2 -> v3: v3: renamed helper module to a unique name\n--- script_v2.py\n+++ script_v3.py\n@@ -1,19 +1,19 @@\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ddf40b878010/tester\")\n-from qa_helpers import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ddf40b878010/tester/choice_lib_mine\")\n+from choicehelp import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/ddf40b878010/tester/choice-survives-reload\"; log=[]\n with sync_playwright() as p:\n     b=p.chromium.launch(); page=b.new_page()\n     page.on(\"response\",lambda r: log.append(f\"{r.request.method} {r.url} {r.status}\") if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n-    setup(page,D,log)\n-    page.goto(B+\"/chat\"); ask(page); url=page.url; print(url)\n+    setup(page,log)\n+    page.goto(B+\"/chat\"); ask(page); print(page.url)\n     print(\"cites before\",cites(page))\n     pick(page)\n-    print(\"label after pick:\",page.get_by_role(\"button\",name=\"Chọn nguồn tài liệu\").inner_text())\n-    save(page,D,\"v2_beforereload\",log)\n+    print(\"label after pick:\",trigger(page).inner_text())\n+    save(page,D,\"v3_beforereload\")\n     page.reload(); page.wait_for_timeout(3000)\n-    print(\"label after reload:\",page.get_by_role(\"button\",name=\"Chọn nguồn tài lidụ\".replace(\"lidụ\",\"liệu\")).inner_text())\n-    page.get_by_role(\"button\",name=\"Chọn nguồn tài liệu\").click(); page.wait_for_timeout(500)\n+    print(\"label after reload:\",trigger(page).inner_text())\n+    trigger(page).click(); page.wait_for_timeout(500)\n     print(\"checked:\",page.get_by_role(\"menuitemcheckbox\",name=\"Ghi chú X\").get_attribute(\"aria-checked\"))\n-    save(page,D,\"v2\",log)\n-    open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+    save(page,D,\"v3\")\n+    open(f\"{D}/http_v3.txt\",\"w\").write(\"\\n\".join(log))\n"
+          ],
+          "reasoning": "The action was performed: run_v3.log shows a conversation at \"/chat/02c00ec86c13437d973bdf11ab97e4e9\" that already had a question (\"cites before 1\"; page_v3_beforereload shows \"Người lớn uống ibuprofen bao nhiêu?\" with its answer). After picking the set, the label read \"label after pick: 1 nguồn đã chọn\", and the HTTP log shows \"PATCH .../conversations/02c00ec86c13437d973bdf11ab97e4e9 200\". After the reload the log shows \"label after reload: 1 nguồn đã chọn\" and \"checked: true\". page_v3.txt (after reload) shows the open picker with \"1 nguồn đã chọn\" and the list \"Của tôi / Ghi chú X\". The fresh page still shows \"Ghi chú X\" as checked, so the selection persists."
+        },
+        "followup-questions": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_q2_v1.txt and page_reload_v1.txt/page_v1.txt show the follow-up questions 'Còn liều cho trẻ em thì sao?' and 'Cần lưu ý gì khi dùng paracetamol?' each answered with 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .' with no '[1]' marker or source list anywhere on the page, while the picker shows '1 nguồn đã chọn' (only 'Ghi chú X', created via POST /api/v1/collections -> 201). The citation marker is absent from the second and third answers, both live and after reload."
+        },
+        "choice-is-per-conversation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Conversation 1 was set to only 'Ghi chú X' (\"conv1 trigger label before asking: 1 nguồn đã chọn\"). The new conversation 2 opened with no carry-over: \"conv2 trigger label: Tất cả nguồn\", and both picker items were unchecked (\"conv2 item 'Ghi chú X' checked=false\", \"conv2 item 'Dược thư Quốc gia Việt Nam (fixture)' checked=false\"). The conversation 2 answer reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\". The log records \"conv2 marker buttons: 1\", meaning the citation marker [1] is shown as a clickable '1' button. The literal bracket text is absent (\"conv2 has [1] text: False\"), but the missing brackets are only a punctuation difference: the same citation marker is visible to the user. Both parts of the expectation hold: nothing is selected, and the answer carries a source citation [1]."
+        },
+        "clearing-the-choice": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was carried out: run_v1.log shows the selection \"label: 1 nguồn đã chọn\" with \"cites with X only: 0\". After clearing it read \"label after clear: Tất cả nguồn\" and \"cites after clear (count of [1] buttons): 1\". page_v1.txt shows the second answer as \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\", while the first answer has no marker (\"...mỗi ngày .\"). http_v1.txt shows the PATCH to the conversation returned 200 and the second chat/stream returned 200. So the citation marker [1] appears in the answer after deselecting."
+        },
+        "deleted-collection-in-choice": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before deletion, the answer with only 'Ghi chú Y' selected carried a citation: page_before_delete_v1.txt shows \"Đã đọc 1 đoạn\" / \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" / \"1 nguồn\". http_v1.txt shows the collection was published (publish -> 202, release status \"ready\") and then removed with \"DELETE .../collections/3dd9bad9-... -> 204\". The follow-up answer in the same conversation, in page_v1.txt and page_reload_v1.txt, reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\". It has no citation marker 1, no \"Đã đọc … đoạn\" and no \"1 nguồn\" source list. After reload the picker shows \"Không còn nguồn khả dụng\". The citation marker [1] is absent from the post-deletion answer, so the assertion holds."
+        },
+        "others-private-collection": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 failed on a missing helper module import; v2 rewrote the import path\n--- script_v1.py\n+++ script_v2.py\n@@ -6,10 +6,10 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); a,_=new_user(b,out,\"a\"); bb,_=new_user(b,out,\"b\")\n     create_collection(a,out,\"Ghi chú X\")\n-    a.goto(BASE+\"/chat\"); a.wait_for_timeout(1500); open_picker(a); save(D,a,\"A_v1\")\n+    a.goto(BASE+\"/chat\"); a.wait_for_timeout(1500); open_picker(a); save(D,a,\"A_v2\")\n     log(out,\"A picker has 'Ghi chú X': \"+str(\"Ghi chú X\" in a.inner_text(\"body\")))\n-    bb.goto(BASE+\"/chat\"); bb.wait_for_timeout(1500); open_picker(bb); save(D,bb,\"B_v1\")\n+    bb.goto(BASE+\"/chat\"); bb.wait_for_timeout(1500); open_picker(bb); save(D,bb,\"B_v2\")\n     log(out,\"B picker has 'Ghi chú X': \"+str(\"Ghi chú X\" in bb.inner_text(\"body\")))\n     r=bb.request.get(API+\"/collections\"); log(out,f\"B GET /collections -> {r.status} {r.text()[:800]}\")\n     b.close()\n-open(f\"{D}/http_v1.txt\",\"w\").write(\"\\n\".join(out))\n+open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n",
+            "# v2 -> v3: v3 fixed the helper's json= kwarg to data=\n--- script_v2.py\n+++ script_v3.py\n@@ -6,10 +6,10 @@\n with sync_playwright() as p:\n     b=p.chromium.launch(); a,_=new_user(b,out,\"a\"); bb,_=new_user(b,out,\"b\")\n     create_collection(a,out,\"Ghi chú X\")\n-    a.goto(BASE+\"/chat\"); a.wait_for_timeout(1500); open_picker(a); save(D,a,\"A_v2\")\n+    a.goto(BASE+\"/chat\"); a.wait_for_timeout(1500); open_picker(a); save(D,a,\"A_v3\")\n     log(out,\"A picker has 'Ghi chú X': \"+str(\"Ghi chú X\" in a.inner_text(\"body\")))\n-    bb.goto(BASE+\"/chat\"); bb.wait_for_timeout(1500); open_picker(bb); save(D,bb,\"B_v2\")\n+    bb.goto(BASE+\"/chat\"); bb.wait_for_timeout(1500); open_picker(bb); save(D,bb,\"B_v3\")\n     log(out,\"B picker has 'Ghi chú X': \"+str(\"Ghi chú X\" in bb.inner_text(\"body\")))\n     r=bb.request.get(API+\"/collections\"); log(out,f\"B GET /collections -> {r.status} {r.text()[:800]}\")\n     b.close()\n-open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n+open(f\"{D}/http_v3.txt\",\"w\").write(\"\\n\".join(out))\n"
+          ],
+          "reasoning": "The control step succeeded: A created the private collection \"Ghi chú X\" (POST /collections -> 201, \"visibility\":\"private\"), and A's chat picker (page_A_v3.txt) shows it under \"Của tôi\" followed by \"Ghi chú X\" (log: \"A picker has 'Ghi chú X': True\"). B is a separate fresh account. B's chat picker opened and loaded, showing \"Tất cả nguồn ... Công khai / Dược thư Quốc gia Việt Nam (fixture)\", with no \"Ghi chú X\" (log: \"B picker has 'Ghi chú X': False\"). B's GET /collections -> 200 also returns mine [] and others []. The picker loaded for B and lacks A's private collection, so the text is absent."
+        },
+        "change-choice-mid-conversation": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The first answer in the new conversation with nothing selected showed a citation (page_v1_first.txt: \"tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\"). The selection was then changed to only \"Ghi chú X\" (label \"1 nguồn đã chọn\"; PATCH conversation 200) and the same question was asked again (second POST chat/stream 200). In page_v1.txt the second answer reads \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with no [1] marker and no \"1 nguồn\" line. run_v1.log confirms \"cites total after 2nd: 1\", meaning the only citation on the page is the first answer's. The [1] marker is therefore absent from the answer given after the selection changed."
+        },
+        "several-chosen-collections-combined": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Setup is confirmed: 'Ghi chú X' was created empty, and 'Ghi chú Y' holds the document 'Liều ZQXYDOC' with the content 'Paracetamol người lớn uống 500 mg mỗi 6 giờ.' Its publish request returned 202 and the release list then shows 'status':'ready','current':true. Control chat (page_hover_only_y_v1 / page_sheet_only_y_v1): with '1 nguồn đã chọn', the answer has marker '1' and '1 nguồn', and the hover card and 'Nguồn [1]' sheet both show 'Liều ZQXYDOC … Paracetamol người lớn uống 500 mg mỗi 6 giờ.' Both-collections chat (page_both_v1, page_hover_both_v1, page_sheet_both_v1): the page shows '2 nguồn đã chọn' and the answer 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' with '1 nguồn'. The hover card shows 'Liều ZQXYDOC / Trích từ mục Liều ZQXYDOC › Liều ZQXYDOC', and the sheet shows 'Nguồn [1] Liều ZQXYDOC … Paracetamol người lớn uống 500 mg mỗi 6 giờ.' So with both collections selected, citation [1] still points to the Ghi chú Y document Liều ZQXYDOC, not a system source. The answer wording ('4–6 giờ, tối đa 4 g') differs from the document text, but the assertion only concerns which source is cited, and that is shown."
+        },
+        "left-organization-collection-dropped": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2 added the missing CSRF header to the jobs/drain call\n--- script_v1.py\n+++ script_v2.py\n@@ -19,12 +19,12 @@\n     bb.goto(BASE+\"/chat\"); bb.wait_for_timeout(1500)\n     open_picker(bb)\n     bb.get_by_role(\"menuitemcheckbox\", name=\"Phác đồ khoa Z\").click(); bb.wait_for_timeout(500)\n-    save(D,bb,\"picked_v1\")\n+    save(D,bb,\"picked_v2\")\n     bb.keyboard.press(\"Escape\"); bb.wait_for_timeout(300)\n     log(out,\"B label: \"+bb.get_by_role(\"button\", name=\"Chọn nguồn tài liệu\").inner_text())\n     ask_ui(bb,Q); bb.wait_for_timeout(6000)\n     conv=bb.url; log(out,\"conv URL \"+conv)\n-    save(D,bb,\"before_leave_v1\"); log(out,\"before leave marker buttons: \"+str(marker_count(bb)))\n+    save(D,bb,\"before_leave_v2\"); log(out,\"before leave marker buttons: \"+str(marker_count(bb)))\n     # leave via UI\n     bb.goto(BASE+f\"/organizations/{org}\"); bb.wait_for_timeout(1500)\n     try:\n@@ -32,17 +32,17 @@\n         bb.get_by_role(\"button\", name=\"Rời\", exact=True).click(); bb.wait_for_timeout(2000)\n         log(out,\"left via UI; URL \"+bb.url)\n     except Exception as e:\n-        log(out,\"UI leave failed: \"+str(e)[:200]); save(D,bb,\"leave_ui_fail_v1\")\n+        log(out,\"UI leave failed: \"+str(e)[:200]); save(D,bb,\"leave_ui_fail_v2\")\n         call(bb,out,\"post\",f\"/organizations/{org}/leave\")\n     r=bb.request.get(API+\"/organizations\"); log(out,f\"B GET /organizations -> {r.status} {r.text()[:300]}\")\n     bb.goto(conv); bb.wait_for_timeout(2500)\n     log(out,\"B label on conversation after leaving: \"+bb.get_by_role(\"button\", name=\"Chọn nguồn tài liệu\").inner_text())\n     ask_ui(bb,\"Liều ibuprofen cho người lớn là bao nhiêu?\"); bb.wait_for_timeout(7000)\n-    save(D,bb,\"v1\")\n+    save(D,bb,\"v2\")\n     log(out,\"after leave marker buttons: \"+str(marker_count(bb)))\n     log(out,\"after leave has [1] text: \"+str(\"[1]\" in bb.inner_text(\"body\")))\n-    bb.reload(); bb.wait_for_timeout(3000); save(D,bb,\"reload_v1\")\n+    bb.reload(); bb.wait_for_timeout(3000); save(D,bb,\"reload_v2\")\n     log(out,\"after reload marker buttons: \"+str(marker_count(bb)))\n     r=bb.request.get(API+\"/conversations/\"+conv.rsplit(\"/\",1)[1]); log(out,f\"conversation -> {r.status} {r.text()[:400]}\")\n     b.close()\n-open(f\"{D}/http_v1.txt\",\"w\").write(\"\\n\".join(out))\n+open(f\"{D}/http_v2.txt\",\"w\").write(\"\\n\".join(out))\n"
+          ],
+          "reasoning": "In the run where publishing finished (v2: \"drain -> 204\"), B joined as a member (\"accept -> 200 ... role member\"). B chose only \"Phác đồ khoa Z\" (\"1 nguồn đã chọn\"). The first answer showed a citation: \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" followed by \"1 nguồn\". B then left the organization through the UI (\"GET /organizations -> 200 []\"), and the conversation's picker showed \"Không còn nguồn khả dụng\". B's follow-up answer was \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .\" with no [1] marker and no \"nguồn\" line. The log says \"after leave has [1] text: False\", and the marker-button count stayed at 1, which is the earlier answer's button. The page after reload is the same. The citation marker is absent from the post-leave answer, and the absence of any source also shows the assistant did not fall back to searching all sources."
+        },
+        "choice-kept-after-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After the rename ('PATCH .../conversations/... 200') and a reload, the sidebar shows 'Đã đổi tên QA'. run_v1.log has 'label after reload: 1 nguồn đã chọn' and 'checked: true', and observations say 'Ghi chú X' was aria-checked=true. The follow-up dose question 'Người lớn uống ibuprofen bao nhiêu?' (chat/stream 200) got the answer 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày .' with no [1] marker and no '1 nguồn' line. Citation count stayed '1 1', and that one citation is from the earlier turn. The selection persisted through the rename and reload, and the new answer had no citation."
+        },
+        "picker-lists-organization-collections": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The HTTP log shows the organization was created (\"POST /api/v1/organizations -> 201\", name \"Tổ chức QA\") and the org collection was created (\"POST /api/v1/collections -> 201\", title \"Phác đồ khoa Z\", owner_organization_id matching the org). The operator then opened the source picker in /chat. menu_v1.txt and page_v1.txt both show the picker text listing group \"Tổ chức QA\" with item \"Phác đồ khoa Z\", alongside \"Công khai\" / \"Dược thư Quốc gia Việt Nam (fixture)\". So the org's collection \"Phác đồ khoa Z\" is visible in the chat source picker, as the assertion requires."
+        }
+      },
+      "n_items": 13,
+      "n_pass": 13,
+      "all_pass": true
+    }
+  }
+}

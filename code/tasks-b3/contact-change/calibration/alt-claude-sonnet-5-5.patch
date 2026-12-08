@@ -1,0 +1,2602 @@
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index dba414d..1f72850 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -15,6 +15,8 @@ from pharma_agent.api.schemas import ProblemItem
+ from pharma_agent.application.account.errors import (
+     AccountDisabled,
+     AccountNotFound,
++    ContactInUse,
++    ContactUnchanged,
+     LastSignInMethod,
+     RateLimited,
+     SessionNotFound,
+@@ -73,6 +75,8 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     SessionNotFound: 404,
+     AccountDisabled: 403,
+     LastSignInMethod: 409,
++    ContactInUse: 409,
++    ContactUnchanged: 409,
+     ConversationNotFound: 404,
+     MessageNotFound: 404,
+     CitationNotFound: 404,
+diff --git a/backend/src/pharma_agent/api/routers/account.py b/backend/src/pharma_agent/api/routers/account.py
+index 63161a4..727e379 100644
+--- a/backend/src/pharma_agent/api/routers/account.py
++++ b/backend/src/pharma_agent/api/routers/account.py
+@@ -59,6 +59,10 @@ class PhoneCodeBody(PhoneBody):
+     code: str = Field(pattern=CODE_PATTERN)
+ 
+ 
++class EmailChangeCodeBody(EmailBody):
++    code: str = Field(pattern=CODE_PATTERN)
++
++
+ class PasswordChangeBody(BaseModel):
+     """New password; `current_password` is needed when the account already has one."""
+ 
+@@ -229,6 +233,75 @@ def _add_profile_routes(router: APIRouter, UserId: Any) -> None:
+             uid(user_id), body.display_name
+         )
+ 
++    @router.post(
++        "/account/email/request",
++        status_code=202,
++        name="account:email.request_change",
++        tags=["account"],
++        response_class=Response,
++        responses=problem_responses(401, 403, 409, 422, 429, 503),
++    )
++    async def request_email_change(
++        body: EmailBody,
++        user_id: UserId,
++        container: ContainerDep,
++        locale: RequestLocale,
++        ip: ClientIp,
++    ) -> Response:
++        await require_account(container).request_email_change(
++            uid(user_id), body.email, locale=locale, client_ip=ip
++        )
++        return accepted()
++
++    @router.post(
++        "/account/email",
++        name="account:email.confirm_change",
++        tags=["account"],
++        responses=problem_responses(400, 401, 403, 409, 422),
++    )
++    async def confirm_email_change(
++        body: EmailChangeCodeBody,
++        user_id: UserId,
++        container: ContainerDep,
++        locale: RequestLocale,
++    ) -> AccountView:
++        return await require_account(container).confirm_email_change(
++            uid(user_id), body.email, body.code, locale=locale
++        )
++
++    @router.post(
++        "/account/phone/request",
++        status_code=202,
++        name="account:phone.request_change",
++        tags=["account"],
++        response_class=Response,
++        responses=problem_responses(401, 403, 409, 422, 429, 503),
++    )
++    async def request_phone_change(
++        body: PhoneBody,
++        user_id: UserId,
++        container: ContainerDep,
++        locale: RequestLocale,
++        ip: ClientIp,
++    ) -> Response:
++        await require_account(container).request_phone_change(
++            uid(user_id), body.phone, locale=locale, client_ip=ip
++        )
++        return accepted()
++
++    @router.post(
++        "/account/phone",
++        name="account:phone.confirm_change",
++        tags=["account"],
++        responses=problem_responses(400, 401, 403, 409, 422, 503),
++    )
++    async def confirm_phone_change(
++        body: PhoneCodeBody, user_id: UserId, container: ContainerDep
++    ) -> AccountView:
++        return await require_account(container).confirm_phone_change(
++            uid(user_id), body.phone, body.code
++        )
++
+ 
+ def _add_security_routes(router: APIRouter, UserId: Any) -> None:
+     """Register the password, linked Google account and session routes.
+diff --git a/backend/src/pharma_agent/application/account/errors.py b/backend/src/pharma_agent/application/account/errors.py
+index 5900216..694b04c 100644
+--- a/backend/src/pharma_agent/application/account/errors.py
++++ b/backend/src/pharma_agent/application/account/errors.py
+@@ -58,3 +58,15 @@ class PhoneSignInDisabled(ServiceUnavailable):
+     """SMS is switched off (PHARMA_SMS__PROVIDER=none), so no phone codes are sent."""
+ 
+     code = "PHONE_SIGN_IN_DISABLED"
++
++
++class ContactInUse(ApplicationError):
++    """The email or phone number belongs to another account; says nothing more about it."""
++
++    code = "CONTACT_IN_USE"
++
++
++class ContactUnchanged(ApplicationError):
++    """The address or number given is the one the account already has."""
++
++    code = "CONTACT_UNCHANGED"
+diff --git a/backend/src/pharma_agent/application/account/messages.py b/backend/src/pharma_agent/application/account/messages.py
+index cb8f0ed..d9b9ac5 100644
+--- a/backend/src/pharma_agent/application/account/messages.py
++++ b/backend/src/pharma_agent/application/account/messages.py
+@@ -14,6 +14,7 @@ __all__ = [
+     "Locale",
+     "code_email",
+     "code_sms",
++    "email_changed_notice",
+     "locale_from_accept_language",
+ ]
+ 
+@@ -33,6 +34,14 @@ _SUBJECTS: dict[OtpPurpose, dict[Locale, str]] = {
+         "vi": "Mã đăng nhập ViPharmind",
+         "en": "Your ViPharmind sign-in code",
+     },
++    OtpPurpose.CHANGE_EMAIL: {
++        "vi": "Mã xác nhận đổi email ViPharmind",
++        "en": "Your ViPharmind email change code",
++    },
++    OtpPurpose.CHANGE_PHONE: {
++        "vi": "Mã xác nhận đổi số điện thoại ViPharmind",
++        "en": "Your ViPharmind phone number change code",
++    },
+ }
+ _BODY: dict[Locale, str] = {
+     "vi": "Mã của bạn là {code}. Mã hết hạn sau {minutes} phút. "
+@@ -59,3 +68,23 @@ def code_email(purpose: OtpPurpose, code: str, locale: Locale) -> EmailContent:
+ def code_sms(code: str, locale: Locale) -> str:
+     """Build the SMS text that sends a one-time code, without diacritics."""
+     return _SMS[locale].format(code=code, minutes=TTL_MINUTES)
++
++
++_CHANGED_SUBJECT: dict[Locale, str] = {
++    "vi": "Email tài khoản ViPharmind đã được đổi",
++    "en": "Your ViPharmind account email was changed",
++}
++_CHANGED_BODY: dict[Locale, str] = {
++    "vi": "Email đăng nhập của tài khoản ViPharmind đã được đổi sang {new_email}. "
++    "Từ giờ địa chỉ này không còn dùng để đăng nhập được nữa. "
++    "Nếu không phải bạn thực hiện, hãy đặt lại mật khẩu và liên hệ quản trị viên ngay.",
++    "en": "The sign-in email of your ViPharmind account was changed to {new_email}. "
++    "This address can no longer be used to sign in. "
++    "If this was not you, reset your password and contact an administrator right away.",
++}
++
++
++def email_changed_notice(new_email: str, locale: Locale) -> EmailContent:
++    subject = _CHANGED_SUBJECT[locale]
++    text = _CHANGED_BODY[locale].format(new_email=new_email)
++    return EmailContent(subject=subject, text=text, html=html_message(subject, text))
+diff --git a/backend/src/pharma_agent/application/account/service.py b/backend/src/pharma_agent/application/account/service.py
+index 5b68b11..ea95dd9 100644
+--- a/backend/src/pharma_agent/application/account/service.py
++++ b/backend/src/pharma_agent/application/account/service.py
+@@ -13,6 +13,8 @@ from pydantic import BaseModel
+ from pharma_agent.application.account.errors import (
+     AccountDisabled,
+     AccountNotFound,
++    ContactInUse,
++    ContactUnchanged,
+     CurrentPasswordInvalid,
+     DeliveryFailed,
+     InvalidCode,
+@@ -29,6 +31,7 @@ from pharma_agent.application.account.messages import (
+     Locale,
+     code_email,
+     code_sms,
++    email_changed_notice,
+ )
+ from pharma_agent.domain.access.models import Role
+ from pharma_agent.domain.account.codes import (
+@@ -267,12 +270,24 @@ class AccountService:
+             raise DeliveryFailed("the code could not be delivered, try again") from exc
+ 
+     async def _consume(
+-        self, purpose: OtpPurpose, destination: str, code: str
++        self,
++        purpose: OtpPurpose,
++        destination: str,
++        code: str,
++        *,
++        user_id: uuid.UUID | None = None,
+     ) -> OneTimeCode:
++        """Use the newest code for the destination; `user_id` limits it to one account.
++
++        A code issued to another account is refused before any guess is counted or the
++        code is used up, so a stranger cannot spend or burn it.
++        """
+         now = self._clock.now()
+         record = await self._codes.find_active(purpose, destination, now)
+         if record is None:
+             raise InvalidCode("the code is invalid or has expired")
++        if user_id is not None and record.user_id != user_id:
++            raise InvalidCode("the code is invalid or has expired")
+         # Claim the guess first: counting only after a wrong answer lets parallel
+         # guesses all pass the attempt check before any failure is recorded.
+         if not await self._codes.claim_attempt(record.id):
+@@ -541,6 +556,95 @@ class AccountService:
+                 raise CurrentPasswordInvalid("the current password is wrong")
+         await self._accounts.set_password(user_id, self._hasher.hash(new_password))
+ 
++    # Changing the email or phone number: a code goes to the NEW destination only --------
++
++    async def _require_active(self, user_id: uuid.UUID) -> AccountUser:
++        user = await self._require(user_id)
++        if not user.is_active:
++            raise AccountDisabled("this account is disabled")
++        return user
++
++    async def request_email_change(
++        self, user_id: uuid.UUID, email: str, *, locale: Locale, client_ip: str | None
++    ) -> None:
++        user = await self._require_active(user_id)
++        address = normalize_email(email)
++        if user.email is not None and normalize_email(user.email) == address:
++            raise ContactUnchanged("this is already the email of the account")
++        await self._limit_send(OtpPurpose.CHANGE_EMAIL, address, client_ip)
++        await self._ensure_email_free(user_id, address)
++        await self._deliver_code(OtpPurpose.CHANGE_EMAIL, address, user_id, locale)
++
++    async def _ensure_email_free(self, user_id: uuid.UUID, address: str) -> None:
++        owner = await self._accounts.get_by_email(address)
++        if owner is not None and owner.id != user_id:
++            raise ContactInUse("this email belongs to another account")
++
++    async def confirm_email_change(
++        self, user_id: uuid.UUID, email: str, code: str, *, locale: Locale
++    ) -> AccountView:
++        user = await self._require_active(user_id)
++        address = normalize_email(email)
++        if user.email is not None and normalize_email(user.email) == address:
++            raise ContactUnchanged("this is already the email of the account")
++        await self._consume(OtpPurpose.CHANGE_EMAIL, address, code, user_id=user_id)
++        await self._ensure_email_free(user_id, address)
++        try:
++            await self._accounts.change_email(user_id, address, self._clock.now())
++        except AccountConflict as exc:
++            raise ContactInUse("this email belongs to another account") from exc
++        if user.email is not None:
++            await self._notify_email_changed(user.email, address, locale)
++        return await self.get_account(user_id)
++
++    async def _notify_email_changed(
++        self, old_email: str, new_email: str, locale: Locale
++    ) -> None:
++        """Tell the old address; the change is already made, so a failure only gets logged."""
++        content = email_changed_notice(new_email, locale)
++        try:
++            await self._email.send(
++                to=old_email,
++                subject=content.subject,
++                text=content.text,
++                html=content.html,
++            )
++        except DeliveryError as exc:
++            logger.warning("could not send the email change notice: %s", exc)
++
++    async def request_phone_change(
++        self, user_id: uuid.UUID, phone: str, *, locale: Locale, client_ip: str | None
++    ) -> None:
++        self._require_sms()
++        user = await self._require_active(user_id)
++        number = self._phone(phone)
++        if user.phone_number == number:
++            raise ContactUnchanged("this is already the phone number of the account")
++        await self._limit_send(OtpPurpose.CHANGE_PHONE, number, client_ip)
++        await self._ensure_phone_free(user_id, number)
++        await self._deliver_code(OtpPurpose.CHANGE_PHONE, number, user_id, locale)
++
++    async def _ensure_phone_free(self, user_id: uuid.UUID, number: str) -> None:
++        owner = await self._accounts.get_by_phone(number)
++        if owner is not None and owner.id != user_id:
++            raise ContactInUse("this phone number belongs to another account")
++
++    async def confirm_phone_change(
++        self, user_id: uuid.UUID, phone: str, code: str
++    ) -> AccountView:
++        self._require_sms()
++        user = await self._require_active(user_id)
++        number = self._phone(phone)
++        if user.phone_number == number:
++            raise ContactUnchanged("this is already the phone number of the account")
++        await self._consume(OtpPurpose.CHANGE_PHONE, number, code, user_id=user_id)
++        await self._ensure_phone_free(user_id, number)
++        try:
++            await self._accounts.change_phone(user_id, number, self._clock.now())
++        except AccountConflict as exc:
++            raise ContactInUse("this phone number belongs to another account") from exc
++        return await self.get_account(user_id)
++
+     async def unlink_google(self, user_id: uuid.UUID) -> AccountView:
+         """Unlink the user's Google sign-in, if linked.
+ 
+diff --git a/backend/src/pharma_agent/domain/account/models.py b/backend/src/pharma_agent/domain/account/models.py
+index 7c91271..6a1626b 100644
+--- a/backend/src/pharma_agent/domain/account/models.py
++++ b/backend/src/pharma_agent/domain/account/models.py
+@@ -18,6 +18,8 @@ class OtpPurpose(StrEnum):
+     VERIFY_EMAIL = auto()
+     RESET_PASSWORD = auto()
+     PHONE_LOGIN = auto()
++    CHANGE_EMAIL = auto()
++    CHANGE_PHONE = auto()
+ 
+ 
+ class Channel(StrEnum):
+@@ -31,6 +33,8 @@ CHANNEL_BY_PURPOSE: dict[OtpPurpose, Channel] = {
+     OtpPurpose.VERIFY_EMAIL: Channel.EMAIL,
+     OtpPurpose.RESET_PASSWORD: Channel.EMAIL,
+     OtpPurpose.PHONE_LOGIN: Channel.SMS,
++    OtpPurpose.CHANGE_EMAIL: Channel.EMAIL,
++    OtpPurpose.CHANGE_PHONE: Channel.SMS,
+ }
+ 
+ 
+diff --git a/backend/src/pharma_agent/domain/account/ports.py b/backend/src/pharma_agent/domain/account/ports.py
+index 3c54e28..2c4a1cd 100644
+--- a/backend/src/pharma_agent/domain/account/ports.py
++++ b/backend/src/pharma_agent/domain/account/ports.py
+@@ -54,6 +54,14 @@ class AccountRepository(Protocol):
+         """The stored password hash, or None when the account has none."""
+         ...
+ 
++    async def change_email(self, user_id: uuid.UUID, email: str, now: datetime) -> None:
++        """Set a verified email; raises AccountConflict if another account has it."""
++        ...
++
++    async def change_phone(self, user_id: uuid.UUID, phone: str, now: datetime) -> None:
++        """Set a verified phone number; raises AccountConflict if another account has it."""
++        ...
++
+     async def unlink_oauth(self, user_id: uuid.UUID, oauth_name: str) -> None:
+         """Delete the account's link to the `oauth_name` provider, if any."""
+         ...
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+index 7c352e4..9b4ba17 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+@@ -123,6 +123,14 @@ class PostgresAccountRepository:
+         """Mark the account's email, and so the account, verified at `now`."""
+         await self._update(user_id, {"email_verified_at": now, "is_verified": True})
+ 
++    async def change_email(self, user_id: uuid.UUID, email: str, now: datetime) -> None:
++        await self._update(
++            user_id, {"email": email, "email_verified_at": now, "is_verified": True}
++        )
++
++    async def change_phone(self, user_id: uuid.UUID, phone: str, now: datetime) -> None:
++        await self._update(user_id, {"phone_number": phone, "phone_verified_at": now})
++
+     async def set_password(self, user_id: uuid.UUID, hashed_password: str) -> None:
+         """Store the hash and mark the password as chosen by the user."""
+         await self._update(
+diff --git a/backend/tests/account_fakes.py b/backend/tests/account_fakes.py
+index 882f0ac..f514995 100644
+--- a/backend/tests/account_fakes.py
++++ b/backend/tests/account_fakes.py
+@@ -122,6 +122,24 @@ class InMemoryAccounts(AccountRepository):
+     async def mark_email_verified(self, user_id: uuid.UUID, now: datetime) -> None:
+         self.users[user_id] = replace(self.users[user_id], email_verified=True)
+ 
++    @override
++    async def change_email(self, user_id: uuid.UUID, email: str, now: datetime) -> None:
++        other = await self.get_by_email(email)
++        if other is not None and other.id != user_id:
++            raise AccountConflict(email)
++        self.users[user_id] = replace(
++            self.users[user_id], email=email, email_verified=True
++        )
++
++    @override
++    async def change_phone(self, user_id: uuid.UUID, phone: str, now: datetime) -> None:
++        other = await self.get_by_phone(phone)
++        if other is not None and other.id != user_id:
++            raise AccountConflict(phone)
++        self.users[user_id] = replace(
++            self.users[user_id], phone_number=phone, phone_verified=True
++        )
++
+     @override
+     async def set_password(self, user_id: uuid.UUID, hashed_password: str) -> None:
+         self.passwords[user_id] = hashed_password
+diff --git a/backend/tests/api/test_account_api_postgres.py b/backend/tests/api/test_account_api_postgres.py
+index e4a2177..5789b6d 100644
+--- a/backend/tests/api/test_account_api_postgres.py
++++ b/backend/tests/api/test_account_api_postgres.py
+@@ -249,3 +249,116 @@ async def test_sessions_and_limits_use_the_forwarded_client_ip(
+             )
+     assert sessions[0]["ip_address"] == "203.0.113.9"
+     assert keys == ["otp-send-ip:203.0.113.9"]
++
++
++async def test_changing_the_email_end_to_end(migrated_dsn: str) -> None:
++    old, new = new_email(), new_email()
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await verified_register(client, outbox, old)
++        headers = csrf_header(client)
++        requested = await client.post(
++            "/api/v1/account/email/request", json={"email": new}, headers=headers
++        )
++        assert requested.status_code == 202
++        assert outbox.email.sent[-1].to == new
++        assert (await client.get("/api/v1/users/me")).json()["email"] == old
++        bad = await client.post(
++            "/api/v1/account/email",
++            json={"email": new, "code": "000000"},
++            headers=headers,
++        )
++        assert bad.status_code == 400 and bad.json()["code"] == "OTP_INVALID"
++        done = await client.post(
++            "/api/v1/account/email",
++            json={"email": new.upper(), "code": outbox.email.last_code(new)},
++            headers=headers,
++        )
++        assert done.status_code == 200, done.text
++        me = done.json()
++        assert me["email"] == new and me["email_verified"]
++        assert outbox.email.sent[-1].to == old and new in outbox.email.sent[-1].text
++        await client.post("/api/v1/auth/cookie/logout", headers=csrf_header(client))
++        client.cookies.clear()
++        refused = await client.post(
++            "/api/v1/auth/cookie/login", data={"username": old, "password": PASSWORD}
++        )
++        assert refused.status_code == 400
++        accepted = await client.post(
++            "/api/v1/auth/cookie/login", data={"username": new, "password": PASSWORD}
++        )
++        assert accepted.status_code == 204
++
++
++async def test_an_email_of_another_account_is_a_409(migrated_dsn: str) -> None:
++    first, second = new_email(), new_email()
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await register(client, second)
++        await verified_register(client, outbox, first)
++        sent = len(outbox.email.sent)
++        taken = await client.post(
++            "/api/v1/account/email/request",
++            json={"email": second.upper()},
++            headers=csrf_header(client),
++        )
++        assert taken.status_code == 409 and taken.json()["code"] == "CONTACT_IN_USE"
++        same = await client.post(
++            "/api/v1/account/email/request",
++            json={"email": first},
++            headers=csrf_header(client),
++        )
++        assert same.status_code == 409 and same.json()["code"] == "CONTACT_UNCHANGED"
++        assert len(outbox.email.sent) == sent
++
++
++async def test_a_code_for_one_account_does_not_work_for_another(
++    migrated_dsn: str,
++) -> None:
++    mine, other, target = new_email(), new_email(), new_email()
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await verified_register(client, outbox, mine)
++        await client.post(
++            "/api/v1/account/email/request",
++            json={"email": target},
++            headers=csrf_header(client),
++        )
++        code = outbox.email.last_code(target)
++        client.cookies.clear()
++        await verified_register(client, outbox, other)
++        stolen = await client.post(
++            "/api/v1/account/email",
++            json={"email": target, "code": code},
++            headers=csrf_header(client),
++        )
++        assert stolen.status_code == 400
++        assert (await client.get("/api/v1/users/me")).json()["email"] == other
++
++
++async def test_changing_the_phone_end_to_end(migrated_dsn: str) -> None:
++    email = new_email()
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        await verified_register(client, outbox, email)
++        headers = csrf_header(client)
++        invalid = await client.post(
++            "/api/v1/account/phone/request", json={"phone": "12345"}, headers=headers
++        )
++        assert invalid.status_code == 422
++        assert invalid.json()["code"] == "PHONE_NUMBER_INVALID"
++        requested = await client.post(
++            "/api/v1/account/phone/request",
++            json={"phone": "0933 444 555"},
++            headers=headers,
++        )
++        assert requested.status_code == 202
++        done = await client.post(
++            "/api/v1/account/phone",
++            json={
++                "phone": "+84933444555",
++                "code": outbox.sms.last_code("+84933444555"),
++            },
++            headers=headers,
++        )
++        assert done.status_code == 200, done.text
++        assert (
++            done.json()["phone_number"] == "+84933444555"
++            and done.json()["phone_verified"]
++        )
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 648e294..46c559b 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -32,6 +32,10 @@ EXPECTED_OPERATION_IDS = {
+     "auth:password.reset",
+     "auth:phone.request",
+     "auth:phone.login",
++    "account:email.request_change",
++    "account:email.confirm_change",
++    "account:phone.request_change",
++    "account:phone.confirm_change",
+     "account:password.change",
+     "account:google.unlink",
+     "account:sessions.list",
+diff --git a/backend/tests/application/test_contact_change.py b/backend/tests/application/test_contact_change.py
+new file mode 100644
+index 0000000..04349d8
+--- /dev/null
++++ b/backend/tests/application/test_contact_change.py
+@@ -0,0 +1,255 @@
++import pytest
++
++from pharma_agent.application.account.errors import (
++    AccountNotFound,
++    ContactInUse,
++    ContactUnchanged,
++    DeliveryFailed,
++    InvalidCode,
++    PhoneCountryNotAllowed,
++    PhoneNumberInvalid,
++    PhoneSignInDisabled,
++    RateLimited,
++)
++from pharma_agent.application.account.service import AccountPolicy
++from tests.account_fakes import OTP_SECRET, build_account_service
++
++PHONE = "+84912345678"
++OTHER_PHONE = "+84987654321"
++OLD = "old@example.com"
++NEW = "new@example.com"
++
++
++async def request_email(service, user, email=NEW) -> None:
++    await service.request_email_change(user.id, email, locale="vi", client_ip=None)
++
++
++async def test_email_change_sends_the_code_only_to_the_new_address() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user, "  New@Example.com ")
++    assert [m.to for m in fakes.email.sent] == [NEW]
++    # Nothing changes before the code is entered.
++    assert (await service.get_account(user.id)).email == OLD
++
++
++async def test_confirming_changes_the_email_verifies_it_and_tells_the_old_one() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=False)
++    await request_email(service, user)
++    view = await service.confirm_email_change(
++        user.id, NEW, fakes.email.last_code(NEW), locale="en"
++    )
++    assert view.email == NEW and view.email_verified
++    assert await fakes.accounts.get_by_email(OLD) is None
++    notice = fakes.email.sent[-1]
++    assert notice.to == OLD and NEW in notice.text
++    # The notice carries no sign-in code.
++    assert notice.subject == "Your ViPharmind account email was changed"
++
++
++async def test_a_failed_notice_does_not_undo_the_change() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    code = fakes.email.last_code(NEW)
++    fakes.email.fail = True
++    view = await service.confirm_email_change(user.id, NEW, code, locale="vi")
++    assert view.email == NEW
++
++
++async def test_adding_an_email_to_a_phone_account_sends_no_notice() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=None, phone=PHONE, phone_verified=True)
++    await request_email(service, user)
++    view = await service.confirm_email_change(
++        user.id, NEW, fakes.email.last_code(NEW), locale="vi"
++    )
++    assert view.email == NEW and len(fakes.email.sent) == 1
++
++
++async def test_wrong_code_is_refused_and_the_right_one_still_works() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    code = fakes.email.last_code(NEW)
++    wrong = "000000" if code != "000000" else "111111"
++    with pytest.raises(InvalidCode):
++        await service.confirm_email_change(user.id, NEW, wrong, locale="vi")
++    assert (await service.get_account(user.id)).email == OLD
++    view = await service.confirm_email_change(user.id, NEW, code, locale="vi")
++    assert view.email == NEW
++
++
++async def test_expired_code_is_refused() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    code = fakes.email.last_code(NEW)
++    fakes.clock.advance(minutes=11)
++    with pytest.raises(InvalidCode):
++        await service.confirm_email_change(user.id, NEW, code, locale="vi")
++    assert (await service.get_account(user.id)).email == OLD
++
++
++async def test_a_code_is_good_for_the_address_it_was_sent_to() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    with pytest.raises(InvalidCode):
++        await service.confirm_email_change(
++            user.id, "other@example.com", fakes.email.last_code(NEW), locale="vi"
++        )
++
++
++async def test_another_account_cannot_use_my_code_and_cannot_burn_it() -> None:
++    service, fakes = build_account_service()
++    mine = fakes.accounts.add(email=OLD, email_verified=True)
++    thief = fakes.accounts.add(email="thief@example.com", email_verified=True)
++    await request_email(service, mine)
++    code = fakes.email.last_code(NEW)
++    with pytest.raises(InvalidCode):
++        await service.confirm_email_change(thief.id, NEW, code, locale="vi")
++    assert (await service.get_account(thief.id)).email == "thief@example.com"
++    # The attempt neither used up the code nor counted against it.
++    view = await service.confirm_email_change(mine.id, NEW, code, locale="vi")
++    assert view.email == NEW
++
++
++async def test_an_email_code_cannot_change_a_phone_or_sign_in() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    with pytest.raises(InvalidCode):
++        await service.confirm_phone_change(user.id, PHONE, fakes.email.last_code(NEW))
++
++
++async def test_an_address_of_another_account_is_refused_before_any_code() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    fakes.accounts.add(email=NEW, email_verified=False)
++    with pytest.raises(ContactInUse):
++        await request_email(service, user, "NEW@example.com")
++    assert fakes.email.sent == []
++
++
++async def test_the_address_taken_meanwhile_is_refused_at_confirmation() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    code = fakes.email.last_code(NEW)
++    fakes.accounts.add(email=NEW, email_verified=True)
++    with pytest.raises(ContactInUse):
++        await service.confirm_email_change(user.id, NEW, code, locale="vi")
++    assert (await service.get_account(user.id)).email == OLD
++
++
++async def test_the_current_email_needs_nothing() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    with pytest.raises(ContactUnchanged):
++        await request_email(service, user, "OLD@example.com")
++    assert fakes.email.sent == []
++
++
++async def test_email_codes_are_rate_limited_and_a_failed_send_is_reported() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await request_email(service, user)
++    with pytest.raises(RateLimited):
++        await request_email(service, user)
++    fakes.email.fail = True
++    fakes.clock.advance(minutes=2)
++    with pytest.raises(DeliveryFailed):
++        await request_email(service, user, "third@example.com")
++
++
++async def test_unknown_account_is_not_found() -> None:
++    service, fakes = build_account_service()
++    other = fakes.accounts.add()
++    fakes.accounts.users.pop(other.id)
++    with pytest.raises(AccountNotFound):
++        await request_email(service, other)
++
++
++async def test_phone_change_sends_to_the_new_number_and_verifies_it() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, phone=PHONE, phone_verified=False)
++    await service.request_phone_change(
++        user.id, "0987 654 321", locale="vi", client_ip=None
++    )
++    assert [m.to for m in fakes.sms.sent] == [OTHER_PHONE]
++    assert (await service.get_account(user.id)).phone_number == PHONE
++    view = await service.confirm_phone_change(
++        user.id, "0987654321", fakes.sms.last_code(OTHER_PHONE)
++    )
++    assert view.phone_number == OTHER_PHONE and view.phone_verified
++    assert await fakes.accounts.get_by_phone(PHONE) is None
++
++
++async def test_phone_can_be_added_to_an_account_without_one() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, email_verified=True)
++    await service.request_phone_change(user.id, PHONE, locale="vi", client_ip=None)
++    view = await service.confirm_phone_change(
++        user.id, PHONE, fakes.sms.last_code(PHONE)
++    )
++    assert view.phone_number == PHONE and view.phone_verified and view.email == OLD
++
++
++async def test_phone_wrong_code_and_other_accounts_code() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD)
++    other = fakes.accounts.add(email="o@example.com")
++    await service.request_phone_change(user.id, PHONE, locale="vi", client_ip=None)
++    code = fakes.sms.last_code(PHONE)
++    with pytest.raises(InvalidCode):
++        await service.confirm_phone_change(other.id, PHONE, code)
++    wrong = "000000" if code != "000000" else "111111"
++    with pytest.raises(InvalidCode):
++        await service.confirm_phone_change(user.id, PHONE, wrong)
++    assert (
++        await service.confirm_phone_change(user.id, PHONE, code)
++    ).phone_number == PHONE
++
++
++async def test_phone_of_another_account_or_the_same_one_is_refused() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD, phone=PHONE, phone_verified=True)
++    fakes.accounts.add(email=None, phone=OTHER_PHONE, phone_verified=True)
++    with pytest.raises(ContactInUse):
++        await service.request_phone_change(
++            user.id, OTHER_PHONE, locale="vi", client_ip=None
++        )
++    with pytest.raises(ContactUnchanged):
++        await service.request_phone_change(user.id, PHONE, locale="vi", client_ip=None)
++    assert fakes.sms.sent == []
++
++
++async def test_phone_must_be_valid_and_from_a_supported_country() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD)
++    with pytest.raises(PhoneNumberInvalid):
++        await service.request_phone_change(user.id, "123", locale="vi", client_ip=None)
++    with pytest.raises(PhoneCountryNotAllowed):
++        await service.request_phone_change(
++            user.id, "+16502530000", locale="vi", client_ip=None
++        )
++    assert fakes.sms.sent == []
++
++
++async def test_phone_change_is_off_when_sms_is_disabled() -> None:
++    service, fakes = build_account_service(
++        policy=AccountPolicy(otp_secret=OTP_SECRET, sms_enabled=False)
++    )
++    user = fakes.accounts.add(email=OLD)
++    with pytest.raises(PhoneSignInDisabled):
++        await service.request_phone_change(user.id, PHONE, locale="vi", client_ip=None)
++
++
++async def test_phone_codes_are_rate_limited() -> None:
++    service, fakes = build_account_service()
++    user = fakes.accounts.add(email=OLD)
++    await service.request_phone_change(user.id, PHONE, locale="vi", client_ip=None)
++    with pytest.raises(RateLimited):
++        await service.request_phone_change(user.id, PHONE, locale="vi", client_ip=None)
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index d406054..11e0cec 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -85,6 +85,39 @@ export const getAuditMineResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getAccountEmailConfirmChangeResponseMock = (
++  overrideResponse: Partial<Extract<AccountView, object>> = {}
++): AccountView => ({
++  display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  email: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  email_verified: faker.datatype.boolean(),
++  google_linked: faker.datatype.boolean(),
++  google_sign_in_enabled: faker.datatype.boolean(),
++  id: faker.string.uuid(),
++  is_active: faker.datatype.boolean(),
++  is_superadmin: faker.datatype.boolean(),
++  is_verified: faker.datatype.boolean(),
++  memberships: Array.from(
++    { length: faker.number.int({ min: 1, max: 10 }) },
++    (_, i) => i + 1
++  ).map(() => ({
++    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    organization_id: faker.string.uuid(),
++    role: faker.helpers.arrayElement(Object.values(Role)),
++  })),
++  password_set: faker.datatype.boolean(),
++  phone_number: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  phone_sign_in_enabled: faker.datatype.boolean(),
++  phone_verified: faker.datatype.boolean(),
++  ...overrideResponse,
++})
++
+ export const getAccountGoogleUnlinkResponseMock = (
+   overrideResponse: Partial<Extract<AccountView, object>> = {}
+ ): AccountView => ({
+@@ -118,6 +151,39 @@ export const getAccountGoogleUnlinkResponseMock = (
+   ...overrideResponse,
+ })
+ 
++export const getAccountPhoneConfirmChangeResponseMock = (
++  overrideResponse: Partial<Extract<AccountView, object>> = {}
++): AccountView => ({
++  display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  email: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  email_verified: faker.datatype.boolean(),
++  google_linked: faker.datatype.boolean(),
++  google_sign_in_enabled: faker.datatype.boolean(),
++  id: faker.string.uuid(),
++  is_active: faker.datatype.boolean(),
++  is_superadmin: faker.datatype.boolean(),
++  is_verified: faker.datatype.boolean(),
++  memberships: Array.from(
++    { length: faker.number.int({ min: 1, max: 10 }) },
++    (_, i) => i + 1
++  ).map(() => ({
++    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++    organization_id: faker.string.uuid(),
++    role: faker.helpers.arrayElement(Object.values(Role)),
++  })),
++  password_set: faker.datatype.boolean(),
++  phone_number: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  phone_sign_in_enabled: faker.datatype.boolean(),
++  phone_verified: faker.datatype.boolean(),
++  ...overrideResponse,
++})
++
+ export const getAccountSessionsListResponseMock = (): SessionView[] =>
+   Array.from(
+     { length: faker.number.int({ min: 1, max: 10 }) },
+@@ -1621,6 +1687,51 @@ export const getAuditMineMockHandler = (
+   )
+ }
+ 
++export const getAccountEmailConfirmChangeMockHandler = (
++  overrideResponse?:
++    | AccountView
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<AccountView> | AccountView),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/account/email",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getAccountEmailConfirmChangeResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
++export const getAccountEmailRequestChangeMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/account/email/request",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 202 })
++    },
++    options
++  )
++}
++
+ export const getAccountGoogleUnlinkMockHandler = (
+   overrideResponse?:
+     | AccountView
+@@ -1666,6 +1777,51 @@ export const getAccountPasswordChangeMockHandler = (
+   )
+ }
+ 
++export const getAccountPhoneConfirmChangeMockHandler = (
++  overrideResponse?:
++    | AccountView
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<AccountView> | AccountView),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/account/phone",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getAccountPhoneConfirmChangeResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
++export const getAccountPhoneRequestChangeMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/account/phone/request",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 202 })
++    },
++    options
++  )
++}
++
+ export const getAccountSessionsRevokeOthersMockHandler = (
+   overrideResponse?:
+     | void
+@@ -3484,8 +3640,12 @@ export const getUsersPatchCurrentUserMockHandler = (
+ }
+ export const getViPharmindAPIMock = () => [
+   getAuditMineMockHandler(),
++  getAccountEmailConfirmChangeMockHandler(),
++  getAccountEmailRequestChangeMockHandler(),
+   getAccountGoogleUnlinkMockHandler(),
+   getAccountPasswordChangeMockHandler(),
++  getAccountPhoneConfirmChangeMockHandler(),
++  getAccountPhoneRequestChangeMockHandler(),
+   getAccountSessionsRevokeOthersMockHandler(),
+   getAccountSessionsListMockHandler(),
+   getAccountSessionsRevokeMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index e2fecc3..e353184 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -57,6 +57,7 @@ import type {
+   DocumentInput,
+   DocumentView,
+   EmailBody,
++  EmailChangeCodeBody,
+   EmailVerifyBody,
+   FeedbackRequest,
+   FeedbackView,
+@@ -463,6 +464,248 @@ export function useAuditMine<
+   return withQueryKey(query, queryOptions.queryKey)
+ }
+ 
++export const getAccountEmailConfirmChangeUrl = () => {
++  return `/api/v1/account/email`
++}
++
++/**
++ * @summary Account:Email.Confirm Change
++ */
++export const accountEmailConfirmChange = async (
++  emailChangeCodeBody: EmailChangeCodeBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<AccountView> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<AccountView>(getAccountEmailConfirmChangeUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(emailChangeCodeBody),
++  })
++}
++
++export const getAccountEmailConfirmChangeMutationKey = () =>
++  ["accountEmailConfirmChange"] as const
++
++export const getAccountEmailConfirmChangeMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof accountEmailConfirmChange>>,
++    TError,
++    AccountEmailConfirmChangeMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof accountEmailConfirmChange>>,
++  TError,
++  AccountEmailConfirmChangeMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAccountEmailConfirmChangeMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof accountEmailConfirmChange>>,
++    AccountEmailConfirmChangeMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return accountEmailConfirmChange(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AccountEmailConfirmChangeMutationResult = NonNullable<
++  Awaited<ReturnType<typeof accountEmailConfirmChange>>
++>
++export type AccountEmailConfirmChangeMutationBody = EmailChangeCodeBody
++export type AccountEmailConfirmChangeMutationError = Problem
++export type AccountEmailConfirmChangeMutationVariables = {
++  data: EmailChangeCodeBody
++}
++
++/**
++ * @summary Account:Email.Confirm Change
++ */
++export const useAccountEmailConfirmChange = <
++  TError = Problem,
++  TContext = unknown,
++>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof accountEmailConfirmChange>>,
++      TError,
++      AccountEmailConfirmChangeMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof accountEmailConfirmChange>>,
++  TError,
++  AccountEmailConfirmChangeMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getAccountEmailConfirmChangeMutationOptions(options),
++    queryClient
++  )
++}
++
++export const getAccountEmailRequestChangeUrl = () => {
++  return `/api/v1/account/email/request`
++}
++
++/**
++ * @summary Account:Email.Request Change
++ */
++export const accountEmailRequestChange = async (
++  emailBody: EmailBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<void>(getAccountEmailRequestChangeUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(emailBody),
++  })
++}
++
++export const getAccountEmailRequestChangeMutationKey = () =>
++  ["accountEmailRequestChange"] as const
++
++export const getAccountEmailRequestChangeMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof accountEmailRequestChange>>,
++    TError,
++    AccountEmailRequestChangeMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof accountEmailRequestChange>>,
++  TError,
++  AccountEmailRequestChangeMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAccountEmailRequestChangeMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof accountEmailRequestChange>>,
++    AccountEmailRequestChangeMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return accountEmailRequestChange(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AccountEmailRequestChangeMutationResult = NonNullable<
++  Awaited<ReturnType<typeof accountEmailRequestChange>>
++>
++export type AccountEmailRequestChangeMutationBody = EmailBody
++export type AccountEmailRequestChangeMutationError = Problem
++export type AccountEmailRequestChangeMutationVariables = { data: EmailBody }
++
++/**
++ * @summary Account:Email.Request Change
++ */
++export const useAccountEmailRequestChange = <
++  TError = Problem,
++  TContext = unknown,
++>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof accountEmailRequestChange>>,
++      TError,
++      AccountEmailRequestChangeMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof accountEmailRequestChange>>,
++  TError,
++  AccountEmailRequestChangeMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getAccountEmailRequestChangeMutationOptions(options),
++    queryClient
++  )
++}
++
+ export const getAccountGoogleUnlinkUrl = () => {
+   return `/api/v1/account/oauth/google`
+ }
+@@ -669,6 +912,246 @@ export const useAccountPasswordChange = <TError = Problem, TContext = unknown>(
+   )
+ }
+ 
++export const getAccountPhoneConfirmChangeUrl = () => {
++  return `/api/v1/account/phone`
++}
++
++/**
++ * @summary Account:Phone.Confirm Change
++ */
++export const accountPhoneConfirmChange = async (
++  phoneCodeBody: PhoneCodeBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<AccountView> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<AccountView>(getAccountPhoneConfirmChangeUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(phoneCodeBody),
++  })
++}
++
++export const getAccountPhoneConfirmChangeMutationKey = () =>
++  ["accountPhoneConfirmChange"] as const
++
++export const getAccountPhoneConfirmChangeMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof accountPhoneConfirmChange>>,
++    TError,
++    AccountPhoneConfirmChangeMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof accountPhoneConfirmChange>>,
++  TError,
++  AccountPhoneConfirmChangeMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAccountPhoneConfirmChangeMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof accountPhoneConfirmChange>>,
++    AccountPhoneConfirmChangeMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return accountPhoneConfirmChange(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AccountPhoneConfirmChangeMutationResult = NonNullable<
++  Awaited<ReturnType<typeof accountPhoneConfirmChange>>
++>
++export type AccountPhoneConfirmChangeMutationBody = PhoneCodeBody
++export type AccountPhoneConfirmChangeMutationError = Problem
++export type AccountPhoneConfirmChangeMutationVariables = { data: PhoneCodeBody }
++
++/**
++ * @summary Account:Phone.Confirm Change
++ */
++export const useAccountPhoneConfirmChange = <
++  TError = Problem,
++  TContext = unknown,
++>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof accountPhoneConfirmChange>>,
++      TError,
++      AccountPhoneConfirmChangeMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof accountPhoneConfirmChange>>,
++  TError,
++  AccountPhoneConfirmChangeMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getAccountPhoneConfirmChangeMutationOptions(options),
++    queryClient
++  )
++}
++
++export const getAccountPhoneRequestChangeUrl = () => {
++  return `/api/v1/account/phone/request`
++}
++
++/**
++ * @summary Account:Phone.Request Change
++ */
++export const accountPhoneRequestChange = async (
++  phoneBody: PhoneBody,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<void>(getAccountPhoneRequestChangeUrl(), {
++    ...options,
++    method: "POST",
++    headers: {
++      "Content-Type": "application/json",
++      ...getHeaders(options?.headers),
++    },
++    body: JSON.stringify(phoneBody),
++  })
++}
++
++export const getAccountPhoneRequestChangeMutationKey = () =>
++  ["accountPhoneRequestChange"] as const
++
++export const getAccountPhoneRequestChangeMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof accountPhoneRequestChange>>,
++    TError,
++    AccountPhoneRequestChangeMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof accountPhoneRequestChange>>,
++  TError,
++  AccountPhoneRequestChangeMutationVariables,
++  TContext
++> => {
++  const mutationKey = getAccountPhoneRequestChangeMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof accountPhoneRequestChange>>,
++    AccountPhoneRequestChangeMutationVariables
++  > = (props) => {
++    const { data } = props ?? {}
++
++    return accountPhoneRequestChange(data, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type AccountPhoneRequestChangeMutationResult = NonNullable<
++  Awaited<ReturnType<typeof accountPhoneRequestChange>>
++>
++export type AccountPhoneRequestChangeMutationBody = PhoneBody
++export type AccountPhoneRequestChangeMutationError = Problem
++export type AccountPhoneRequestChangeMutationVariables = { data: PhoneBody }
++
++/**
++ * @summary Account:Phone.Request Change
++ */
++export const useAccountPhoneRequestChange = <
++  TError = Problem,
++  TContext = unknown,
++>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof accountPhoneRequestChange>>,
++      TError,
++      AccountPhoneRequestChangeMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof accountPhoneRequestChange>>,
++  TError,
++  AccountPhoneRequestChangeMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getAccountPhoneRequestChangeMutationOptions(options),
++    queryClient
++  )
++}
++
+ export const getAccountSessionsRevokeOthersUrl = () => {
+   return `/api/v1/account/sessions`
+ }
+diff --git a/frontend/app/api/gen/schemas/emailChangeCodeBody.ts b/frontend/app/api/gen/schemas/emailChangeCodeBody.ts
+new file mode 100644
+index 0000000..d346125
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/emailChangeCodeBody.ts
+@@ -0,0 +1,12 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++
++export interface EmailChangeCodeBody {
++  /** @pattern ^\d{6}$ */
++  code: string
++  email: string
++}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 5efa609..ff79da0 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -44,6 +44,7 @@ export * from "./documentInput"
+ export * from "./documentKind"
+ export * from "./documentView"
+ export * from "./emailBody"
++export * from "./emailChangeCodeBody"
+ export * from "./emailVerifyBody"
+ export * from "./evidenceData"
+ export * from "./evidenceItem"
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index b24c889..54c7ac8 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -80,6 +80,70 @@ export const AuditMineResponse = zod
+   })
+   .describe("One page of audit events; `next_cursor` is None on the last page.")
+ 
++/**
++ * @summary Account:Email.Confirm Change
++ */
++export const accountEmailConfirmChangeBodyCodeRegExp = new RegExp("^\\d{6}$")
++
++export const AccountEmailConfirmChangeBody = zod.object({
++  code: zod.string().regex(accountEmailConfirmChangeBodyCodeRegExp),
++  email: zod.email(),
++})
++
++export const accountEmailConfirmChangeResponseGoogleSignInEnabledDefault = false
++export const accountEmailConfirmChangeResponseMembershipsDefault = []
++export const accountEmailConfirmChangeResponsePhoneSignInEnabledDefault = true
++
++export const AccountEmailConfirmChangeResponse = zod
++  .object({
++    display_name: zod.string(),
++    email: zod.union([zod.string(), zod.null()]),
++    email_verified: zod.boolean(),
++    google_linked: zod.boolean(),
++    google_sign_in_enabled: zod
++      .boolean()
++      .default(accountEmailConfirmChangeResponseGoogleSignInEnabledDefault),
++    id: zod.uuid(),
++    is_active: zod.boolean(),
++    is_superadmin: zod.boolean(),
++    is_verified: zod.boolean(),
++    memberships: zod
++      .array(
++        zod
++          .object({
++            name: zod.string(),
++            organization_id: zod.uuid(),
++            role: zod
++              .enum(["owner", "editor", "member"])
++              .describe(
++                "A member's role in an organization; ROLE_RANK orders member < editor < owner."
++              ),
++          })
++          .describe(
++            "One organization the user belongs to, with their role in it."
++          )
++      )
++      .default(accountEmailConfirmChangeResponseMembershipsDefault),
++    password_set: zod.boolean(),
++    phone_number: zod.union([zod.string(), zod.null()]),
++    phone_sign_in_enabled: zod
++      .boolean()
++      .default(accountEmailConfirmChangeResponsePhoneSignInEnabledDefault),
++    phone_verified: zod.boolean(),
++  })
++  .describe("The signed-in user's account as returned to the client.")
++
++/**
++ * @summary Account:Email.Request Change
++ */
++export const AccountEmailRequestChangeBody = zod
++  .object({
++    email: zod.email(),
++  })
++  .describe("An email address that a one-time code is sent to.")
++
++export const AccountEmailRequestChangeResponse = zod.void()
++
+ /**
+  * @summary Account:Google.Unlink
+  */
+@@ -145,6 +209,83 @@ export const AccountPasswordChangeBody = zod
+ 
+ export const AccountPasswordChangeResponse = zod.void()
+ 
++/**
++ * @summary Account:Phone.Confirm Change
++ */
++export const accountPhoneConfirmChangeBodyCodeRegExp = new RegExp("^\\d{6}$")
++export const accountPhoneConfirmChangeBodyPhoneMin = 3
++export const accountPhoneConfirmChangeBodyPhoneMax = 32
++
++export const AccountPhoneConfirmChangeBody = zod
++  .object({
++    code: zod.string().regex(accountPhoneConfirmChangeBodyCodeRegExp),
++    phone: zod
++      .string()
++      .min(accountPhoneConfirmChangeBodyPhoneMin)
++      .max(accountPhoneConfirmChangeBodyPhoneMax),
++  })
++  .describe("A phone number and the six-digit code sent to it.")
++
++export const accountPhoneConfirmChangeResponseGoogleSignInEnabledDefault = false
++export const accountPhoneConfirmChangeResponseMembershipsDefault = []
++export const accountPhoneConfirmChangeResponsePhoneSignInEnabledDefault = true
++
++export const AccountPhoneConfirmChangeResponse = zod
++  .object({
++    display_name: zod.string(),
++    email: zod.union([zod.string(), zod.null()]),
++    email_verified: zod.boolean(),
++    google_linked: zod.boolean(),
++    google_sign_in_enabled: zod
++      .boolean()
++      .default(accountPhoneConfirmChangeResponseGoogleSignInEnabledDefault),
++    id: zod.uuid(),
++    is_active: zod.boolean(),
++    is_superadmin: zod.boolean(),
++    is_verified: zod.boolean(),
++    memberships: zod
++      .array(
++        zod
++          .object({
++            name: zod.string(),
++            organization_id: zod.uuid(),
++            role: zod
++              .enum(["owner", "editor", "member"])
++              .describe(
++                "A member's role in an organization; ROLE_RANK orders member < editor < owner."
++              ),
++          })
++          .describe(
++            "One organization the user belongs to, with their role in it."
++          )
++      )
++      .default(accountPhoneConfirmChangeResponseMembershipsDefault),
++    password_set: zod.boolean(),
++    phone_number: zod.union([zod.string(), zod.null()]),
++    phone_sign_in_enabled: zod
++      .boolean()
++      .default(accountPhoneConfirmChangeResponsePhoneSignInEnabledDefault),
++    phone_verified: zod.boolean(),
++  })
++  .describe("The signed-in user's account as returned to the client.")
++
++/**
++ * @summary Account:Phone.Request Change
++ */
++export const accountPhoneRequestChangeBodyPhoneMin = 3
++export const accountPhoneRequestChangeBodyPhoneMax = 32
++
++export const AccountPhoneRequestChangeBody = zod
++  .object({
++    phone: zod
++      .string()
++      .min(accountPhoneRequestChangeBodyPhoneMin)
++      .max(accountPhoneRequestChangeBodyPhoneMax),
++  })
++  .describe("A phone number that a one-time code is sent to.")
++
++export const AccountPhoneRequestChangeResponse = zod.void()
++
+ /**
+  * @summary Account:Sessions.Revoke Others
+  */
+diff --git a/frontend/app/features/settings/components/AccountSection.browser.test.tsx b/frontend/app/features/settings/components/AccountSection.browser.test.tsx
+index 9511581..5c02977 100644
+--- a/frontend/app/features/settings/components/AccountSection.browser.test.tsx
++++ b/frontend/app/features/settings/components/AccountSection.browser.test.tsx
+@@ -45,4 +45,21 @@ describe("AccountSection", () => {
+       .element(page.getByRole("button", { name: "Gỡ liên kết" }))
+       .toBeVisible()
+   })
++
++  test("offers to change the email and to add a phone number", async () => {
++    await renderSection(accountView({ phone_number: null }))
++    await expect
++      .element(page.getByRole("button", { name: "Đổi email" }))
++      .toBeVisible()
++    await expect
++      .element(page.getByRole("button", { name: "Thêm số điện thoại" }))
++      .toBeVisible()
++  })
++
++  test("offers no phone change when SMS is off and there is no number", async () => {
++    await renderSection(accountView({ phone_sign_in_enabled: false }))
++    await expect
++      .element(page.getByRole("heading", { name: "Số điện thoại" }))
++      .not.toBeInTheDocument()
++  })
+ })
+diff --git a/frontend/app/features/settings/components/AccountSection.tsx b/frontend/app/features/settings/components/AccountSection.tsx
+index 02f95ff..accf83c 100644
+--- a/frontend/app/features/settings/components/AccountSection.tsx
++++ b/frontend/app/features/settings/components/AccountSection.tsx
+@@ -4,6 +4,7 @@ import type { AccountView } from "~/api/gen/schemas"
+ import { Badge } from "~/components/ui/badge"
+ import { Separator } from "~/components/ui/separator"
+ 
++import { ContactChange } from "./ContactChange"
+ import { GoogleSetting } from "./GoogleSetting"
+ import { SessionsList } from "./SessionsList"
+ 
+@@ -41,15 +42,20 @@ export function AccountSection({ user }: { user: AccountView }) {
+           verified={user.email_verified}
+           empty={t("account.email.none")}
+         />
++        <ContactChange kind="email" hasValue={user.email != null} />
+       </section>
+-      {user.phone_number ? (
++      {/* Phone codes are SMS: without a provider only a number already on the account shows. */}
++      {user.phone_number || user.phone_sign_in_enabled ? (
+         <section className="flex flex-col gap-2">
+           <h3 className="text-sm font-medium">{t("account.phone.heading")}</h3>
+           <ContactValue
+-            value={user.phone_number}
++            value={user.phone_number ?? null}
+             verified={user.phone_verified}
+             empty={t("account.phone.none")}
+           />
++          {user.phone_sign_in_enabled ? (
++            <ContactChange kind="phone" hasValue={Boolean(user.phone_number)} />
++          ) : null}
+         </section>
+       ) : null}
+       {/* Linking needs a Google client; a linked account stays shown so it can be removed. */}
+diff --git a/frontend/app/features/settings/components/ContactChange.browser.test.tsx b/frontend/app/features/settings/components/ContactChange.browser.test.tsx
+new file mode 100644
+index 0000000..741c2ef
+--- /dev/null
++++ b/frontend/app/features/settings/components/ContactChange.browser.test.tsx
+@@ -0,0 +1,140 @@
++import { http, HttpResponse } from "msw"
++import { describe, expect, test } from "vitest"
++import { page } from "vitest/browser"
++import { render } from "vitest-browser-react"
++
++import { Toaster } from "~/components/ui/toast"
++
++import { worker } from "../../../../tests/msw/browser"
++import { accountView } from "../../../../tests/utils/account"
++import { TestProviders } from "../../../../tests/utils/providers"
++import { ContactChange } from "./ContactChange"
++
++async function renderChange(kind: "email" | "phone", hasValue = true) {
++  await render(
++    <TestProviders>
++      <Toaster>
++        <ContactChange kind={kind} hasValue={hasValue} />
++      </Toaster>
++    </TestProviders>
++  )
++}
++
++function problem(status: number, code: string): Response {
++  return HttpResponse.json(
++    { title: "Error", status, code },
++    { status, headers: { "Content-Type": "application/problem+json" } }
++  )
++}
++
++async function enterCode(code: string) {
++  await page.getByLabelText("Mã xác minh").fill(code)
++}
++
++describe("ContactChange", () => {
++  test("changes the email: request the code, then confirm it", async () => {
++    const requests: unknown[] = []
++    const confirms: unknown[] = []
++    worker.use(
++      http.post("*/api/v1/account/email/request", async ({ request }) => {
++        requests.push(await request.json())
++        return new HttpResponse(null, { status: 202 })
++      }),
++      http.post("*/api/v1/account/email", async ({ request }) => {
++        confirms.push(await request.json())
++        return HttpResponse.json(accountView({ email: "moi@example.com" }))
++      })
++    )
++    await renderChange("email")
++
++    await page.getByRole("button", { name: "Đổi email" }).click()
++    await page.getByLabelText("Email mới").fill("moi@example.com")
++    await page.getByRole("button", { name: "Gửi mã xác nhận" }).click()
++    await expect.element(page.getByText(/moi@example.com/)).toBeVisible()
++    await enterCode("123456")
++    await page.getByRole("button", { name: "Xác nhận email mới" }).click()
++
++    await expect.element(page.getByText("Đã đổi email.")).toBeVisible()
++    expect(requests).toEqual([{ email: "moi@example.com" }])
++    expect(confirms).toEqual([{ email: "moi@example.com", code: "123456" }])
++  })
++
++  test("a wrong code is reported and can be retried", async () => {
++    let attempts = 0
++    worker.use(
++      http.post(
++        "*/api/v1/account/email/request",
++        () => new HttpResponse(null, { status: 202 })
++      ),
++      http.post("*/api/v1/account/email", () => {
++        attempts += 1
++        return attempts === 1
++          ? problem(400, "OTP_INVALID")
++          : HttpResponse.json(accountView({ email: "moi@example.com" }))
++      })
++    )
++    await renderChange("email")
++    await page.getByRole("button", { name: "Đổi email" }).click()
++    await page.getByLabelText("Email mới").fill("moi@example.com")
++    await page.getByRole("button", { name: "Gửi mã xác nhận" }).click()
++    await enterCode("000000")
++    await page.getByRole("button", { name: "Xác nhận email mới" }).click()
++    await expect
++      .element(page.getByRole("alert"))
++      .toHaveTextContent("Mã không đúng hoặc đã hết hạn.")
++
++    await enterCode("123456")
++    await page.getByRole("button", { name: "Xác nhận email mới" }).click()
++    await expect.element(page.getByText("Đã đổi email.")).toBeVisible()
++  })
++
++  test("refuses an email of another account without asking for a code", async () => {
++    worker.use(
++      http.post("*/api/v1/account/email/request", () =>
++        problem(409, "CONTACT_IN_USE")
++      )
++    )
++    await renderChange("email")
++    await page.getByRole("button", { name: "Đổi email" }).click()
++    await page.getByLabelText("Email mới").fill("khac@example.com")
++    await page.getByRole("button", { name: "Gửi mã xác nhận" }).click()
++    await expect
++      .element(page.getByText(/đã thuộc về một tài khoản khác/))
++      .toBeVisible()
++    await expect
++      .element(page.getByLabelText("Mã xác minh"))
++      .not.toBeInTheDocument()
++  })
++
++  test("adds a phone number and rejects an invalid one locally", async () => {
++    const requests: unknown[] = []
++    worker.use(
++      http.post("*/api/v1/account/phone/request", async ({ request }) => {
++        requests.push(await request.json())
++        return new HttpResponse(null, { status: 202 })
++      })
++    )
++    await renderChange("phone", false)
++    await page.getByRole("button", { name: "Thêm số điện thoại" }).click()
++    await page.getByLabelText("Số điện thoại mới").fill("123")
++    await page.getByRole("button", { name: "Gửi mã xác nhận" }).click()
++    await expect
++      .element(page.getByRole("alert"))
++      .toHaveTextContent("Số điện thoại không hợp lệ.")
++    expect(requests).toEqual([])
++
++    await page.getByLabelText("Số điện thoại mới").fill("0912 345 678")
++    await page.getByRole("button", { name: "Gửi mã xác nhận" }).click()
++    await expect.element(page.getByLabelText("Mã xác minh")).toBeVisible()
++    expect(requests).toEqual([{ phone: "+84912345678" }])
++  })
++
++  test("cancelling leaves nothing changed", async () => {
++    await renderChange("email")
++    await page.getByRole("button", { name: "Đổi email" }).click()
++    await page.getByRole("button", { name: "Huỷ" }).click()
++    await expect
++      .element(page.getByRole("button", { name: "Đổi email" }))
++      .toBeVisible()
++  })
++})
+diff --git a/frontend/app/features/settings/components/ContactChange.tsx b/frontend/app/features/settings/components/ContactChange.tsx
+new file mode 100644
+index 0000000..db6a558
+--- /dev/null
++++ b/frontend/app/features/settings/components/ContactChange.tsx
+@@ -0,0 +1,183 @@
++import { zodResolver } from "@hookform/resolvers/zod"
++import { useQueryClient } from "@tanstack/react-query"
++import { useMemo, useState } from "react"
++import { Controller, useForm } from "react-hook-form"
++import { useTranslation } from "react-i18next"
++import { z } from "zod"
++
++import {
++  getUsersCurrentUserQueryKey,
++  useAccountEmailConfirmChange,
++  useAccountEmailRequestChange,
++  useAccountPhoneConfirmChange,
++  useAccountPhoneRequestChange,
++} from "~/api/gen/endpoints"
++import type { AccountView } from "~/api/gen/schemas"
++import { CodeStep } from "~/components/code-step"
++import { Button } from "~/components/ui/button"
++import { Field, FieldError, FieldLabel } from "~/components/ui/field"
++import { Input } from "~/components/ui/input"
++import { Spinner } from "~/components/ui/spinner"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
++import { applyApiError } from "~/lib/form-errors"
++import { phoneSchema } from "~/lib/phone"
++
++export type ContactKind = "email" | "phone"
++
++/**
++ * Change (or add) the account's email or phone number: type the new one, then enter the code
++ * sent to it. The old value stays until the code is accepted.
++ */
++export function ContactChange({
++  kind,
++  hasValue,
++}: {
++  kind: ContactKind
++  hasValue: boolean
++}) {
++  const { t } = useTranslation("settings")
++  const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const requestEmail = useAccountEmailRequestChange()
++  const requestPhone = useAccountPhoneRequestChange()
++  const confirmEmail = useAccountEmailConfirmChange()
++  const confirmPhone = useAccountPhoneConfirmChange()
++  const [open, setOpen] = useState(false)
++  const [target, setTarget] = useState<string | null>(null)
++
++  const schema = useMemo(
++    () =>
++      z.object({
++        value:
++          kind === "phone"
++            ? phoneSchema(tErrors("PHONE_NUMBER_INVALID"))
++            : z.string().trim().pipe(z.email()),
++      }),
++    [kind, tErrors]
++  )
++  const form = useForm({
++    resolver: zodResolver(schema),
++    defaultValues: { value: "" },
++  })
++
++  function close() {
++    setOpen(false)
++    setTarget(null)
++    form.reset()
++  }
++
++  async function send(value: string): Promise<void> {
++    if (kind === "email") {
++      await requestEmail.mutateAsync({ data: { email: value } })
++    } else {
++      await requestPhone.mutateAsync({ data: { phone: value } })
++    }
++  }
++
++  async function confirm(value: string, code: string): Promise<void> {
++    const updated: AccountView =
++      kind === "email"
++        ? await confirmEmail.mutateAsync({ data: { email: value, code } })
++        : await confirmPhone.mutateAsync({ data: { phone: value, code } })
++    queryClient.setQueryData<AccountView>(
++      getUsersCurrentUserQueryKey(),
++      updated
++    )
++    toast.add({ type: "success", title: t(`account.${kind}.saved`) })
++    close()
++  }
++
++  const onSubmit = form.handleSubmit(async (values) => {
++    try {
++      await send(values.value)
++      setTarget(values.value)
++    } catch (error: unknown) {
++      applyApiError(
++        error,
++        form.setError,
++        ["value"],
++        apiErrorMessage(error, tErrors)
++      )
++    }
++  })
++
++  if (!open) {
++    return (
++      <Button
++        type="button"
++        variant="outline"
++        size="sm"
++        className="self-start"
++        onClick={() => setOpen(true)}
++      >
++        {t(hasValue ? `account.${kind}.change` : `account.${kind}.add`)}
++      </Button>
++    )
++  }
++
++  if (target !== null) {
++    return (
++      <div className="flex flex-col gap-3">
++        <CodeStep
++          id={`${kind}-change-code`}
++          description={t(`account.${kind}.sentTo`, { value: target })}
++          submitLabel={t(`account.${kind}.confirm`)}
++          onSubmit={(code) => confirm(target, code)}
++          onResend={() => send(target)}
++        />
++        <Button
++          type="button"
++          variant="ghost"
++          size="sm"
++          className="self-start"
++          onClick={close}
++        >
++          {t("account.cancel")}
++        </Button>
++      </div>
++    )
++  }
++
++  const serverError = form.formState.errors.root?.server?.message
++  return (
++    <form
++      noValidate
++      className="flex flex-col gap-3"
++      onSubmit={(event) => void onSubmit(event)}
++    >
++      <Controller
++        name="value"
++        control={form.control}
++        render={({ field, fieldState }) => (
++          <Field data-invalid={fieldState.invalid}>
++            <FieldLabel htmlFor={`${kind}-change-value`}>
++              {t(`account.${kind}.label`)}
++            </FieldLabel>
++            <Input
++              {...field}
++              id={`${kind}-change-value`}
++              type={kind === "email" ? "email" : "tel"}
++              autoComplete={kind === "email" ? "email" : "tel"}
++              inputMode={kind === "email" ? "email" : "tel"}
++              aria-invalid={fieldState.invalid}
++            />
++            <FieldError errors={[fieldState.error]} />
++          </Field>
++        )}
++      />
++      {serverError === undefined ? null : (
++        <FieldError>{serverError}</FieldError>
++      )}
++      <div className="flex gap-2">
++        <Button type="submit" size="sm" disabled={form.formState.isSubmitting}>
++          {form.formState.isSubmitting ? <Spinner /> : null}
++          {t(`account.${kind}.send`)}
++        </Button>
++        <Button type="button" variant="ghost" size="sm" onClick={close}>
++          {t("account.cancel")}
++        </Button>
++      </div>
++    </form>
++  )
++}
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index 8d8f329..c2cc949 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -49,5 +49,7 @@
+   "QUOTA_EXCEEDED": "You have used up your quota.",
+   "PUBLISH_IN_PROGRESS": "The collection is already being published.",
+   "PHONE_SIGN_IN_DISABLED": "Phone sign-in is turned off.",
+-  "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later."
++  "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later.",
++  "CONTACT_IN_USE": "This email or phone number already belongs to another account.",
++  "CONTACT_UNCHANGED": "This is already the current value on your account; nothing to change."
+ }
+diff --git a/frontend/app/i18n/resources/en/settings.json b/frontend/app/i18n/resources/en/settings.json
+index 63cbbbd..c6d030f 100644
+--- a/frontend/app/i18n/resources/en/settings.json
++++ b/frontend/app/i18n/resources/en/settings.json
+@@ -41,11 +41,25 @@
+     "cancel": "Cancel",
+     "email": {
+       "heading": "Email",
+-      "none": "No email yet"
++      "none": "No email yet",
++      "change": "Change email",
++      "add": "Add email",
++      "label": "New email",
++      "send": "Send confirmation code",
++      "sentTo": "We sent a 6-digit code to {{value}}. Your email changes only after you enter it.",
++      "confirm": "Confirm new email",
++      "saved": "Email changed."
+     },
+     "phone": {
+       "heading": "Phone number",
+-      "none": "No phone number yet"
++      "none": "No phone number yet",
++      "change": "Change phone number",
++      "add": "Add phone number",
++      "label": "New phone number",
++      "send": "Send confirmation code",
++      "sentTo": "We sent a 6-digit code to {{value}}. Your number changes only after you enter it.",
++      "confirm": "Confirm new number",
++      "saved": "Phone number changed."
+     },
+     "google": {
+       "heading": "Google",
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 7bfa0ea..7712aef 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -49,5 +49,7 @@
+   "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức.",
+   "PUBLISH_IN_PROGRESS": "Bộ tài liệu đang được xuất bản.",
+   "PHONE_SIGN_IN_DISABLED": "Đăng nhập bằng số điện thoại đang tắt.",
+-  "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau."
++  "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau.",
++  "CONTACT_IN_USE": "Email hoặc số điện thoại này đã thuộc về một tài khoản khác.",
++  "CONTACT_UNCHANGED": "Đây đã là thông tin hiện tại của tài khoản, không cần thay đổi."
+ }
+diff --git a/frontend/app/i18n/resources/vi/settings.json b/frontend/app/i18n/resources/vi/settings.json
+index 6cc5733..1e94a82 100644
+--- a/frontend/app/i18n/resources/vi/settings.json
++++ b/frontend/app/i18n/resources/vi/settings.json
+@@ -41,11 +41,25 @@
+     "cancel": "Huỷ",
+     "email": {
+       "heading": "Email",
+-      "none": "Chưa có email"
++      "none": "Chưa có email",
++      "change": "Đổi email",
++      "add": "Thêm email",
++      "label": "Email mới",
++      "send": "Gửi mã xác nhận",
++      "sentTo": "Chúng tôi đã gửi mã 6 chữ số tới {{value}}. Email chỉ đổi sau khi bạn nhập mã.",
++      "confirm": "Xác nhận email mới",
++      "saved": "Đã đổi email."
+     },
+     "phone": {
+       "heading": "Số điện thoại",
+-      "none": "Chưa có số điện thoại"
++      "none": "Chưa có số điện thoại",
++      "change": "Đổi số điện thoại",
++      "add": "Thêm số điện thoại",
++      "label": "Số điện thoại mới",
++      "send": "Gửi mã xác nhận",
++      "sentTo": "Chúng tôi đã gửi mã 6 chữ số tới {{value}}. Số chỉ đổi sau khi bạn nhập mã.",
++      "confirm": "Xác nhận số mới",
++      "saved": "Đã đổi số điện thoại."
+     },
+     "google": {
+       "heading": "Google",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 32c3334..bf64f41 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -1327,6 +1327,26 @@
+         "title": "EmailBody",
+         "type": "object"
+       },
++      "EmailChangeCodeBody": {
++        "properties": {
++          "code": {
++            "pattern": "^\\d{6}$",
++            "title": "Code",
++            "type": "string"
++          },
++          "email": {
++            "format": "email",
++            "title": "Email",
++            "type": "string"
++          }
++        },
++        "required": [
++          "email",
++          "code"
++        ],
++        "title": "EmailChangeCodeBody",
++        "type": "object"
++      },
+       "EmailVerifyBody": {
+         "description": "Email verification code, plus the password when the account has one.",
+         "properties": {
+@@ -3159,6 +3179,181 @@
+         ]
+       }
+     },
++    "/api/v1/account/email": {
++      "post": {
++        "operationId": "account:email.confirm_change",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/EmailChangeCodeBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/AccountView"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "400": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Bad Request"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Account:Email.Confirm Change",
++        "tags": [
++          "account"
++        ]
++      }
++    },
++    "/api/v1/account/email/request": {
++      "post": {
++        "operationId": "account:email.request_change",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/EmailBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "202": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "429": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Too Many Requests"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Account:Email.Request Change",
++        "tags": [
++          "account"
++        ]
++      }
++    },
+     "/api/v1/account/oauth/google": {
+       "delete": {
+         "operationId": "account:google.unlink",
+@@ -3264,6 +3459,191 @@
+         ]
+       }
+     },
++    "/api/v1/account/phone": {
++      "post": {
++        "operationId": "account:phone.confirm_change",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/PhoneCodeBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/AccountView"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "400": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Bad Request"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Account:Phone.Confirm Change",
++        "tags": [
++          "account"
++        ]
++      }
++    },
++    "/api/v1/account/phone/request": {
++      "post": {
++        "operationId": "account:phone.request_change",
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/PhoneBody"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "202": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          },
++          "429": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Too Many Requests"
++          },
++          "503": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Service Unavailable"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Account:Phone.Request Change",
++        "tags": [
++          "account"
++        ]
++      }
++    },
+     "/api/v1/account/sessions": {
+       "delete": {
+         "operationId": "account:sessions.revoke_others",

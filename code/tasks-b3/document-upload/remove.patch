@@ -1,0 +1,1043 @@
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index d325350..1703335 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -33,7 +33,6 @@ from pharma_agent.application.errors import (
+     ForbiddenRole,
+     InvalidInput,
+     OrganizationNotFound,
+-    PayloadTooLarge,
+     ServiceUnavailable,
+ )
+ from pharma_agent.application.feedback.service import MessageNotFound
+@@ -80,7 +79,6 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     ConversationNotFound: 404,
+     MessageNotFound: 404,
+     CitationNotFound: 404,
+-    PayloadTooLarge: 413,
+     InvalidInput: 422,
+     ServiceUnavailable: 503,
+ }
+diff --git a/backend/src/pharma_agent/api/routers/documents.py b/backend/src/pharma_agent/api/routers/documents.py
+index 7f940ae..b3bb6b4 100644
+--- a/backend/src/pharma_agent/api/routers/documents.py
++++ b/backend/src/pharma_agent/api/routers/documents.py
+@@ -1,28 +1,25 @@
+-"""Authored content of a collection: documents, uploads, glossary, colloquial names."""
++"""Authored content of a collection: documents, glossary, colloquial names."""
+ 
+ import uuid
+ from typing import Annotated
+ 
+-from fastapi import APIRouter, Depends, File, Response, UploadFile, status
++from fastapi import APIRouter, Depends, Response, status
+ 
+ from pharma_agent.api.deps import ActorDependency, ContainerDep, require_content
+ from pharma_agent.api.problems import problem_responses
+ from pharma_agent.application.access.service import Actor
+ from pharma_agent.application.corpus.content import (
+-    MAX_UPLOAD_BYTES,
+     ColloquialMappingRecord,
+     DocumentDetail,
+     DocumentInput,
+     DocumentView,
+     GlossaryEntry,
+     SectionChoice,
+-    UploadResult,
+-    read_upload,
+ )
+ 
+ 
+ def build_documents_router(current_actor: ActorDependency) -> APIRouter:
+-    """Routes for a collection's documents, uploads, glossary and colloquial names."""
++    """Routes for a collection's documents, glossary and colloquial names."""
+     router = APIRouter(
+         prefix="/collections/{collection_id}",
+         tags=["documents"],
+@@ -34,7 +31,7 @@ def build_documents_router(current_actor: ActorDependency) -> APIRouter:
+ 
+ 
+ def _add_document_routes(router: APIRouter, current_actor: ActorDependency) -> None:
+-    """Register the document list, create, upload, get, update and delete routes.
++    """Register the document list, create, get, update and delete routes.
+ 
+     Args:
+         router: The collection-scoped router the handlers are added to.
+@@ -59,22 +56,6 @@ def _add_document_routes(router: APIRouter, current_actor: ActorDependency) -> N
+             actor, collection_id, body
+         )
+ 
+-    @router.post(
+-        "/documents/upload",
+-        name="documents:upload",
+-        responses=problem_responses(413),
+-    )
+-    async def upload_document(
+-        collection_id: uuid.UUID,
+-        file: Annotated[UploadFile, File()],
+-        actor: CurrentActor,
+-        container: ContainerDep,
+-    ) -> UploadResult:
+-        # Checks the actor may write here before reading the file.
+-        await require_content(container).list_documents(actor, collection_id)
+-        data = await file.read(MAX_UPLOAD_BYTES + 1)
+-        return read_upload(file.filename or "", data)
+-
+     @router.get("/documents/{document_id}", name="documents:get")
+     async def get_document(
+         collection_id: uuid.UUID,
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..6853f08 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -11,11 +11,7 @@ from pharma_agent.application.corpus.errors import (
+     QuotaExceeded,
+     SystemCollectionReadOnly,
+ )
+-from pharma_agent.application.errors import (
+-    ForbiddenRole,
+-    InvalidInput,
+-    PayloadTooLarge,
+-)
++from pharma_agent.application.errors import ForbiddenRole, InvalidInput
+ from pharma_agent.domain.access import policy
+ from pharma_agent.domain.access.models import Actor
+ from pharma_agent.domain.account.ports import AccountRepository
+@@ -401,39 +397,3 @@ class ContentService:
+                 entries=len(mappings),
+             )
+         return mappings
+-
+-
+-MAX_UPLOAD_BYTES = 1_000_000
+-UPLOAD_SUFFIXES = (".md", ".markdown", ".txt")
+-
+-
+-class UploadResult(BaseModel):
+-    """What an uploaded file would become; nothing is saved until the user saves it."""
+-
+-    title: str
+-    markdown: str
+-    char_count: int
+-
+-
+-def read_upload(filename: str, data: bytes) -> UploadResult:
+-    """Accept UTF-8 `.md` and `.txt` files; Markdown keeps its first `# ` as title."""
+-    name = filename.rsplit("/", 1)[-1]
+-    lowered = name.lower()
+-    if not lowered.endswith(UPLOAD_SUFFIXES):
+-        raise InvalidInput("upload a .md or .txt file")
+-    if len(data) > MAX_UPLOAD_BYTES:
+-        raise PayloadTooLarge(f"files are limited to {MAX_UPLOAD_BYTES} bytes")
+-    try:
+-        text = data.decode("utf-8-sig")
+-    except UnicodeDecodeError as exc:
+-        raise InvalidInput("the file is not UTF-8 text") from exc
+-    text = text.replace("\r\n", "\n").strip()
+-    if not text or "\x00" in text:
+-        raise InvalidInput("the file is empty or not text")
+-    title = name.rsplit(".", 1)[0].strip()
+-    if not lowered.endswith(".txt"):
+-        for line in text.splitlines():
+-            if line.startswith("# "):
+-                title = line[2:].strip()
+-                break
+-    return UploadResult(title=title or "Tài liệu", markdown=text, char_count=len(text))
+diff --git a/backend/src/pharma_agent/application/errors.py b/backend/src/pharma_agent/application/errors.py
+index 38ab797..c866090 100644
+--- a/backend/src/pharma_agent/application/errors.py
++++ b/backend/src/pharma_agent/application/errors.py
+@@ -54,12 +54,6 @@ class InvalidInput(ApplicationError):
+     code = "INVALID_INPUT"
+ 
+ 
+-class PayloadTooLarge(InvalidInput):
+-    """An uploaded file is larger than allowed (HTTP 413)."""
+-
+-    code = "PAYLOAD_TOO_LARGE"
+-
+-
+ class ServiceUnavailable(ApplicationError):
+     """Something the request needs is not ready or not configured (HTTP 503)."""
+ 
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+index 073405c..b8a3c4c 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+@@ -231,7 +231,7 @@ class ReleaseChunkTable(Base):
+ 
+ 
+ class SourceDocumentTable(Base):
+-    """Documents written or uploaded in the app; the editable source of a bundle."""
++    """Documents written in the app; the editable source of a bundle."""
+ 
+     __tablename__ = "source_documents"
+     __table_args__ = (
+diff --git a/backend/tests/api/test_documents_api_postgres.py b/backend/tests/api/test_documents_api_postgres.py
+index 2269bd5..72081c7 100644
+--- a/backend/tests/api/test_documents_api_postgres.py
++++ b/backend/tests/api/test_documents_api_postgres.py
+@@ -24,7 +24,7 @@ async def collection(client: httpx.AsyncClient) -> str:
+     return response.json()["id"]
+ 
+ 
+-async def test_write_upload_and_publish_a_collection(migrated_dsn: str) -> None:
++async def test_write_and_publish_a_collection(migrated_dsn: str) -> None:
+     async with postgres_app(migrated_dsn) as (client, _, outbox):
+         await verified_register(client, outbox, new_email())
+         headers = csrf_header(client)
+@@ -47,17 +47,6 @@ async def test_write_upload_and_publish_a_collection(migrated_dsn: str) -> None:
+         assert [d["title"] for d in listed] == ["Paracetamol"]
+         assert "markdown" not in listed[0]
+ 
+-        uploaded = await client.post(
+-            f"{base}/documents/upload",
+-            files={
+-                "file": ("ibuprofen.md", b"# Ibuprofen\n\nGiam dau.", "text/markdown")
+-            },
+-            headers=headers,
+-        )
+-        assert uploaded.status_code == 200, uploaded.text
+-        assert uploaded.json()["title"] == "Ibuprofen"
+-        assert len((await client.get(f"{base}/documents")).json()) == 1
+-
+         sections = (await client.get(f"{base}/sections")).json()
+         assert [s["label"] for s in sections] == [
+             "Paracetamol › Liều dùng",
+@@ -98,34 +87,3 @@ async def publish_and_wait(
+     response = await client.get(f"/api/v1/ingest-jobs/{queued.json()['id']}")
+     assert response.status_code == 200, response.text
+     return response.json()
+-
+-
+-async def test_uploads_must_be_utf8_text_files(migrated_dsn: str) -> None:
+-    async with postgres_app(migrated_dsn) as (client, _, outbox):
+-        await verified_register(client, outbox, new_email())
+-        cid = await collection(client)
+-        url = f"/api/v1/collections/{cid}/documents/upload"
+-        binary = await client.post(
+-            url,
+-            files={"file": ("a.pdf", b"%PDF-1.7", "application/pdf")},
+-            headers=csrf_header(client),
+-        )
+-        assert binary.status_code == 422
+-        latin = await client.post(
+-            url,
+-            files={"file": ("a.txt", "Liều".encode("utf-16"), "text/plain")},
+-            headers=csrf_header(client),
+-        )
+-        assert latin.status_code == 422
+-        plain = await client.post(
+-            url,
+-            files={
+-                "file": ("ghi chu.txt", "Dòng một\nDòng hai".encode(), "text/plain")
+-            },
+-            headers=csrf_header(client),
+-        )
+-        assert plain.json() == {
+-            "title": "ghi chu",
+-            "markdown": "Dòng một\nDòng hai",
+-            "char_count": 17,
+-        }
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 6510da1..b5d6d79 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -73,7 +73,6 @@ EXPECTED_OPERATION_IDS = {
+     "collections:delete",
+     "documents:list",
+     "documents:create",
+-    "documents:upload",
+     "documents:get",
+     "documents:update",
+     "documents:delete",
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 50eaee9..1f793e8 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -55,7 +55,6 @@ import type {
+   SessionView,
+   SourceDocumentUIPart,
+   TextUIPart,
+-  UploadResult,
+   UserRead,
+ } from "./schemas"
+ 
+@@ -919,15 +918,6 @@ export const getDocumentsCreateResponseMock = (
+   ...overrideResponse,
+ })
+ 
+-export const getDocumentsUploadResponseMock = (
+-  overrideResponse: Partial<Extract<UploadResult, object>> = {}
+-): UploadResult => ({
+-  char_count: faker.number.int(),
+-  markdown: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  title: faker.string.alpha({ length: { min: 10, max: 20 } }),
+-  ...overrideResponse,
+-})
+-
+ export const getDocumentsGetResponseMock = (
+   overrideResponse: Partial<Extract<DocumentDetail, object>> = {}
+ ): DocumentDetail => ({
+@@ -2676,30 +2666,6 @@ export const getDocumentsCreateMockHandler = (
+   )
+ }
+ 
+-export const getDocumentsUploadMockHandler = (
+-  overrideResponse?:
+-    | UploadResult
+-    | ((
+-        info: Parameters<Parameters<typeof http.post>[1]>[0]
+-      ) => Promise<UploadResult> | UploadResult),
+-  options?: RequestHandlerOptions
+-) => {
+-  return http.post(
+-    "*/api/v1/collections/:collectionId/documents/upload",
+-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+-      return HttpResponse.json(
+-        overrideResponse !== undefined
+-          ? typeof overrideResponse === "function"
+-            ? await overrideResponse(info)
+-            : overrideResponse
+-          : getDocumentsUploadResponseMock(),
+-        { status: 200 }
+-      )
+-    },
+-    options
+-  )
+-}
+-
+ export const getDocumentsDeleteMockHandler = (
+   overrideResponse?:
+     | void
+@@ -3683,7 +3649,6 @@ export const getViPharmindAPIMock = () => [
+   getCollectionsColloquialPutMockHandler(),
+   getDocumentsListMockHandler(),
+   getDocumentsCreateMockHandler(),
+-  getDocumentsUploadMockHandler(),
+   getDocumentsDeleteMockHandler(),
+   getDocumentsGetMockHandler(),
+   getDocumentsUpdateMockHandler(),
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 0be6cbf..91f9375 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -40,7 +40,6 @@ import type {
+   AuditOrganizationParams,
+   AuditPage,
+   BodyAuthCookieLogin,
+-  BodyDocumentsUpload,
+   ChatRequest,
+   ChatTurnResult,
+   CitationDetail,
+@@ -94,7 +93,6 @@ import type {
+   UpdateConversationRequest,
+   UpdateOrganization,
+   UpdateUser,
+-  UploadResult,
+   UserCreate,
+   UserRead,
+ } from "./schemas"
+@@ -7339,101 +7337,6 @@ export const useDocumentsCreate = <TError = Problem, TContext = unknown>(
+   return useMutation(getDocumentsCreateMutationOptions(options), queryClient)
+ }
+ 
+-export const getDocumentsUploadUrl = (collectionId: string) => {
+-  return `/api/v1/collections/${collectionId}/documents/upload`
+-}
+-
+-/**
+- * @summary Documents:Upload
+- */
+-export const documentsUpload = async (
+-  collectionId: string,
+-  bodyDocumentsUpload: BodyDocumentsUpload,
+-  options?: Parameters<typeof fetcher>[1]
+-): Promise<UploadResult> => {
+-  const formData = new FormData()
+-  formData.append(`file`, bodyDocumentsUpload.file)
+-
+-  return fetcher<UploadResult>(getDocumentsUploadUrl(collectionId), {
+-    ...options,
+-    method: "POST",
+-    body: formData,
+-  })
+-}
+-
+-export const getDocumentsUploadMutationKey = () => ["documentsUpload"] as const
+-
+-export const getDocumentsUploadMutationOptions = <
+-  TError = Problem,
+-  TContext = unknown,
+->(options?: {
+-  mutation?: UseMutationOptions<
+-    Awaited<ReturnType<typeof documentsUpload>>,
+-    TError,
+-    DocumentsUploadMutationVariables,
+-    TContext
+-  >
+-  request?: SecondParameter<typeof fetcher>
+-}): UseMutationOptions<
+-  Awaited<ReturnType<typeof documentsUpload>>,
+-  TError,
+-  DocumentsUploadMutationVariables,
+-  TContext
+-> => {
+-  const mutationKey = getDocumentsUploadMutationKey()
+-  const { mutation: mutationOptions, request: requestOptions } = options
+-    ? options.mutation &&
+-      "mutationKey" in options.mutation &&
+-      options.mutation.mutationKey
+-      ? options
+-      : { ...options, mutation: { ...options.mutation, mutationKey } }
+-    : { mutation: { mutationKey }, request: undefined }
+-
+-  const mutationFn: MutationFunction<
+-    Awaited<ReturnType<typeof documentsUpload>>,
+-    DocumentsUploadMutationVariables
+-  > = (props) => {
+-    const { collectionId, data } = props ?? {}
+-
+-    return documentsUpload(collectionId, data, requestOptions)
+-  }
+-
+-  return { mutationFn, ...mutationOptions }
+-}
+-
+-export type DocumentsUploadMutationResult = NonNullable<
+-  Awaited<ReturnType<typeof documentsUpload>>
+->
+-export type DocumentsUploadMutationBody = BodyDocumentsUpload
+-export type DocumentsUploadMutationError = Problem
+-export type DocumentsUploadMutationVariables = {
+-  collectionId: string
+-  data: BodyDocumentsUpload
+-}
+-
+-/**
+- * @summary Documents:Upload
+- */
+-export const useDocumentsUpload = <TError = Problem, TContext = unknown>(
+-  options?: {
+-    mutation?: UseMutationOptions<
+-      Awaited<ReturnType<typeof documentsUpload>>,
+-      TError,
+-      DocumentsUploadMutationVariables,
+-      TContext
+-    >
+-    request?: SecondParameter<typeof fetcher>
+-  },
+-  queryClient?: QueryClient
+-): UseMutationResult<
+-  Awaited<ReturnType<typeof documentsUpload>>,
+-  TError,
+-  DocumentsUploadMutationVariables,
+-  TContext
+-> => {
+-  return useMutation(getDocumentsUploadMutationOptions(options), queryClient)
+-}
+-
+ export const getDocumentsDeleteUrl = (
+   collectionId: string,
+   documentId: string
+diff --git a/frontend/app/api/gen/schemas/bodyDocumentsUpload.ts b/frontend/app/api/gen/schemas/bodyDocumentsUpload.ts
+deleted file mode 100644
+index b163058..0000000
+--- a/frontend/app/api/gen/schemas/bodyDocumentsUpload.ts
++++ /dev/null
+@@ -1,10 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-export interface BodyDocumentsUpload {
+-  file: Blob
+-}
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 138bc8c..b656d35 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -23,7 +23,6 @@ export * from "./auditMineParams"
+ export * from "./auditOrganizationParams"
+ export * from "./auditPage"
+ export * from "./bodyAuthCookieLogin"
+-export * from "./bodyDocumentsUpload"
+ export * from "./chatRequest"
+ export * from "./chatTurnResult"
+ export * from "./chatTurnResultUsage"
+@@ -108,7 +107,6 @@ export * from "./updateCollection"
+ export * from "./updateConversationRequest"
+ export * from "./updateOrganization"
+ export * from "./updateUser"
+-export * from "./uploadResult"
+ export * from "./userCreate"
+ export * from "./userRead"
+ export * from "./visibility"
+diff --git a/frontend/app/api/gen/schemas/uploadResult.ts b/frontend/app/api/gen/schemas/uploadResult.ts
+deleted file mode 100644
+index e98272d..0000000
+--- a/frontend/app/api/gen/schemas/uploadResult.ts
++++ /dev/null
+@@ -1,15 +0,0 @@
+-/**
+- * Generated by orval 🍺
+- * Do not edit manually.
+- * ViPharmind API
+- * OpenAPI spec version: 0.1.0
+- */
+-
+-/**
+- * What an uploaded file would become; nothing is saved until the user saves it.
+- */
+-export interface UploadResult {
+-  char_count: number
+-  markdown: string
+-  title: string
+-}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 143edef..fe42db5 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -1533,27 +1533,6 @@ export const DocumentsCreateResponse = zod.object({
+   updated_at: zod.iso.datetime({ offset: true }),
+ })
+ 
+-/**
+- * @summary Documents:Upload
+- */
+-export const DocumentsUploadParams = zod.object({
+-  collection_id: zod.uuid(),
+-})
+-
+-export const DocumentsUploadBody = zod.object({
+-  file: zod.instanceof(Blob),
+-})
+-
+-export const DocumentsUploadResponse = zod
+-  .object({
+-    char_count: zod.int(),
+-    markdown: zod.string(),
+-    title: zod.string(),
+-  })
+-  .describe(
+-    "What an uploaded file would become; nothing is saved until the user saves it."
+-  )
+-
+ /**
+  * @summary Documents:Delete
+  */
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+index bb93815..40a686f 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+@@ -14,7 +14,6 @@ import { TestProviders } from "../../../../tests/utils/providers"
+ const ID = "44444444-4444-4444-8444-444444444444"
+ const DOC = "66666666-6666-4666-8666-666666666666"
+ const DOCUMENT_URL = `*/api/v1/collections/${ID}/documents/${DOC}`
+-const UPLOAD_URL = `*/api/v1/collections/${ID}/documents/upload`
+ const HTTP_NOT_FOUND = 404
+ const HTTP_UNPROCESSABLE = 422
+ const PROBLEM_HEADERS = { "Content-Type": "application/problem+json" }
+@@ -50,11 +49,6 @@ async function quotaShown() {
+   await expect.element(page.getByText(/^Đã dùng/)).toBeVisible()
+ }
+ 
+-/** The file a user picks to fill the form. */
+-const UPLOADED = new File(["# Ibuprofen\n\nKháng viêm"], "ibuprofen.md", {
+-  type: "text/markdown",
+-})
+-
+ const COLLECTION: CollectionView = {
+   id: ID,
+   key: "u-1234abcd",
+@@ -140,41 +134,6 @@ describe("DocumentEditorPage", () => {
+     })
+     await expect.element(page.getByText("Bộ")).toBeVisible()
+   })
+-
+-  test("an uploaded Markdown file fills the form", async () => {
+-    serve()
+-    worker.use(
+-      http.post(`*/api/v1/collections/${ID}/documents/upload`, () =>
+-        HttpResponse.json({
+-          title: "Ibuprofen",
+-          markdown: "# Ibuprofen\n\nKháng viêm",
+-          char_count: 22,
+-        })
+-      )
+-    )
+-    await open()
+-    const file = new File(["# Ibuprofen\n\nKháng viêm"], "ibuprofen.md", {
+-      type: "text/markdown",
+-    })
+-    await page.getByLabelText("Tải lên .md hoặc .txt").upload(file)
+-    await expect
+-      .element(page.getByLabelText("Tiêu đề", { exact: true }))
+-      .toHaveValue("Ibuprofen")
+-    await expect
+-      .element(
+-        page.getByRole("textbox", { name: "Nội dung" }).getByText("Kháng viêm")
+-      )
+-      .toBeVisible()
+-  })
+-
+-  test("the upload control is a labelled button, not the browser's file picker", async () => {
+-    serve()
+-    await open()
+-    // The native file input shows browser chrome ("Choose File") in the browser's language.
+-    // Only a real button shows its label as text; the native input shows "Choose File".
+-    await expect.element(page.getByText("Tải lên .md hoặc .txt")).toBeVisible()
+-    await quotaShown()
+-  })
+ })
+ 
+ describe("DocumentEditorPage existing documents", () => {
+@@ -274,55 +233,3 @@ describe("DocumentEditorPage save errors", () => {
+     await quotaShown()
+   })
+ })
+-
+-describe("DocumentEditorPage uploads", () => {
+-  test("uploading over typed content asks first and replaces it on confirm", async () => {
+-    serve()
+-    worker.use(
+-      http.post(UPLOAD_URL, () =>
+-        HttpResponse.json({
+-          title: "Ibuprofen",
+-          markdown: "# Ibuprofen\n\nKháng viêm",
+-          char_count: 22,
+-        })
+-      )
+-    )
+-    await open()
+-    const title = page.getByLabelText("Tiêu đề", { exact: true })
+-    await title.fill("Bản nháp")
+-    await page.getByLabelText("Tải lên .md hoặc .txt").upload(UPLOADED)
+-    await expect
+-      .element(page.getByText("Thay nội dung hiện tại bằng tệp này?"))
+-      .toBeVisible()
+-    await page.getByRole("button", { name: "Lưu", exact: true }).click()
+-    await expect.element(title).toHaveValue("Ibuprofen")
+-    await quotaShown()
+-  })
+-
+-  test("declining the replacement keeps the typed content", async () => {
+-    serve()
+-    worker.use(
+-      http.post(UPLOAD_URL, () =>
+-        HttpResponse.json({ title: "Ibuprofen", markdown: "x", char_count: 1 })
+-      )
+-    )
+-    await open()
+-    const title = page.getByLabelText("Tiêu đề", { exact: true })
+-    await title.fill("Bản nháp")
+-    await page.getByLabelText("Tải lên .md hoặc .txt").upload(UPLOADED)
+-    await page.getByRole("button", { name: "Huỷ" }).click()
+-    await expect.element(title).toHaveValue("Bản nháp")
+-    await quotaShown()
+-  })
+-
+-  test("a refused upload shows the error", async () => {
+-    serve()
+-    worker.use(http.post(UPLOAD_URL, notFound))
+-    await open()
+-    await page.getByLabelText("Tải lên .md hoặc .txt").upload(UPLOADED)
+-    await expect
+-      .element(page.getByText("Không tìm thấy bộ tài liệu."))
+-      .toBeVisible()
+-    await quotaShown()
+-  })
+-})
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.tsx b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+index 93fd4d0..2292a6a 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.tsx
+@@ -28,7 +28,6 @@ import {
+ } from "../lib/document-form"
+ import { DocumentMetaFields } from "./DocumentFields"
+ import { MarkdownEditor } from "./MarkdownEditor"
+-import { UploadButton } from "./UploadButton"
+ 
+ function TextQuota({ collection }: { collection: CollectionView }) {
+   const { t, i18n } = useTranslation("collections")
+@@ -75,26 +74,15 @@ function ContentField({
+ }) {
+   const { t } = useTranslation("collections")
+   const markdown = useWatch({ control: form.control, name: "markdown" })
+-  const title = useWatch({ control: form.control, name: "title" })
+   return (
+     <Controller
+       name="markdown"
+       control={form.control}
+       render={({ field, fieldState }) => (
+         <Field data-invalid={fieldState.invalid}>
+-          <div className="flex flex-wrap items-center justify-between gap-2">
+-            <span id="document-content-label" className="text-sm font-medium">
+-              {t("editor.content")}
+-            </span>
+-            <UploadButton
+-              collectionId={collection.id}
+-              hasContent={title !== "" || markdown !== ""}
+-              onLoaded={(result) => {
+-                form.setValue("title", result.title, { shouldDirty: true })
+-                field.onChange(result.markdown)
+-              }}
+-            />
+-          </div>
++          <span id="document-content-label" className="text-sm font-medium">
++            {t("editor.content")}
++          </span>
+           <MarkdownEditor
+             labelledBy="document-content-label"
+             value={field.value}
+@@ -184,7 +172,7 @@ function ExistingDocument({
+   )
+ }
+ 
+-/** Write a document in the editor or fill it from a file; `documentId` "new" creates one. */
++/** Write a document in the editor; `documentId` "new" creates one. */
+ export function DocumentEditorPage({
+   collectionId,
+   documentId,
+diff --git a/frontend/app/features/collections/components/MarkdownEditor.tsx b/frontend/app/features/collections/components/MarkdownEditor.tsx
+index a9108d0..7b507fd 100644
+--- a/frontend/app/features/collections/components/MarkdownEditor.tsx
++++ b/frontend/app/features/collections/components/MarkdownEditor.tsx
+@@ -25,7 +25,7 @@ function markdownOf(editor: Editor): string {
+  * A rich-text editor whose value is Markdown, the format documents are stored in.
+  *
+  * Tiptap needs the DOM, so the editor appears after hydration; a skeleton stands in on the
+- * server. A new `value` from outside (an uploaded file) replaces the content.
++ * server. A new `value` from outside replaces the content.
+  */
+ export function MarkdownEditor({
+   value,
+@@ -37,7 +37,7 @@ export function MarkdownEditor({
+   labelledBy: string
+ }) {
+   // The Markdown this editor holds: what it was given or last emitted. A `value` equal to it
+-  // is our own echo; anything else (an uploaded file) replaces the content.
++  // is our own echo; anything else replaces the content.
+   const shown = useRef(value)
+   const editor = useEditor({
+     extensions: [
+diff --git a/frontend/app/features/collections/components/UploadButton.tsx b/frontend/app/features/collections/components/UploadButton.tsx
+deleted file mode 100644
+index 4f614a8..0000000
+--- a/frontend/app/features/collections/components/UploadButton.tsx
++++ /dev/null
+@@ -1,100 +0,0 @@
+-import { UploadIcon } from "lucide-react"
+-import { useRef, useState } from "react"
+-import { useTranslation } from "react-i18next"
+-
+-import { useDocumentsUpload } from "~/api/gen/endpoints"
+-import type { UploadResult } from "~/api/gen/schemas"
+-import {
+-  AlertDialog,
+-  AlertDialogCancel,
+-  AlertDialogContent,
+-  AlertDialogFooter,
+-  AlertDialogHeader,
+-  AlertDialogTitle,
+-} from "~/components/ui/alert-dialog"
+-import { Button } from "~/components/ui/button"
+-import { Input } from "~/components/ui/input"
+-import { toast } from "~/components/ui/toast"
+-import { apiErrorMessage } from "~/i18n/error-message"
+-
+-/** Turns a .md or .txt file into a title and Markdown; asks before replacing typed content. */
+-export function UploadButton({
+-  collectionId,
+-  hasContent,
+-  onLoaded,
+-}: {
+-  collectionId: string
+-  hasContent: boolean
+-  onLoaded: (result: UploadResult) => void
+-}) {
+-  const { t } = useTranslation("collections")
+-  const { t: tErrors } = useTranslation("errors")
+-  const upload = useDocumentsUpload()
+-  const [pending, setPending] = useState<UploadResult | null>(null)
+-  const input = useRef<HTMLInputElement>(null)
+-
+-  return (
+-    <>
+-      {/* The native picker shows browser chrome in the browser's language: a button opens it. */}
+-      <Button
+-        type="button"
+-        variant="outline"
+-        size="sm"
+-        disabled={upload.isPending}
+-        onClick={() => input.current?.click()}
+-      >
+-        <UploadIcon aria-hidden="true" />
+-        {t("editor.upload")}
+-      </Button>
+-      <Input
+-        ref={input}
+-        type="file"
+-        accept=".md,.txt,text/markdown,text/plain"
+-        aria-label={t("editor.upload")}
+-        className="sr-only"
+-        tabIndex={-1}
+-        disabled={upload.isPending}
+-        onChange={(event) => {
+-          const file = event.target.files?.[0]
+-          event.target.value = ""
+-          if (file === undefined) return
+-          upload.mutate(
+-            { collectionId, data: { file } },
+-            {
+-              onSuccess: (result) =>
+-                hasContent ? setPending(result) : onLoaded(result),
+-              onError: (error) =>
+-                toast.add({
+-                  type: "error",
+-                  title: apiErrorMessage(error, tErrors),
+-                }),
+-            }
+-          )
+-        }}
+-      />
+-      <AlertDialog
+-        open={pending !== null}
+-        onOpenChange={(open) => {
+-          if (!open) setPending(null)
+-        }}
+-      >
+-        <AlertDialogContent>
+-          <AlertDialogHeader>
+-            <AlertDialogTitle>{t("editor.replace")}</AlertDialogTitle>
+-          </AlertDialogHeader>
+-          <AlertDialogFooter>
+-            <AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
+-            <Button
+-              onClick={() => {
+-                if (pending !== null) onLoaded(pending)
+-                setPending(null)
+-              }}
+-            >
+-              {t("actions.save")}
+-            </Button>
+-          </AlertDialogFooter>
+-        </AlertDialogContent>
+-      </AlertDialog>
+-    </>
+-  )
+-}
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index a488ffc..836c04b 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -96,8 +96,6 @@
+     "chars": "{{count}} / {{max}} characters",
+     "save": "Save document",
+     "saved": "Document saved.",
+-    "upload": "Upload .md or .txt",
+-    "replace": "Replace the current content with this file?",
+     "back": "Back to the collection",
+     "kindValue": {
+       "drug_monograph": "Drug monograph",
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index dcd128b..7cb0ccc 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -8,7 +8,6 @@
+   "CONVERSATION_NOT_FOUND": "Conversation not found.",
+   "MESSAGE_NOT_FOUND": "Message not found.",
+   "CITATION_NOT_FOUND": "Citation source not found.",
+-  "PAYLOAD_TOO_LARGE": "The file is too large.",
+   "AGENT_UNAVAILABLE": "The agent is temporarily unavailable.",
+   "REGISTER_USER_ALREADY_EXISTS": "This email is already registered. If it is yours, use Forgot password.",
+   "REGISTER_INVALID_PASSWORD": "The password does not meet the requirements.",
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index b474ccf..cdd5632 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -96,8 +96,6 @@
+     "chars": "{{count}} / {{max}} ký tự",
+     "save": "Lưu tài liệu",
+     "saved": "Đã lưu tài liệu.",
+-    "upload": "Tải lên .md hoặc .txt",
+-    "replace": "Thay nội dung hiện tại bằng tệp này?",
+     "back": "Về bộ tài liệu",
+     "kindValue": {
+       "drug_monograph": "Chuyên luận thuốc",
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index 3620374..c0311dd 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -8,7 +8,6 @@
+   "CONVERSATION_NOT_FOUND": "Không tìm thấy cuộc trò chuyện.",
+   "MESSAGE_NOT_FOUND": "Không tìm thấy tin nhắn.",
+   "CITATION_NOT_FOUND": "Không tìm thấy nguồn trích dẫn.",
+-  "PAYLOAD_TOO_LARGE": "Tệp quá lớn.",
+   "AGENT_UNAVAILABLE": "Agent tạm thời không sẵn sàng.",
+   "REGISTER_USER_ALREADY_EXISTS": "Email này đã được đăng ký. Nếu là của bạn, hãy dùng Quên mật khẩu.",
+   "REGISTER_INVALID_PASSWORD": "Mật khẩu không đạt yêu cầu.",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 914992d..65c86bb 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -522,20 +522,6 @@
+         "title": "Body_auth_cookie_login",
+         "type": "object"
+       },
+-      "Body_documents_upload": {
+-        "properties": {
+-          "file": {
+-            "contentMediaType": "application/octet-stream",
+-            "title": "File",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "file"
+-        ],
+-        "title": "Body_documents:upload",
+-        "type": "object"
+-      },
+       "ChatRequest": {
+         "description": "One user message, sent to an existing conversation or starting a new one.",
+         "properties": {
+@@ -2952,30 +2938,6 @@
+         "title": "UpdateUser",
+         "type": "object"
+       },
+-      "UploadResult": {
+-        "description": "What an uploaded file would become; nothing is saved until the user saves it.",
+-        "properties": {
+-          "char_count": {
+-            "title": "Char Count",
+-            "type": "integer"
+-          },
+-          "markdown": {
+-            "title": "Markdown",
+-            "type": "string"
+-          },
+-          "title": {
+-            "title": "Title",
+-            "type": "string"
+-          }
+-        },
+-        "required": [
+-          "title",
+-          "markdown",
+-          "char_count"
+-        ],
+-        "title": "UploadResult",
+-        "type": "object"
+-      },
+       "UserCreate": {
+         "description": "Registration request body: the fastapi-users fields plus a display name.",
+         "properties": {
+@@ -6226,104 +6188,6 @@
+         ]
+       }
+     },
+-    "/api/v1/collections/{collection_id}/documents/upload": {
+-      "post": {
+-        "operationId": "documents:upload",
+-        "parameters": [
+-          {
+-            "in": "path",
+-            "name": "collection_id",
+-            "required": true,
+-            "schema": {
+-              "format": "uuid",
+-              "title": "Collection Id",
+-              "type": "string"
+-            }
+-          }
+-        ],
+-        "requestBody": {
+-          "content": {
+-            "multipart/form-data": {
+-              "schema": {
+-                "$ref": "#/components/schemas/Body_documents_upload"
+-              }
+-            }
+-          },
+-          "required": true
+-        },
+-        "responses": {
+-          "200": {
+-            "content": {
+-              "application/json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/UploadResult"
+-                }
+-              }
+-            },
+-            "description": "Successful Response"
+-          },
+-          "401": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unauthorized"
+-          },
+-          "403": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Forbidden"
+-          },
+-          "404": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Not Found"
+-          },
+-          "413": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Request Entity Too Large"
+-          },
+-          "422": {
+-            "content": {
+-              "application/problem+json": {
+-                "schema": {
+-                  "$ref": "#/components/schemas/Problem"
+-                }
+-              }
+-            },
+-            "description": "Unprocessable Entity"
+-          }
+-        },
+-        "security": [
+-          {
+-            "APIKeyCookie": []
+-          }
+-        ],
+-        "summary": "Documents:Upload",
+-        "tags": [
+-          "documents"
+-        ]
+-      }
+-    },
+     "/api/v1/collections/{collection_id}/documents/{document_id}": {
+       "delete": {
+         "operationId": "documents:delete",

@@ -1,0 +1,14 @@
+diff --git a/frontend/app/features/admin/components/QuotaDialog.tsx b/frontend/app/features/admin/components/QuotaDialog.tsx
+index 6387045..5187772 100644
+--- a/frontend/app/features/admin/components/QuotaDialog.tsx
++++ b/frontend/app/features/admin/components/QuotaDialog.tsx
+@@ -60,8 +60,7 @@ export function QuotaDialog({
+   const form = useForm<Values, unknown, z.output<typeof schema>>({
+     resolver: zodResolver(schema),
+     values: {
+-      text:
+-        quota.text_quota_bytes === null ? "" : String(quota.text_quota_bytes),
++      text: "",
+       collections:
+         quota.collection_quota === null ? "" : String(quota.collection_quota),
+     },

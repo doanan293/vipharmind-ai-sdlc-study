@@ -1,0 +1,1486 @@
+diff --git a/backend/src/pharma_agent/api/routers/collections.py b/backend/src/pharma_agent/api/routers/collections.py
+index 88400b2..f050faa 100644
+--- a/backend/src/pharma_agent/api/routers/collections.py
++++ b/backend/src/pharma_agent/api/routers/collections.py
+@@ -13,6 +13,7 @@ from pharma_agent.application.corpus.collections import (
+     CollectionGroups,
+     CollectionView,
+     QuotaUsage,
++    Visibility,
+ )
+ 
+ 
+@@ -28,6 +29,7 @@ class UpdateCollection(BaseModel):
+     """Collection fields to change; fields left out stay as they are."""
+ 
+     title: str | None = Field(default=None, min_length=1, max_length=200)
++    visibility: Visibility | None = None
+ 
+ 
+ def build_collections_router(current_actor: ActorDependency) -> APIRouter:
+@@ -77,10 +79,11 @@ def build_collections_router(current_actor: ActorDependency) -> APIRouter:
+         container: ContainerDep,
+     ) -> CollectionView:
+         service = require_collections(container)
+-        view = await service.get(actor, collection_id)
+-        if body.title is not None:
+-            view = await service.rename(actor, collection_id, body.title)
+-        return view
++        if body.title is None and body.visibility is None:
++            return await service.get(actor, collection_id)
++        return await service.update(
++            actor, collection_id, title=body.title, visibility=body.visibility
++        )
+ 
+     @router.delete(
+         "/{collection_id}",
+diff --git a/backend/src/pharma_agent/application/corpus/collections.py b/backend/src/pharma_agent/application/corpus/collections.py
+index 89c4b10..7718792 100644
+--- a/backend/src/pharma_agent/application/corpus/collections.py
++++ b/backend/src/pharma_agent/application/corpus/collections.py
+@@ -91,6 +91,8 @@ class CollectionView(BaseModel):
+     owner_name: str
+     is_system: bool
+     can_edit: bool
++    # Levels this actor may set; empty when they may not change it.
++    allowed_visibilities: list[Visibility]
+     current_release_id: uuid.UUID | None
+     current_release_number: int | None
+ 
+@@ -174,6 +176,11 @@ class CollectionService:
+             owner_name=await self._owner_name(collection),
+             is_system=collection.is_system,
+             can_edit=policy.can_edit_collection(actor, collection),
++            allowed_visibilities=[
++                level
++                for level in Visibility
++                if level in policy.allowed_visibilities(actor, collection)
++            ],
+             current_release_id=collection.current_release_id,
+             current_release_number=number,
+         )
+@@ -374,6 +381,61 @@ class CollectionService:
+             )
+         return await self.get(actor, collection_id)
+ 
++    async def update(
++        self,
++        actor: Actor,
++        collection_id: uuid.UUID,
++        *,
++        title: str | None = None,
++        visibility: Visibility | None = None,
++    ) -> CollectionView:
++        """Rename and/or change who sees the collection; both are checked before either
++        is applied."""
++        collection = await self._editable(actor, collection_id)
++        clean_title = None if title is None else self._title(title)
++        if visibility is not None and visibility is not collection.visibility:
++            if visibility not in policy.allowed_visibilities(actor, collection):
++                if collection.is_system:
++                    raise SystemCollectionReadOnly("the system corpus is always public")
++                if (
++                    visibility is Visibility.ORGANIZATION
++                    and collection.owner_organization_id is None
++                ):
++                    raise InvalidInput("only organization collections can be shared")
++                raise ForbiddenRole("your role cannot set this visibility")
++        else:
++            visibility = None  # unchanged: nothing to record
++        now = self._clock.now()
++        async with self._tx.begin() as tx:
++            if clean_title is not None and clean_title != collection.title:
++                await self._collections.rename(collection_id, clean_title, now, tx)
++                await self._audit.record(
++                    self._event(
++                        actor,
++                        AuditAction.COLLECTION_RENAMED,
++                        collection,
++                        **{"from": collection.title, "to": clean_title},
++                    ),
++                    tx,
++                )
++            if visibility is not None:
++                await self._collections.set_visibility(
++                    collection_id, visibility, now, tx
++                )
++                await self._audit.record(
++                    self._event(
++                        actor,
++                        AuditAction.COLLECTION_VISIBILITY_CHANGED,
++                        collection,
++                        **{
++                            "from": collection.visibility.value,
++                            "to": visibility.value,
++                        },
++                    ),
++                    tx,
++                )
++        return await self.get(actor, collection_id)
++
+     async def delete(self, actor: Actor, collection_id: uuid.UUID) -> None:
+         """Hide the collection at once, then retire its releases and drop its points.
+ 
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 11c3698..5d775d1 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -91,11 +91,30 @@ def can_view_collection(actor: Actor, collection: Collection) -> bool:
+     if collection.owner_user_id is not None:
+         return collection.owner_user_id == actor.user_id
+     if collection.owner_organization_id is not None:
++        if collection.visibility is Visibility.ORGANIZATION:
++            return _at_least(actor, collection.owner_organization_id, Role.MEMBER)
+         # A private organization collection is a draft for its owners and editors.
+         return _at_least(actor, collection.owner_organization_id, Role.EDITOR)
+     return False
+ 
+ 
++def allowed_visibilities(actor: Actor, collection: Collection) -> frozenset[Visibility]:
++    """Levels the actor may set on the collection; empty when they may not change it.
++
++    The system corpus is always public. Only a superadmin makes a collection public;
++    anyone who can edit may withdraw it from public. The organization level exists
++    only for organization collections.
++    """
++    if collection.is_system or not can_edit_collection(actor, collection):
++        return frozenset()
++    levels = {Visibility.PRIVATE}
++    if collection.owner_organization_id is not None:
++        levels.add(Visibility.ORGANIZATION)
++    if actor.is_superadmin:
++        levels.add(Visibility.PUBLIC)
++    return frozenset(levels)
++
++
+ def can_edit_collection(actor: Actor, collection: Collection) -> bool:
+     """Write content, rename, delete and publish."""
+     if actor.is_superadmin:
+diff --git a/backend/src/pharma_agent/domain/audit/models.py b/backend/src/pharma_agent/domain/audit/models.py
+index b8d152f..141ccf9 100644
+--- a/backend/src/pharma_agent/domain/audit/models.py
++++ b/backend/src/pharma_agent/domain/audit/models.py
+@@ -28,6 +28,7 @@ class AuditAction(StrEnum):
+     COLLECTION_CREATED = "collection.created"
+     COLLECTION_RENAMED = "collection.renamed"
+     COLLECTION_DELETED = "collection.deleted"
++    COLLECTION_VISIBILITY_CHANGED = "collection.visibility_changed"
+     COLLECTION_PUBLISHED = "collection.published"
+     COLLECTION_ROLLED_BACK = "collection.rolled_back"
+     DOCUMENT_CREATED = "document.created"
+diff --git a/backend/src/pharma_agent/domain/corpus/models.py b/backend/src/pharma_agent/domain/corpus/models.py
+index c4c9436..cf6b742 100644
+--- a/backend/src/pharma_agent/domain/corpus/models.py
++++ b/backend/src/pharma_agent/domain/corpus/models.py
+@@ -33,6 +33,7 @@ class Visibility(StrEnum):
+     """Who may read a collection: its owner, the owner's organization or everyone."""
+ 
+     PRIVATE = "private"
++    ORGANIZATION = "organization"
+     PUBLIC = "public"
+ 
+ 
+diff --git a/backend/src/pharma_agent/domain/corpus/ports.py b/backend/src/pharma_agent/domain/corpus/ports.py
+index dda6993..db7d163 100644
+--- a/backend/src/pharma_agent/domain/corpus/ports.py
++++ b/backend/src/pharma_agent/domain/corpus/ports.py
+@@ -15,6 +15,7 @@ from pharma_agent.domain.corpus.models import (
+     Release,
+     ReleaseStats,
+     ReleaseSummary,
++    Visibility,
+ )
+ from pharma_agent.domain.shared.transaction import Transaction
+ 
+@@ -181,6 +182,14 @@ class CollectionRepository(Protocol):
+         """Change the collection's title."""
+         ...
+ 
++    async def set_visibility(
++        self,
++        collection_id: uuid.UUID,
++        visibility: Visibility,
++        now: datetime,
++        tx: Transaction,
++    ) -> None: ...
++
+     async def mark_deleted(
+         self, collection_id: uuid.UUID, now: datetime, tx: Transaction
+     ) -> None:
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
+index e2d0134..e898c3c 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/collection_repository.py
+@@ -58,8 +58,15 @@ def visible_condition(actor: Actor) -> ColumnElement[bool]:
+         for organization_id, role in actor.memberships.items()
+         if ROLE_RANK[role] >= ROLE_RANK[Role.EDITOR]
+     ]
++    members = list(actor.memberships)
+     return or_(
+         _c.visibility == Visibility.PUBLIC.value,
++        and_(
++            _c.visibility == Visibility.ORGANIZATION.value,
++            _c.owner_organization_id.in_(members),
++        )
++        if members
++        else false(),
+         _c.owner_user_id == actor.user_id,
+         _c.owner_organization_id.in_(editors) if editors else false(),
+     )
+@@ -139,6 +146,17 @@ class PostgresCollectionRepository:
+         """Change the collection's title inside `tx`."""
+         await self._update(collection_id, tx, title=title, updated_at=now)
+ 
++    async def set_visibility(
++        self,
++        collection_id: uuid.UUID,
++        visibility: Visibility,
++        now: datetime,
++        tx: Transaction,
++    ) -> None:
++        await self._update(
++            collection_id, tx, visibility=visibility.value, updated_at=now
++        )
++
+     async def mark_deleted(
+         self, collection_id: uuid.UUID, now: datetime, tx: Transaction
+     ) -> None:
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+index 040c0fa..37eb029 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/corpus_tables.py
+@@ -46,7 +46,13 @@ class CollectionTable(Base):
+     __tablename__ = "collections"
+     __table_args__ = (
+         UniqueConstraint("key", name="uq_collections_key"),
+-        CheckConstraint("visibility IN ('private', 'public')", name="visibility"),
++        CheckConstraint(
++            "visibility IN ('private', 'organization', 'public')", name="visibility"
++        ),
++        CheckConstraint(
++            "visibility <> 'organization' OR owner_organization_id IS NOT NULL",
++            name="organization_needs_owner",
++        ),
+         CheckConstraint(
+             "owner_user_id IS NULL OR owner_organization_id IS NULL", name="one_owner"
+         ),
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_collection_visibility_organization.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_collection_visibility_organization.py
+new file mode 100644
+index 0000000..d8610ad
+--- /dev/null
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/migrations/versions/0023_collection_visibility_organization.py
+@@ -0,0 +1,55 @@
++"""Collections may be shared with the whole organization again.
++
++Revision ID: 0023
++Revises: 0022
++Create Date: 2026-11-26 09:00:00
++"""
++
++from collections.abc import Sequence
++
++from alembic import op
++
++revision: str = "0023"
++down_revision: str | None = "0022"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    op.drop_constraint(
++        op.f("ck_collections_visibility"), "collections", schema="corpus", type_="check"
++    )
++    op.create_check_constraint(
++        op.f("ck_collections_visibility"),
++        "collections",
++        "visibility IN ('private', 'organization', 'public')",
++        schema="corpus",
++    )
++    op.create_check_constraint(
++        op.f("ck_collections_organization_needs_owner"),
++        "collections",
++        "visibility <> 'organization' OR owner_organization_id IS NOT NULL",
++        schema="corpus",
++    )
++
++
++def downgrade() -> None:
++    op.drop_constraint(
++        op.f("ck_collections_organization_needs_owner"),
++        "collections",
++        schema="corpus",
++        type_="check",
++    )
++    op.execute(
++        "UPDATE corpus.collections SET visibility = 'private'"
++        " WHERE visibility = 'organization'"
++    )
++    op.drop_constraint(
++        op.f("ck_collections_visibility"), "collections", schema="corpus", type_="check"
++    )
++    op.create_check_constraint(
++        op.f("ck_collections_visibility"),
++        "collections",
++        "visibility IN ('private', 'public')",
++        schema="corpus",
++    )
+diff --git a/backend/tests/api/test_collections_api_postgres.py b/backend/tests/api/test_collections_api_postgres.py
+index 16413f3..3a6f681 100644
+--- a/backend/tests/api/test_collections_api_postgres.py
++++ b/backend/tests/api/test_collections_api_postgres.py
+@@ -67,3 +67,93 @@ async def test_a_conversation_keeps_its_chosen_sources(migrated_dsn: str) -> Non
+         assert renamed.json()["collection_ids"] == [chosen]
+         reset = await client.patch(url, json={"collection_ids": None}, headers=headers)
+         assert reset.json()["collection_ids"] is None
++
++
++async def test_sharing_with_the_organization_and_public_stays_superadmin_only(
++    migrated_dsn: str,
++) -> None:
++    from tests.api.test_organizations_api_postgres import (
++        create_org,
++        invitation_token,
++        sign_in,
++        sign_up,
++    )
++
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        owner, member = new_email(), new_email()
++        await sign_up(client, outbox, owner)
++        org = await create_org(client, "Khoa Dược")
++        headers = csrf_header(client)
++        base = f"/api/v1/organizations/{org['id']}"
++        await client.post(
++            f"{base}/invitations",
++            json={"email": member, "role": "member"},
++            headers=headers,
++        )
++        token = invitation_token(outbox, member)
++        created = await client.post(
++            "/api/v1/collections",
++            json={"title": "Quy trình", "owner_organization_id": org["id"]},
++            headers=headers,
++        )
++        collection = created.json()
++        url = f"/api/v1/collections/{collection['id']}"
++        personal = (
++            await client.post(
++                "/api/v1/collections",
++                json={"title": "Riêng", "owner_organization_id": None},
++                headers=headers,
++            )
++        ).json()
++        assert collection["allowed_visibilities"] == ["private", "organization"]
++
++        await sign_up(client, outbox, member)
++        await sign_in(client, member)
++        accepted = await client.post(
++            f"/api/v1/invitations/{token}/accept", headers=csrf_header(client)
++        )
++        assert accepted.status_code == 200, accepted.text
++        assert (await client.get(url)).status_code == 404  # still a draft
++
++        await sign_in(client, owner)
++        headers = csrf_header(client)
++        public = await client.patch(url, json={"visibility": "public"}, headers=headers)
++        assert public.status_code == 403
++        assert public.json()["code"] == "FORBIDDEN_ROLE"
++        bad = await client.patch(
++            f"/api/v1/collections/{personal['id']}",
++            json={"visibility": "organization"},
++            headers=headers,
++        )
++        assert bad.status_code == 422
++        shared = await client.patch(
++            url, json={"visibility": "organization"}, headers=headers
++        )
++        assert shared.status_code == 200, shared.text
++        assert shared.json()["visibility"] == "organization"
++        assert (await client.get(url)).json()["visibility"] == "organization"
++
++        await sign_in(client, member)
++        headers = csrf_header(client)
++        seen = (await client.get(url)).json()
++        assert seen["can_edit"] is False and seen["allowed_visibilities"] == []
++        listed = (await client.get("/api/v1/collections")).json()
++        assert [c["id"] for g in listed["organizations"] for c in g["items"]] == [
++            collection["id"]
++        ]
++        denied = await client.patch(
++            url, json={"visibility": "private"}, headers=headers
++        )
++        assert denied.status_code == 403
++
++        await sign_in(client, owner)
++        headers = csrf_header(client)
++        await client.patch(url, json={"visibility": "private"}, headers=headers)
++        log = (await client.get(f"{base}/audit")).json()["items"]
++        changes = [i for i in log if i["action"] == "collection.visibility_changed"]
++        assert [(i["details"]["from"], i["details"]["to"]) for i in changes] == [
++            ("organization", "private"),
++            ("private", "organization"),
++        ]
++        await sign_in(client, member)
++        assert (await client.get(url)).status_code == 404
+diff --git a/backend/tests/application/test_collection_service.py b/backend/tests/application/test_collection_service.py
+index 2a29c51..f921226 100644
+--- a/backend/tests/application/test_collection_service.py
++++ b/backend/tests/application/test_collection_service.py
+@@ -13,7 +13,7 @@ from pharma_agent.application.corpus.errors import (
+     QuotaExceeded,
+     SystemCollectionReadOnly,
+ )
+-from pharma_agent.application.errors import ForbiddenRole
++from pharma_agent.application.errors import ForbiddenRole, InvalidInput
+ from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+ from pharma_agent.domain.corpus.bundle import GlossaryEntry
+@@ -146,6 +146,77 @@ async def test_delete_hides_at_once_and_removes_the_points() -> None:
+     assert w.audit.actions()[-1] is AuditAction.COLLECTION_DELETED
+ 
+ 
++async def test_visibility_levels_and_who_may_set_them() -> None:
++    w = World()
++    org = await w.service.create(
++        w.owner(), title="Quy trình", owner_organization_id=w.org.id
++    )
++    personal = await w.service.create(
++        w.owner(), title="Cá nhân", owner_organization_id=None
++    )
++    member = actor(uuid.uuid4(), {w.org.id: Role.MEMBER})
++    editor = actor(uuid.uuid4(), {w.org.id: Role.EDITOR})
++    admin = actor(uuid.uuid4(), {}, superadmin=True)
++    assert org.allowed_visibilities == [Visibility.PRIVATE, Visibility.ORGANIZATION]
++    assert personal.allowed_visibilities == [Visibility.PRIVATE]
++
++    shared = await w.service.update(editor, org.id, visibility=Visibility.ORGANIZATION)
++    assert shared.visibility is Visibility.ORGANIZATION
++    event = w.audit.events[-1]
++    assert event.action is AuditAction.COLLECTION_VISIBILITY_CHANGED
++    assert event.organization_id == w.org.id and event.actor_user_id == editor.user_id
++    assert event.details["from"] == "private" and event.details["to"] == "organization"
++    seen = await w.service.get(member, org.id)
++    assert seen.visibility is Visibility.ORGANIZATION and not seen.can_edit
++    assert seen.allowed_visibilities == []
++    groups = await w.service.visible(member)
++    assert [c.id for g in groups.organizations for c in g.items] == [org.id]
++
++    count = len(w.audit.events)
++    await w.service.update(editor, org.id, visibility=Visibility.ORGANIZATION)
++    assert len(w.audit.events) == count  # unchanged: not logged
++
++    with pytest.raises(ForbiddenRole):
++        await w.service.update(member, org.id, visibility=Visibility.PRIVATE)
++    with pytest.raises(ForbiddenRole):
++        await w.service.update(w.owner(), org.id, visibility=Visibility.PUBLIC)
++    with pytest.raises(ForbiddenRole):
++        await w.service.update(w.owner(), personal.id, visibility=Visibility.PUBLIC)
++    with pytest.raises(InvalidInput):
++        await w.service.update(
++            w.owner(), personal.id, visibility=Visibility.ORGANIZATION
++        )
++    # A rejected change leaves the rest of the request unapplied.
++    with pytest.raises(ForbiddenRole):
++        await w.service.update(
++            w.owner(), org.id, title="Mới", visibility=Visibility.PUBLIC
++        )
++    assert (await w.service.get(w.owner(), org.id)).title == "Quy trình"
++
++    public = await w.service.update(admin, org.id, visibility=Visibility.PUBLIC)
++    assert public.visibility is Visibility.PUBLIC
++    assert Visibility.PUBLIC in public.allowed_visibilities
++    back = await w.service.update(w.owner(), org.id, visibility=Visibility.PRIVATE)
++    assert back.visibility is Visibility.PRIVATE
++    with pytest.raises(CollectionNotFoundForActor):
++        await w.service.get(member, org.id)
++
++
++async def test_system_collection_visibility_cannot_change() -> None:
++    w = World()
++    await build_importer(w.adapters, FakeEmbedder())(
++        small_bundle(), embeddings=small_bundle_embeddings, publish=True
++    )
++    system = collection_id_for("formulary")
++    admin = actor(uuid.uuid4(), {}, superadmin=True)
++    with pytest.raises(SystemCollectionReadOnly):
++        await w.service.update(admin, system, visibility=Visibility.PRIVATE)
++    with pytest.raises(SystemCollectionReadOnly):
++        await w.service.update(w.owner(), system, visibility=Visibility.PRIVATE)
++    view = await w.service.get(admin, system)
++    assert view.visibility is Visibility.PUBLIC and view.allowed_visibilities == []
++
++
+ def test_collection_owner_is_one_of_user_organization_or_system() -> None:
+     assert CollectionOwner(user_id=uuid.uuid4()).organization_id is None
+     with pytest.raises(ValueError):
+diff --git a/backend/tests/collection_fakes.py b/backend/tests/collection_fakes.py
+index 338551b..592b61d 100644
+--- a/backend/tests/collection_fakes.py
++++ b/backend/tests/collection_fakes.py
+@@ -13,6 +13,7 @@ from pharma_agent.domain.corpus.models import (
+     Collection,
+     CollectionOwner,
+     ReleaseStatus,
++    Visibility,
+ )
+ from pharma_agent.domain.corpus.ports import CollectionRepository
+ from pharma_agent.domain.corpus.source import IngestJob, JobConflict, SourceDocument
+@@ -87,6 +88,16 @@ class InMemoryCollections(CollectionRepository):
+     ) -> None:
+         _tx(tx).later(lambda: self._update(collection_id, title=title))
+ 
++    @override
++    async def set_visibility(
++        self,
++        collection_id: uuid.UUID,
++        visibility: Visibility,
++        now: datetime,
++        tx: Transaction,
++    ) -> None:
++        _tx(tx).later(lambda: self._update(collection_id, visibility=visibility))
++
+     @override
+     async def mark_deleted(
+         self, collection_id: uuid.UUID, now: datetime, tx: Transaction
+diff --git a/backend/tests/domain/access/test_policy.py b/backend/tests/domain/access/test_policy.py
+index def6b0c..21d1b16 100644
+--- a/backend/tests/domain/access/test_policy.py
++++ b/backend/tests/domain/access/test_policy.py
+@@ -105,6 +105,46 @@ def test_collection_rules(
+     ]
+ 
+ 
++ORG_SHARED = col(owner_organization_id=ORG, visibility=Visibility.ORGANIZATION)
++ORG_PUBLIC = col(owner_organization_id=ORG, visibility=Visibility.PUBLIC)
++MINE_PUBLIC = col(owner_user_id=ME, visibility=Visibility.PUBLIC)
++
++
++def test_organization_level_shows_to_every_member_and_nobody_else() -> None:
++    # order: owner, editor, member, outsider, superadmin
++    assert [policy.can_view_collection(a, ORG_SHARED) for a in ACTORS] == [
++        True,
++        True,
++        True,
++        False,
++        True,
++    ]
++    assert [policy.can_edit_collection(a, ORG_SHARED) for a in ACTORS] == [
++        True,
++        True,
++        False,
++        False,
++        True,
++    ]
++    assert not policy.can_view_collection(
++        Actor(ME, False, {OTHER_ORG: Role.OWNER}), ORG_SHARED
++    )
++
++
++def test_allowed_visibilities() -> None:
++    both = {Visibility.PRIVATE, Visibility.ORGANIZATION}
++    assert policy.allowed_visibilities(OWNER, ORG_PRIVATE) == both
++    assert policy.allowed_visibilities(EDITOR, ORG_PRIVATE) == both
++    assert policy.allowed_visibilities(MEMBER, ORG_SHARED) == frozenset()
++    assert policy.allowed_visibilities(OUTSIDER, ORG_PRIVATE) == frozenset()
++    assert policy.allowed_visibilities(ADMIN, ORG_PRIVATE) == {*both, Visibility.PUBLIC}
++    mine = {Visibility.PRIVATE}
++    assert policy.allowed_visibilities(actor(None), MINE) == mine
++    assert policy.allowed_visibilities(ADMIN, MINE) == {*mine, Visibility.PUBLIC}
++    assert policy.allowed_visibilities(ADMIN, SYSTEM) == frozenset()
++    assert policy.allowed_visibilities(OWNER, SYSTEM) == frozenset()
++
++
+ def test_create_collection_for_owner() -> None:
+     def create(a: Actor, user: uuid.UUID | None, org: uuid.UUID | None) -> bool:
+         return policy.can_create_collection_for(
+diff --git a/backend/tests/infrastructure/test_collection_repository.py b/backend/tests/infrastructure/test_collection_repository.py
+index b0537ff..46552dd 100644
+--- a/backend/tests/infrastructure/test_collection_repository.py
++++ b/backend/tests/infrastructure/test_collection_repository.py
+@@ -87,6 +87,7 @@ async def test_visibility_follows_membership_and_deletion_hides(
+         collection("a-private", user=a),
+         collection("b-private", user=b),
+         collection("org-draft", org=org.id),
++        collection("org-shared", org=org.id, visibility=Visibility.ORGANIZATION),
+     ]
+     async with tx.begin() as t:
+         await orgs.create(org, a, t)
+@@ -103,18 +104,25 @@ async def test_visibility_follows_membership_and_deletion_hides(
+         "sys",
+         "a-private",
+         "org-draft",
++        "org-shared",
+     }
+-    assert keys(await repo.visible_for(member)) == {"sys", "b-private"}
+-    assert len(await repo.visible_for(admin)) == 4
+-    assert await repo.count_owned(CollectionOwner(organization_id=org.id)) == 1
++    assert keys(await repo.visible_for(member)) == {"sys", "b-private", "org-shared"}
++    assert keys(await repo.visible_for(Actor(uuid.uuid4(), False, {}))) == {"sys"}
++    assert len(await repo.visible_for(admin)) == 5
++    assert await repo.count_owned(CollectionOwner(organization_id=org.id)) == 2
+     stored = await repo.get(collection_id_for("org-draft"))
+     assert stored is not None and stored.owner_organization_id == org.id
+ 
+     async with tx.begin() as t:
+         await repo.rename(collection_id_for("a-private"), "Renamed", NOW, t)
+         await repo.mark_deleted(collection_id_for("org-draft"), NOW, t)
+-    assert keys(await repo.visible_for(owner)) == {"sys", "a-private"}
++    assert keys(await repo.visible_for(owner)) == {"sys", "a-private", "org-shared"}
+     assert await repo.get(collection_id_for("org-draft")) is None
++    async with tx.begin() as t:
++        await repo.set_visibility(
++            collection_id_for("org-shared"), Visibility.PRIVATE, NOW, t
++        )
++    assert keys(await repo.visible_for(member)) == {"sys", "b-private"}
+     renamed = await repo.get(collection_id_for("a-private"))
+     assert renamed is not None and renamed.title == "Renamed"
+ 
+diff --git a/backend/tests/infrastructure/test_migrations.py b/backend/tests/infrastructure/test_migrations.py
+index 4bdbc0d..d3cbd79 100644
+--- a/backend/tests/infrastructure/test_migrations.py
++++ b/backend/tests/infrastructure/test_migrations.py
+@@ -282,6 +282,7 @@ async def test_collection_owner_and_visibility_constraints(migrated_dsn: str) ->
+             (f"sys-{suffix}", None, None, "public"),
+             (f"mine-{suffix}", user, None, "private"),
+             (f"org-{suffix}", None, org, "private"),
++            (f"org-level-{suffix}", None, org, "organization"),
+         ]
+         for key, owner_user, owner_org, visibility in valid:
+             await connection.execute(
+@@ -290,7 +291,8 @@ async def test_collection_owner_and_visibility_constraints(migrated_dsn: str) ->
+         invalid = [
+             (f"both-{suffix}", user, org, "private"),
+             (f"sys-private-{suffix}", None, None, "private"),
+-            (f"org-level-{suffix}", None, org, "organization"),
++            (f"mine-org-level-{suffix}", user, None, "organization"),
++            (f"sys-org-level-{suffix}", None, None, "organization"),
+         ]
+         for key, owner_user, owner_org, visibility in invalid:
+             with pytest.raises(IntegrityError):
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index 9a32250..f0f4d2e 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -232,6 +232,9 @@ export const getAdminCollectionsListResponseMock = (): CollectionStats[] =>
+     (_, i) => i + 1
+   ).map(() => ({
+     collection: {
++      allowed_visibilities: faker.helpers.arrayElements(
++        Object.values(Visibility)
++      ),
+       can_edit: faker.datatype.boolean(),
+       current_release_id: faker.helpers.arrayElement([
+         faker.string.uuid(),
+@@ -631,6 +634,9 @@ export const getCollectionsListResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
++    allowed_visibilities: faker.helpers.arrayElements(
++      Object.values(Visibility)
++    ),
+     can_edit: faker.datatype.boolean(),
+     current_release_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+     current_release_number: faker.helpers.arrayElement([
+@@ -657,6 +663,9 @@ export const getCollectionsListResponseMock = (
+       { length: faker.number.int({ min: 1, max: 10 }) },
+       (_, i) => i + 1
+     ).map(() => ({
++      allowed_visibilities: faker.helpers.arrayElements(
++        Object.values(Visibility)
++      ),
+       can_edit: faker.datatype.boolean(),
+       current_release_id: faker.helpers.arrayElement([
+         faker.string.uuid(),
+@@ -689,6 +698,9 @@ export const getCollectionsListResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
++    allowed_visibilities: faker.helpers.arrayElements(
++      Object.values(Visibility)
++    ),
+     can_edit: faker.datatype.boolean(),
+     current_release_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+     current_release_number: faker.helpers.arrayElement([
+@@ -711,6 +723,9 @@ export const getCollectionsListResponseMock = (
+     { length: faker.number.int({ min: 1, max: 10 }) },
+     (_, i) => i + 1
+   ).map(() => ({
++    allowed_visibilities: faker.helpers.arrayElements(
++      Object.values(Visibility)
++    ),
+     can_edit: faker.datatype.boolean(),
+     current_release_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+     current_release_number: faker.helpers.arrayElement([
+@@ -735,6 +750,7 @@ export const getCollectionsListResponseMock = (
+ export const getCollectionsCreateResponseMock = (
+   overrideResponse: Partial<Extract<CollectionView, object>> = {}
+ ): CollectionView => ({
++  allowed_visibilities: faker.helpers.arrayElements(Object.values(Visibility)),
+   can_edit: faker.datatype.boolean(),
+   current_release_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+   current_release_number: faker.helpers.arrayElement([
+@@ -768,6 +784,7 @@ export const getCollectionsQuotaResponseMock = (
+ export const getCollectionsGetResponseMock = (
+   overrideResponse: Partial<Extract<CollectionView, object>> = {}
+ ): CollectionView => ({
++  allowed_visibilities: faker.helpers.arrayElements(Object.values(Visibility)),
+   can_edit: faker.datatype.boolean(),
+   current_release_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+   current_release_number: faker.helpers.arrayElement([
+@@ -791,6 +808,7 @@ export const getCollectionsGetResponseMock = (
+ export const getCollectionsUpdateResponseMock = (
+   overrideResponse: Partial<Extract<CollectionView, object>> = {}
+ ): CollectionView => ({
++  allowed_visibilities: faker.helpers.arrayElements(Object.values(Visibility)),
+   can_edit: faker.datatype.boolean(),
+   current_release_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
+   current_release_number: faker.helpers.arrayElement([
+diff --git a/frontend/app/api/gen/schemas/auditAction.ts b/frontend/app/api/gen/schemas/auditAction.ts
+index 27f25d8..13654d6 100644
+--- a/frontend/app/api/gen/schemas/auditAction.ts
++++ b/frontend/app/api/gen/schemas/auditAction.ts
+@@ -27,6 +27,7 @@ export const AuditAction = {
+   collectioncreated: "collection.created",
+   collectionrenamed: "collection.renamed",
+   collectiondeleted: "collection.deleted",
++  collectionvisibility_changed: "collection.visibility_changed",
+   collectionpublished: "collection.published",
+   collectionrolled_back: "collection.rolled_back",
+   documentcreated: "document.created",
+diff --git a/frontend/app/api/gen/schemas/collectionView.ts b/frontend/app/api/gen/schemas/collectionView.ts
+index a38c5c0..9121fb3 100644
+--- a/frontend/app/api/gen/schemas/collectionView.ts
++++ b/frontend/app/api/gen/schemas/collectionView.ts
+@@ -7,6 +7,7 @@
+ import type { Visibility } from "./visibility"
+ 
+ export interface CollectionView {
++  allowed_visibilities: Visibility[]
+   can_edit: boolean
+   current_release_id: string | null
+   current_release_number: number | null
+diff --git a/frontend/app/api/gen/schemas/updateCollection.ts b/frontend/app/api/gen/schemas/updateCollection.ts
+index c0955a7..88b5fa7 100644
+--- a/frontend/app/api/gen/schemas/updateCollection.ts
++++ b/frontend/app/api/gen/schemas/updateCollection.ts
+@@ -4,10 +4,12 @@
+  * ViPharmind API
+  * OpenAPI spec version: 0.1.0
+  */
++import type { Visibility } from "./visibility"
+ 
+ /**
+  * Collection fields to change; fields left out stay as they are.
+  */
+ export interface UpdateCollection {
+   title?: string | null
++  visibility?: Visibility | null
+ }
+diff --git a/frontend/app/api/gen/schemas/visibility.ts b/frontend/app/api/gen/schemas/visibility.ts
+index 75ef465..5c4a21a 100644
+--- a/frontend/app/api/gen/schemas/visibility.ts
++++ b/frontend/app/api/gen/schemas/visibility.ts
+@@ -12,5 +12,6 @@ export type Visibility = (typeof Visibility)[keyof typeof Visibility]
+ 
+ export const Visibility = {
+   private: "private",
++  organization: "organization",
+   public: "public",
+ } as const
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 5f630b7..4ec021f 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -48,6 +48,7 @@ export const AuditMineResponse = zod
+               "collection.created",
+               "collection.renamed",
+               "collection.deleted",
++              "collection.visibility_changed",
+               "collection.published",
+               "collection.rolled_back",
+               "document.created",
+@@ -362,6 +363,7 @@ export const AdminAuditResponse = zod
+               "collection.created",
+               "collection.renamed",
+               "collection.deleted",
++              "collection.visibility_changed",
+               "collection.published",
+               "collection.rolled_back",
+               "document.created",
+@@ -399,6 +401,13 @@ export const AdminAuditResponse = zod
+ export const AdminCollectionsListResponseItem = zod
+   .object({
+     collection: zod.object({
++      allowed_visibilities: zod.array(
++        zod
++          .enum(["private", "organization", "public"])
++          .describe(
++            "Who may read a collection: its owner, the owner's organization or everyone."
++          )
++      ),
+       can_edit: zod.boolean(),
+       current_release_id: zod.union([zod.uuid(), zod.null()]),
+       current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -410,7 +419,7 @@ export const AdminCollectionsListResponseItem = zod
+       owner_user_id: zod.union([zod.uuid(), zod.null()]),
+       title: zod.string(),
+       visibility: zod
+-        .enum(["private", "public"])
++        .enum(["private", "organization", "public"])
+         .describe(
+           "Who may read a collection: its owner, the owner's organization or everyone."
+         ),
+@@ -1162,6 +1171,13 @@ export const ChatStreamResponse = zod.unknown()
+ export const CollectionsListResponse = zod.object({
+   mine: zod.array(
+     zod.object({
++      allowed_visibilities: zod.array(
++        zod
++          .enum(["private", "organization", "public"])
++          .describe(
++            "Who may read a collection: its owner, the owner's organization or everyone."
++          )
++      ),
+       can_edit: zod.boolean(),
+       current_release_id: zod.union([zod.uuid(), zod.null()]),
+       current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1173,7 +1189,7 @@ export const CollectionsListResponse = zod.object({
+       owner_user_id: zod.union([zod.uuid(), zod.null()]),
+       title: zod.string(),
+       visibility: zod
+-        .enum(["private", "public"])
++        .enum(["private", "organization", "public"])
+         .describe(
+           "Who may read a collection: its owner, the owner's organization or everyone."
+         ),
+@@ -1183,6 +1199,13 @@ export const CollectionsListResponse = zod.object({
+     zod.object({
+       items: zod.array(
+         zod.object({
++          allowed_visibilities: zod.array(
++            zod
++              .enum(["private", "organization", "public"])
++              .describe(
++                "Who may read a collection: its owner, the owner's organization or everyone."
++              )
++          ),
+           can_edit: zod.boolean(),
+           current_release_id: zod.union([zod.uuid(), zod.null()]),
+           current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1194,7 +1217,7 @@ export const CollectionsListResponse = zod.object({
+           owner_user_id: zod.union([zod.uuid(), zod.null()]),
+           title: zod.string(),
+           visibility: zod
+-            .enum(["private", "public"])
++            .enum(["private", "organization", "public"])
+             .describe(
+               "Who may read a collection: its owner, the owner's organization or everyone."
+             ),
+@@ -1214,6 +1237,13 @@ export const CollectionsListResponse = zod.object({
+   ),
+   others: zod.array(
+     zod.object({
++      allowed_visibilities: zod.array(
++        zod
++          .enum(["private", "organization", "public"])
++          .describe(
++            "Who may read a collection: its owner, the owner's organization or everyone."
++          )
++      ),
+       can_edit: zod.boolean(),
+       current_release_id: zod.union([zod.uuid(), zod.null()]),
+       current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1225,7 +1255,7 @@ export const CollectionsListResponse = zod.object({
+       owner_user_id: zod.union([zod.uuid(), zod.null()]),
+       title: zod.string(),
+       visibility: zod
+-        .enum(["private", "public"])
++        .enum(["private", "organization", "public"])
+         .describe(
+           "Who may read a collection: its owner, the owner's organization or everyone."
+         ),
+@@ -1233,6 +1263,13 @@ export const CollectionsListResponse = zod.object({
+   ),
+   public: zod.array(
+     zod.object({
++      allowed_visibilities: zod.array(
++        zod
++          .enum(["private", "organization", "public"])
++          .describe(
++            "Who may read a collection: its owner, the owner's organization or everyone."
++          )
++      ),
+       can_edit: zod.boolean(),
+       current_release_id: zod.union([zod.uuid(), zod.null()]),
+       current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1244,7 +1281,7 @@ export const CollectionsListResponse = zod.object({
+       owner_user_id: zod.union([zod.uuid(), zod.null()]),
+       title: zod.string(),
+       visibility: zod
+-        .enum(["private", "public"])
++        .enum(["private", "organization", "public"])
+         .describe(
+           "Who may read a collection: its owner, the owner's organization or everyone."
+         ),
+@@ -1265,6 +1302,13 @@ export const CollectionsCreateBody = zod
+   .describe("A new collection; a null owner organization makes it personal.")
+ 
+ export const CollectionsCreateResponse = zod.object({
++  allowed_visibilities: zod.array(
++    zod
++      .enum(["private", "organization", "public"])
++      .describe(
++        "Who may read a collection: its owner, the owner's organization or everyone."
++      )
++  ),
+   can_edit: zod.boolean(),
+   current_release_id: zod.union([zod.uuid(), zod.null()]),
+   current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1276,7 +1320,7 @@ export const CollectionsCreateResponse = zod.object({
+   owner_user_id: zod.union([zod.uuid(), zod.null()]),
+   title: zod.string(),
+   visibility: zod
+-    .enum(["private", "public"])
++    .enum(["private", "organization", "public"])
+     .describe(
+       "Who may read a collection: its owner, the owner's organization or everyone."
+     ),
+@@ -1313,6 +1357,13 @@ export const CollectionsGetParams = zod.object({
+ })
+ 
+ export const CollectionsGetResponse = zod.object({
++  allowed_visibilities: zod.array(
++    zod
++      .enum(["private", "organization", "public"])
++      .describe(
++        "Who may read a collection: its owner, the owner's organization or everyone."
++      )
++  ),
+   can_edit: zod.boolean(),
+   current_release_id: zod.union([zod.uuid(), zod.null()]),
+   current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1324,7 +1375,7 @@ export const CollectionsGetResponse = zod.object({
+   owner_user_id: zod.union([zod.uuid(), zod.null()]),
+   title: zod.string(),
+   visibility: zod
+-    .enum(["private", "public"])
++    .enum(["private", "organization", "public"])
+     .describe(
+       "Who may read a collection: its owner, the owner's organization or everyone."
+     ),
+@@ -1347,10 +1398,27 @@ export const CollectionsUpdateBody = zod
+         zod.null(),
+       ])
+       .optional(),
++    visibility: zod
++      .union([
++        zod
++          .enum(["private", "organization", "public"])
++          .describe(
++            "Who may read a collection: its owner, the owner's organization or everyone."
++          ),
++        zod.null(),
++      ])
++      .optional(),
+   })
+   .describe("Collection fields to change; fields left out stay as they are.")
+ 
+ export const CollectionsUpdateResponse = zod.object({
++  allowed_visibilities: zod.array(
++    zod
++      .enum(["private", "organization", "public"])
++      .describe(
++        "Who may read a collection: its owner, the owner's organization or everyone."
++      )
++  ),
+   can_edit: zod.boolean(),
+   current_release_id: zod.union([zod.uuid(), zod.null()]),
+   current_release_number: zod.union([zod.int(), zod.null()]),
+@@ -1362,7 +1430,7 @@ export const CollectionsUpdateResponse = zod.object({
+   owner_user_id: zod.union([zod.uuid(), zod.null()]),
+   title: zod.string(),
+   visibility: zod
+-    .enum(["private", "public"])
++    .enum(["private", "organization", "public"])
+     .describe(
+       "Who may read a collection: its owner, the owner's organization or everyone."
+     ),
+@@ -2434,6 +2502,7 @@ export const AuditOrganizationResponse = zod
+               "collection.created",
+               "collection.renamed",
+               "collection.deleted",
++              "collection.visibility_changed",
+               "collection.published",
+               "collection.rolled_back",
+               "document.created",
+diff --git a/frontend/app/features/admin/components/AdminPage.browser.test.tsx b/frontend/app/features/admin/components/AdminPage.browser.test.tsx
+index 7641adf..6687eab 100644
+--- a/frontend/app/features/admin/components/AdminPage.browser.test.tsx
++++ b/frontend/app/features/admin/components/AdminPage.browser.test.tsx
+@@ -146,6 +146,7 @@ function stat(
+       owner_name: "",
+       is_system: false,
+       can_edit: false,
++      allowed_visibilities: [],
+       current_release_id: null,
+       current_release_number: id === "a" ? 1 : null,
+     },
+@@ -185,6 +186,7 @@ describe("AdminPage overview", () => {
+         owner_name: "",
+         is_system: false,
+         can_edit: false,
++        allowed_visibilities: [],
+         current_release_id: null,
+         current_release_number: 1,
+       },
+diff --git a/frontend/app/features/admin/components/CollectionsSection.browser.test.tsx b/frontend/app/features/admin/components/CollectionsSection.browser.test.tsx
+index 603d3d9..2a63bd3 100644
+--- a/frontend/app/features/admin/components/CollectionsSection.browser.test.tsx
++++ b/frontend/app/features/admin/components/CollectionsSection.browser.test.tsx
+@@ -36,6 +36,7 @@ function stats(
+       owner_name: "Khoa Dược",
+       is_system: false,
+       can_edit: false,
++      allowed_visibilities: [],
+       current_release_id: null,
+       current_release_number: release,
+     },
+diff --git a/frontend/app/features/audit/lib/describe-event.ts b/frontend/app/features/audit/lib/describe-event.ts
+index 188d5bb..95bde67 100644
+--- a/frontend/app/features/audit/lib/describe-event.ts
++++ b/frontend/app/features/audit/lib/describe-event.ts
+@@ -6,6 +6,9 @@ const LABELS = {
+   owner: "role.owner",
+   editor: "role.editor",
+   member: "role.member",
++  private: "visibility.private",
++  organization: "visibility.organization",
++  public: "visibility.public",
+ } as const
+ 
+ function isLabelled(code: string): code is keyof typeof LABELS {
+@@ -28,7 +31,7 @@ export function describeEvent(
+     ? t("actor.superadmin", { name })
+     : name
+   const details = event.details
+-  // Roles arrive as codes; the sentence reads their labels.
++  // Roles and visibility levels arrive as codes; the sentence reads their labels.
+   const label = (value: unknown): string => {
+     const code = text(value)
+     return isLabelled(code) ? t(LABELS[code]) : code
+diff --git a/frontend/app/features/chat/components/NewChat.browser.test.tsx b/frontend/app/features/chat/components/NewChat.browser.test.tsx
+index 2416b74..389fb13 100644
+--- a/frontend/app/features/chat/components/NewChat.browser.test.tsx
++++ b/frontend/app/features/chat/components/NewChat.browser.test.tsx
+@@ -47,6 +47,7 @@ function myNotesCollectionHandler() {
+           owner_name: "An",
+           is_system: false,
+           can_edit: true,
++          allowed_visibilities: ["private", "organization"],
+           current_release_id: null,
+           current_release_number: null,
+         },
+diff --git a/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx b/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx
+index 9ee6a7d..a1873b0 100644
+--- a/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx
++++ b/frontend/app/features/chat/components/SourcesPopover.browser.test.tsx
+@@ -25,6 +25,7 @@ function collection(id: string, title: string): CollectionView {
+     owner_name: "",
+     is_system: false,
+     can_edit: false,
++    allowed_visibilities: [],
+     current_release_id: null,
+     current_release_number: null,
+   }
+diff --git a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+index 1a43637..6d93e17 100644
+--- a/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.browser.test.tsx
+@@ -48,6 +48,7 @@ function collection(overrides: Partial<CollectionView> = {}): CollectionView {
+     owner_name: "Khoa Dược",
+     is_system: false,
+     can_edit: true,
++    allowed_visibilities: ["private", "organization"],
+     current_release_id: null,
+     current_release_number: null,
+     ...overrides,
+@@ -142,6 +143,57 @@ describe("CollectionPage access", () => {
+     // Wait for the release list so its request does not outlive the test.
+     await expect.element(page.getByText("Chưa xuất bản lần nào.")).toBeVisible()
+   })
++
++  test("an editor chooses who sees the collection, without a public option", async () => {
++    serve(collection())
++    const sent: unknown[] = []
++    worker.use(
++      http.patch(`*/api/v1/collections/${ID}`, async ({ request }) => {
++        sent.push(await request.json())
++        return HttpResponse.json(collection({ visibility: "organization" }))
++      })
++    )
++    await open()
++    const select = page.getByLabelText("Ai được thấy")
++    await expect.element(select).toHaveValue("private")
++    await expect
++      .element(page.getByRole("option", { name: "Công khai" }))
++      .not.toBeInTheDocument()
++    await userEvent.selectOptions(select, "organization")
++    await expect.poll(() => sent).toEqual([{ visibility: "organization" }])
++    await expect.element(select).toHaveValue("organization")
++  })
++
++  test("a superadmin can also make it public", async () => {
++    serve(
++      collection({
++        allowed_visibilities: ["private", "organization", "public"],
++      }),
++      true
++    )
++    await open()
++    await expect
++      .element(page.getByRole("option", { name: "Công khai" }))
++      .toBeInTheDocument()
++    await expect
++      .element(page.getByRole("option", { name: "Cả tổ chức" }))
++      .toBeInTheDocument()
++  })
++
++  test("a member sees the level but cannot change it", async () => {
++    serve(
++      collection({
++        visibility: "organization",
++        can_edit: false,
++        allowed_visibilities: [],
++      })
++    )
++    await open()
++    await expect.element(page.getByText("Cả tổ chức")).toBeVisible()
++    await expect
++      .element(page.getByLabelText("Ai được thấy"))
++      .not.toBeInTheDocument()
++  })
+ })
+ 
+ describe("CollectionPage glossary", () => {
+diff --git a/frontend/app/features/collections/components/CollectionPage.tsx b/frontend/app/features/collections/components/CollectionPage.tsx
+index 2b210ea..aa09cf1 100644
+--- a/frontend/app/features/collections/components/CollectionPage.tsx
++++ b/frontend/app/features/collections/components/CollectionPage.tsx
+@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
+ import { useNavigate } from "react-router"
+ 
+ import {
++  getCollectionsGetQueryKey,
+   getCollectionsListQueryKey,
+   useCollectionsDelete,
+   useCollectionsGet,
+@@ -24,6 +25,7 @@ import { Badge } from "~/components/ui/badge"
+ import { Button } from "~/components/ui/button"
+ import { Spinner } from "~/components/ui/spinner"
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs"
++import { toast } from "~/components/ui/toast"
+ import { apiErrorMessage } from "~/i18n/error-message"
+ 
+ import { useCollectionSave } from "../hooks/use-collection-save"
+@@ -33,6 +35,7 @@ import { DocumentsTab } from "./DocumentsTab"
+ import { GlossaryTab } from "./GlossaryTab"
+ import { PublishButton } from "./PublishButton"
+ import { ReleasesTab } from "./ReleasesTab"
++import { VisibilitySelect } from "./VisibilitySelect"
+ 
+ const TABS = ["documents", "glossary", "colloquial", "releases"] as const
+ type Tab = (typeof TABS)[number]
+@@ -243,7 +246,10 @@ export function CollectionPage({
+   collectionId: string
+   tab: string | undefined
+ }) {
++  const { t } = useTranslation("collections")
+   const { t: tErrors } = useTranslation("errors")
++  const queryClient = useQueryClient()
++  const { fail } = useCollectionSave(collectionId)
+   const query = useCollectionsGet(collectionId)
+   const [confirming, setConfirming] = useState(false)
+ 
+@@ -272,6 +278,22 @@ export function CollectionPage({
+         editable={editable}
+         onDelete={() => setConfirming(true)}
+       />
++      {collection.allowed_visibilities.length > 0 ? (
++        <VisibilitySelect
++          collection={collection}
++          onError={fail}
++          onChanged={(updated) => {
++            queryClient.setQueryData(
++              getCollectionsGetQueryKey(collectionId),
++              updated
++            )
++            void queryClient.invalidateQueries({
++              queryKey: getCollectionsListQueryKey(),
++            })
++            toast.add({ type: "success", title: t("sharing.saved") })
++          }}
++        />
++      ) : null}
+       {editable ? <PublishButton collectionId={collectionId} /> : null}
+       <CollectionTabs
+         collectionId={collectionId}
+diff --git a/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx b/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx
+index 28b3cfb..dcb8bfe 100644
+--- a/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/CollectionsPage.browser.test.tsx
+@@ -28,6 +28,7 @@ function collection(
+     owner_name: "An",
+     is_system: false,
+     can_edit: true,
++    allowed_visibilities: ["private", "organization"],
+     current_release_id: null,
+     current_release_number: null,
+     ...overrides,
+diff --git a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+index b125cc8..cda7928 100644
+--- a/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
++++ b/frontend/app/features/collections/components/DocumentEditorPage.browser.test.tsx
+@@ -65,6 +65,7 @@ const COLLECTION: CollectionView = {
+   owner_name: "An",
+   is_system: false,
+   can_edit: true,
++  allowed_visibilities: ["private", "organization"],
+   current_release_id: null,
+   current_release_number: null,
+ }
+diff --git a/frontend/app/features/collections/components/VisibilitySelect.tsx b/frontend/app/features/collections/components/VisibilitySelect.tsx
+new file mode 100644
+index 0000000..a90df40
+--- /dev/null
++++ b/frontend/app/features/collections/components/VisibilitySelect.tsx
+@@ -0,0 +1,64 @@
++import { useTranslation } from "react-i18next"
++
++import { useCollectionsUpdate } from "~/api/gen/endpoints"
++import type { CollectionView } from "~/api/gen/schemas"
++import { Visibility } from "~/api/gen/schemas"
++import { Label } from "~/components/ui/label"
++import { NativeSelect, NativeSelectOption } from "~/components/ui/native-select"
++
++/**
++ * Who sees the collection. Only the levels the server lists for this user are offered,
++ * so editors never see "public"; the current level is always shown.
++ */
++export function VisibilitySelect({
++  collection,
++  onChanged,
++  onError,
++}: {
++  collection: CollectionView
++  onChanged: (updated: CollectionView) => void
++  onError: (error: unknown) => void
++}) {
++  const { t } = useTranslation("collections")
++  const update = useCollectionsUpdate()
++  const levels = Object.values(Visibility).filter(
++    (level) =>
++      level === collection.visibility ||
++      collection.allowed_visibilities.includes(level)
++  )
++  const id = `collection-visibility-${collection.id}`
++  return (
++    <div className="flex flex-col gap-1">
++      <Label htmlFor={id}>{t("sharing.label")}</Label>
++      <NativeSelect
++        id={id}
++        value={collection.visibility}
++        disabled={update.isPending}
++        onChange={(event) => {
++          const visibility = levels.find(
++            (level) => level === event.target.value
++          )
++          if (visibility === undefined || visibility === collection.visibility)
++            return
++          update.mutate(
++            { collectionId: collection.id, data: { visibility } },
++            { onSuccess: onChanged, onError }
++          )
++        }}
++      >
++        {levels.map((level) => (
++          <NativeSelectOption
++            key={level}
++            value={level}
++            disabled={!collection.allowed_visibilities.includes(level)}
++          >
++            {t(`visibility.${level}`)}
++          </NativeSelectOption>
++        ))}
++      </NativeSelect>
++      <p className="text-xs text-muted-foreground">
++        {t(`sharing.hint.${collection.visibility}`)}
++      </p>
++    </div>
++  )
++}
+diff --git a/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx b/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx
+index bbcd710..8500ebd 100644
+--- a/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx
++++ b/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx
+@@ -440,6 +440,7 @@ const draft = {
+   owner_name: "Khoa Dược",
+   is_system: false,
+   can_edit: true,
++  allowed_visibilities: ["private", "organization"],
+   current_release_id: null,
+   current_release_number: null,
+ }
+diff --git a/frontend/app/i18n/resources/en/audit.json b/frontend/app/i18n/resources/en/audit.json
+index 3e4825f..6cb56f6 100644
+--- a/frontend/app/i18n/resources/en/audit.json
++++ b/frontend/app/i18n/resources/en/audit.json
+@@ -11,6 +11,11 @@
+     "editor": "editor",
+     "member": "member"
+   },
++  "visibility": {
++    "private": "Private",
++    "organization": "Whole organization",
++    "public": "Public"
++  },
+   "action": {
+     "organization": {
+       "created": "{{actor}} created the organization {{name}}",
+@@ -35,6 +40,7 @@
+       "created": "{{actor}} created the collection {{title}}",
+       "renamed": "{{actor}} renamed the collection from {{from}} to {{to}}",
+       "deleted": "{{actor}} deleted the collection {{title}}",
++      "visibility_changed": "{{actor}} changed who can see {{title}} from {{from}} to {{to}}",
+       "published": "{{actor}} published {{title}} (release {{release}})",
+       "rolled_back": "{{actor}} rolled {{title}} back to release {{release}}"
+     },
+diff --git a/frontend/app/i18n/resources/en/collections.json b/frontend/app/i18n/resources/en/collections.json
+index 79dfe7b..d2d436f 100644
+--- a/frontend/app/i18n/resources/en/collections.json
++++ b/frontend/app/i18n/resources/en/collections.json
+@@ -14,8 +14,18 @@
+   },
+   "visibility": {
+     "private": "Private",
++    "organization": "Whole organization",
+     "public": "Public"
+   },
++  "sharing": {
++    "label": "Who can see this",
++    "hint": {
++      "private": "Only you can see it.",
++      "organization": "Every member of the organization can see it and use it as a source.",
++      "public": "Every user of the system can see it and search it."
++    },
++    "saved": "Visibility updated."
++  },
+   "tabs": {
+     "documents": "Documents",
+     "glossary": "Glossary",
+diff --git a/frontend/app/i18n/resources/vi/audit.json b/frontend/app/i18n/resources/vi/audit.json
+index 4f97597..e68b15f 100644
+--- a/frontend/app/i18n/resources/vi/audit.json
++++ b/frontend/app/i18n/resources/vi/audit.json
+@@ -11,6 +11,11 @@
+     "editor": "biên tập viên",
+     "member": "thành viên"
+   },
++  "visibility": {
++    "private": "Riêng tư",
++    "organization": "Cả tổ chức",
++    "public": "Công khai"
++  },
+   "action": {
+     "organization": {
+       "created": "{{actor}} đã tạo tổ chức {{name}}",
+@@ -35,6 +40,7 @@
+       "created": "{{actor}} đã tạo bộ tài liệu {{title}}",
+       "renamed": "{{actor}} đã đổi tên bộ tài liệu từ {{from}} thành {{to}}",
+       "deleted": "{{actor}} đã xoá bộ tài liệu {{title}}",
++      "visibility_changed": "{{actor}} đã đổi mức hiển thị của {{title}} từ {{from}} sang {{to}}",
+       "published": "{{actor}} đã xuất bản {{title}} (bản {{release}})",
+       "rolled_back": "{{actor}} đã đưa {{title}} về bản {{release}}"
+     },
+diff --git a/frontend/app/i18n/resources/vi/collections.json b/frontend/app/i18n/resources/vi/collections.json
+index 818215e..7ffa19b 100644
+--- a/frontend/app/i18n/resources/vi/collections.json
++++ b/frontend/app/i18n/resources/vi/collections.json
+@@ -14,8 +14,18 @@
+   },
+   "visibility": {
+     "private": "Riêng tư",
++    "organization": "Cả tổ chức",
+     "public": "Công khai"
+   },
++  "sharing": {
++    "label": "Ai được thấy",
++    "hint": {
++      "private": "Chỉ bạn thấy; với bộ tài liệu của tổ chức, chỉ chủ sở hữu và biên tập viên thấy.",
++      "organization": "Mọi thành viên của tổ chức thấy và dùng làm nguồn khi hỏi chatbot.",
++      "public": "Mọi người dùng của hệ thống đều thấy và tìm được."
++    },
++    "saved": "Đã cập nhật mức hiển thị."
++  },
+   "tabs": {
+     "documents": "Tài liệu",
+     "glossary": "Thuật ngữ",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index 6b30bfd..2426991 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -321,6 +321,7 @@
+           "collection.created",
+           "collection.renamed",
+           "collection.deleted",
++          "collection.visibility_changed",
+           "collection.published",
+           "collection.rolled_back",
+           "document.created",
+@@ -848,6 +849,13 @@
+       },
+       "CollectionView": {
+         "properties": {
++          "allowed_visibilities": {
++            "items": {
++              "$ref": "#/components/schemas/Visibility"
++            },
++            "title": "Allowed Visibilities",
++            "type": "array"
++          },
+           "can_edit": {
+             "title": "Can Edit",
+             "type": "boolean"
+@@ -934,6 +942,7 @@
+           "owner_name",
+           "is_system",
+           "can_edit",
++          "allowed_visibilities",
+           "current_release_id",
+           "current_release_number"
+         ],
+@@ -2823,6 +2832,16 @@
+               }
+             ],
+             "title": "Title"
++          },
++          "visibility": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/Visibility"
++              },
++              {
++                "type": "null"
++              }
++            ]
+           }
+         },
+         "title": "UpdateCollection",
+@@ -3066,6 +3085,7 @@
+         "description": "Who may read a collection: its owner, the owner's organization or everyone.",
+         "enum": [
+           "private",
++          "organization",
+           "public"
+         ],
+         "title": "Visibility",

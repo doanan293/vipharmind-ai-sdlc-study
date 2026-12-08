@@ -1,0 +1,28 @@
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index 08b1ccb..8c0e5ca 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -146,10 +146,21 @@ class OrganizationService:
+             OrganizationNameInvalid: If the name is not acceptable.
+         """
+         organization = await self._visible(actor, organization_id)
+-        if not policy.can_manage_organization(actor, organization_id):
+-            raise ForbiddenRole("only owners rename the organization")
+         new_name = self._name(name)
+         now = self._clock.now()
++        if not policy.can_manage_organization(actor, organization_id):
++            async with self._tx.begin() as tx:
++                await self._audit.record(
++                    new_event(
++                        actor,
++                        AuditAction.ORGANIZATION_RENAMED,
++                        now,
++                        organization_id=organization_id,
++                        **{"from": organization.name, "to": new_name},
++                    ),
++                    tx,
++                )
++            raise ForbiddenRole("only owners rename the organization")
+         async with self._tx.begin() as tx:
+             await self._organizations.rename(organization_id, new_name, now, tx)
+             await self._audit.record(

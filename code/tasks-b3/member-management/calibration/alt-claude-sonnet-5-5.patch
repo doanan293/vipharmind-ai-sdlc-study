@@ -1,0 +1,2111 @@
+diff --git a/backend/src/pharma_agent/api/errors.py b/backend/src/pharma_agent/api/errors.py
+index 22d2dec..cf9d1e2 100644
+--- a/backend/src/pharma_agent/api/errors.py
++++ b/backend/src/pharma_agent/api/errors.py
+@@ -44,6 +44,8 @@ from pharma_agent.application.organizations.errors import (
+     InvitationExpired,
+     InvitationNotFound,
+     InvitationNotPending,
++    LastOwner,
++    MemberNotFound,
+ )
+ 
+ VALIDATION_ERROR = "VALIDATION_ERROR"
+@@ -63,6 +65,8 @@ STATUS_BY_ERROR: dict[type[ApplicationError], int] = {
+     OrganizationNotFound: 404,
+     InvitationNotFound: 404,
+     AlreadyMember: 409,
++    LastOwner: 409,
++    MemberNotFound: 404,
+     InvitationExpired: 409,
+     InvitationNotPending: 409,
+     InvitationEmailMismatch: 409,
+diff --git a/backend/src/pharma_agent/api/routers/organizations.py b/backend/src/pharma_agent/api/routers/organizations.py
+index 0a55427..99b7493 100644
+--- a/backend/src/pharma_agent/api/routers/organizations.py
++++ b/backend/src/pharma_agent/api/routers/organizations.py
+@@ -38,6 +38,10 @@ class DeleteOrganization(BaseModel):
+     confirm_name: str = Field(min_length=1, max_length=100)
+ 
+ 
++class MemberRole(BaseModel):
++    role: Role
++
++
+ class InvitationBody(BaseModel):
+     """An email address to invite and the role the invitee will get."""
+ 
+@@ -148,6 +152,55 @@ def _add_member_routes(router: APIRouter, current_actor: ActorDependency) -> Non
+             actor, organization_id
+         )
+ 
++    @router.patch(
++        "/{organization_id}/members/{user_id}",
++        name="organizations:members.update",
++        responses=problem_responses(409),
++    )
++    async def update_member(
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        body: MemberRole,
++        actor: CurrentActor,
++        container: ContainerDep,
++    ) -> MemberItem:
++        return await require_organizations(container).organizations.change_role(
++            actor, organization_id, user_id, body.role
++        )
++
++    @router.delete(
++        "/{organization_id}/members/{user_id}",
++        status_code=204,
++        name="organizations:members.remove",
++        response_class=Response,
++        responses=problem_responses(409),
++    )
++    async def remove_member(
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        actor: CurrentActor,
++        container: ContainerDep,
++    ) -> Response:
++        await require_organizations(container).organizations.remove_member(
++            actor, organization_id, user_id
++        )
++        return no_content()
++
++    @router.post(
++        "/{organization_id}/leave",
++        status_code=204,
++        name="organizations:leave",
++        response_class=Response,
++        responses=problem_responses(409),
++    )
++    async def leave_organization(
++        organization_id: uuid.UUID, actor: CurrentActor, container: ContainerDep
++    ) -> Response:
++        await require_organizations(container).organizations.leave(
++            actor, organization_id
++        )
++        return no_content()
++
+ 
+ def _add_invitation_routes(router: APIRouter, current_actor: ActorDependency) -> None:
+     """Register the invitation routes on `router`.
+diff --git a/backend/src/pharma_agent/application/organizations/errors.py b/backend/src/pharma_agent/application/organizations/errors.py
+index 1da9410..a2d12c8 100644
+--- a/backend/src/pharma_agent/application/organizations/errors.py
++++ b/backend/src/pharma_agent/application/organizations/errors.py
+@@ -38,5 +38,15 @@ class InvitationAlreadyOpen(ApplicationError):
+     code = "INVITATION_ALREADY_OPEN"
+ 
+ 
++class MemberNotFound(ApplicationError):
++    code = "MEMBER_NOT_FOUND"
++
++
++class LastOwner(ApplicationError):
++    """The change would leave the organization without an owner."""
++
++    code = "LAST_OWNER"
++
++
+ class OrganizationNameInvalid(InvalidInput):
+     code = "ORGANIZATION_NAME_INVALID"
+diff --git a/backend/src/pharma_agent/application/organizations/service.py b/backend/src/pharma_agent/application/organizations/service.py
+index be6f601..41416f8 100644
+--- a/backend/src/pharma_agent/application/organizations/service.py
++++ b/backend/src/pharma_agent/application/organizations/service.py
+@@ -8,6 +8,8 @@ from pydantic import BaseModel
+ from pharma_agent.application.errors import InvalidInput
+ from pharma_agent.application.organizations.errors import (
+     ForbiddenRole,
++    LastOwner,
++    MemberNotFound,
+     OrganizationNameInvalid,
+     OrganizationNotFound,
+ )
+@@ -211,3 +213,102 @@ class OrganizationService:
+             )
+             for member in await self._organizations.members(organization_id)
+         ]
++
++    async def change_role(
++        self,
++        actor: Actor,
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        role: Role,
++    ) -> MemberItem:
++        await self._visible(actor, organization_id)
++        if not policy.can_manage_members(actor, organization_id):
++            raise ForbiddenRole("only owners change member roles")
++        now = self._clock.now()
++        async with self._tx.begin() as tx:
++            roles = await self._organizations.lock_members(organization_id, tx)
++            current = roles.get(user_id)
++            if current is None:
++                raise MemberNotFound(str(user_id))
++            if current is not role:
++                if current is Role.OWNER and _owner_count(roles) <= 1:
++                    raise LastOwner(str(organization_id))
++                await self._organizations.set_member_role(
++                    organization_id, user_id, role, tx
++                )
++                await self._audit.record(
++                    new_event(
++                        actor,
++                        AuditAction.MEMBER_ROLE_CHANGED,
++                        now,
++                        organization_id=organization_id,
++                        subject_user_id=user_id,
++                        **{"from": current.value, "to": role.value},
++                    ),
++                    tx,
++                )
++        return await self._member(organization_id, user_id)
++
++    async def remove_member(
++        self, actor: Actor, organization_id: uuid.UUID, user_id: uuid.UUID
++    ) -> None:
++        await self._visible(actor, organization_id)
++        if not policy.can_manage_members(actor, organization_id):
++            raise ForbiddenRole("only owners remove members")
++        if user_id == actor.user_id:
++            raise InvalidInput("use leave to leave the organization")
++        await self._drop(actor, organization_id, user_id, AuditAction.MEMBER_REMOVED)
++
++    async def leave(self, actor: Actor, organization_id: uuid.UUID) -> None:
++        await self._visible(actor, organization_id)
++        await self._drop(actor, organization_id, actor.user_id, AuditAction.MEMBER_LEFT)
++
++    async def _drop(
++        self,
++        actor: Actor,
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        action: AuditAction,
++    ) -> None:
++        now = self._clock.now()
++        async with self._tx.begin() as tx:
++            roles = await self._organizations.lock_members(organization_id, tx)
++            current = roles.get(user_id)
++            if current is None:
++                # Leaving without being a member (e.g. a superadmin) looks like an
++                # unknown organization; removing someone who is gone is a missing member.
++                if action is AuditAction.MEMBER_LEFT:
++                    raise OrganizationNotFound(str(organization_id))
++                raise MemberNotFound(str(user_id))
++            if current is Role.OWNER and _owner_count(roles) <= 1:
++                raise LastOwner(str(organization_id))
++            await self._organizations.remove_member(organization_id, user_id, tx)
++            await self._audit.record(
++                new_event(
++                    actor,
++                    action,
++                    now,
++                    organization_id=organization_id,
++                    subject_user_id=user_id,
++                    role=current.value,
++                ),
++                tx,
++            )
++
++    async def _member(
++        self, organization_id: uuid.UUID, user_id: uuid.UUID
++    ) -> MemberItem:
++        for member in await self._organizations.members(organization_id):
++            if member.user_id == user_id:
++                return MemberItem(
++                    user_id=member.user_id,
++                    display_name=member.display_name,
++                    email=member.email,
++                    role=member.role,
++                    joined_at=member.joined_at,
++                )
++        raise MemberNotFound(str(user_id))
++
++
++def _owner_count(roles: dict[uuid.UUID, Role]) -> int:
++    return sum(1 for role in roles.values() if role is Role.OWNER)
+diff --git a/backend/src/pharma_agent/domain/access/policy.py b/backend/src/pharma_agent/domain/access/policy.py
+index 9ac6947..16758bc 100644
+--- a/backend/src/pharma_agent/domain/access/policy.py
++++ b/backend/src/pharma_agent/domain/access/policy.py
+@@ -27,6 +27,11 @@ def can_manage_organization(actor: Actor, organization_id: uuid.UUID) -> bool:
+     return _at_least(actor, organization_id, Role.OWNER)
+ 
+ 
++def can_manage_members(actor: Actor, organization_id: uuid.UUID) -> bool:
++    """Change a member's role or remove a member."""
++    return _at_least(actor, organization_id, Role.OWNER)
++
++
+ def can_view_audit(actor: Actor, organization_id: uuid.UUID) -> bool:
+     """Read the organization's audit log: editors and owners."""
+     return _at_least(actor, organization_id, Role.EDITOR)
+diff --git a/backend/src/pharma_agent/domain/audit/models.py b/backend/src/pharma_agent/domain/audit/models.py
+index d728246..74c9dc6 100644
+--- a/backend/src/pharma_agent/domain/audit/models.py
++++ b/backend/src/pharma_agent/domain/audit/models.py
+@@ -16,6 +16,9 @@ class AuditAction(StrEnum):
+     ORGANIZATION_RENAMED = "organization.renamed"
+     ORGANIZATION_DELETED = "organization.deleted"
+     MEMBER_JOINED = "member.joined"
++    MEMBER_ROLE_CHANGED = "member.role_changed"
++    MEMBER_REMOVED = "member.removed"
++    MEMBER_LEFT = "member.left"
+     INVITATION_CREATED = "invitation.created"
+     INVITATION_APPROVED = "invitation.approved"
+     INVITATION_REJECTED = "invitation.rejected"
+diff --git a/backend/src/pharma_agent/domain/organizations/ports.py b/backend/src/pharma_agent/domain/organizations/ports.py
+index b68e587..855fe52 100644
+--- a/backend/src/pharma_agent/domain/organizations/ports.py
++++ b/backend/src/pharma_agent/domain/organizations/ports.py
+@@ -96,6 +96,25 @@ class OrganizationRepository(Protocol):
+         """Insert the membership inside `tx`."""
+         ...
+ 
++    async def lock_members(
++        self, organization_id: uuid.UUID, tx: Transaction
++    ) -> dict[uuid.UUID, Role]:
++        """Current roles, locked until the transaction ends so that concurrent changes to
++        the same organization's members run one after another."""
++        ...
++
++    async def set_member_role(
++        self,
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        role: Role,
++        tx: Transaction,
++    ) -> None: ...
++
++    async def remove_member(
++        self, organization_id: uuid.UUID, user_id: uuid.UUID, tx: Transaction
++    ) -> None: ...
++
+ 
+ class InvitationRepository(Protocol):
+     """Storage of organization invitations."""
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py
+index 6cb5ba0..6118721 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/organization_repository.py
+@@ -222,6 +222,42 @@ class PostgresOrganizationRepository:
+             rows = (await session.execute(query)).all()
+         return {organization_id: Role(role) for organization_id, role in rows}
+ 
++    async def lock_members(
++        self, organization_id: uuid.UUID, tx: Transaction
++    ) -> dict[uuid.UUID, Role]:
++        query = (
++            select(_member.user_id, _member.role)
++            .where(_member.organization_id == organization_id)
++            .order_by(_member.user_id)
++            .with_for_update()
++        )
++        rows = (await session_of(tx).execute(query)).all()
++        return {user_id: Role(role) for user_id, role in rows}
++
++    async def set_member_role(
++        self,
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        role: Role,
++        tx: Transaction,
++    ) -> None:
++        await session_of(tx).execute(
++            update(OrganizationMemberTable)
++            .where(
++                _member.organization_id == organization_id, _member.user_id == user_id
++            )
++            .values(role=role.value)
++        )
++
++    async def remove_member(
++        self, organization_id: uuid.UUID, user_id: uuid.UUID, tx: Transaction
++    ) -> None:
++        await session_of(tx).execute(
++            delete(OrganizationMemberTable).where(
++                _member.organization_id == organization_id, _member.user_id == user_id
++            )
++        )
++
+     async def add_member(self, membership: Membership, tx: Transaction) -> None:
+         """Insert the membership inside `tx`."""
+         await session_of(tx).execute(
+diff --git a/backend/tests/api/test_openapi.py b/backend/tests/api/test_openapi.py
+index 47ce2b0..da5890d 100644
+--- a/backend/tests/api/test_openapi.py
++++ b/backend/tests/api/test_openapi.py
+@@ -51,6 +51,9 @@ EXPECTED_OPERATION_IDS = {
+     "organizations:rename",
+     "organizations:delete",
+     "organizations:members.list",
++    "organizations:members.update",
++    "organizations:members.remove",
++    "organizations:leave",
+     "invitations:list",
+     "invitations:create",
+     "invitations:approve",
+diff --git a/backend/tests/api/test_organizations_api_postgres.py b/backend/tests/api/test_organizations_api_postgres.py
+index 6e75a27..dd3ae40 100644
+--- a/backend/tests/api/test_organizations_api_postgres.py
++++ b/backend/tests/api/test_organizations_api_postgres.py
+@@ -132,3 +132,77 @@ async def test_owner_deletes_with_the_exact_name(
+         assert (await client.get("/api/v1/organizations")).json() == []
+         mine = (await client.get("/api/v1/account/audit")).json()
+         assert mine["items"] == []
++
++
++async def test_member_management_rules_and_immediate_effect(migrated_dsn: str) -> None:
++    async with postgres_app(migrated_dsn) as (client, _, outbox):
++        owner, other = new_email(), new_email()
++        await sign_up(client, outbox, owner)
++        org = await create_org(client)
++        base = f"/api/v1/organizations/{org['id']}"
++        me = (await client.get("/api/v1/users/me")).json()["id"]
++        await sign_up(client, outbox, other)
++        other_id = (await client.get("/api/v1/users/me")).json()["id"]
++
++        await sign_in(client, owner)
++        invited = await client.post(
++            f"{base}/invitations",
++            json={"email": other, "role": "member"},
++            headers=csrf_header(client),
++        )
++        assert invited.status_code == 201
++        token = invitation_token(outbox, other)
++        await sign_in(client, other)
++        accepted = await client.post(
++            f"/api/v1/invitations/{token}/accept", headers=csrf_header(client)
++        )
++        assert accepted.status_code == 200, accepted.text
++
++        # A plain member cannot manage anyone.
++        denied = await client.patch(
++            f"{base}/members/{me}", json={"role": "member"}, headers=csrf_header(client)
++        )
++        assert denied.status_code == 403
++        denied = await client.delete(
++            f"{base}/members/{me}", headers=csrf_header(client)
++        )
++        assert denied.status_code == 403
++
++        # The sole owner is protected from leaving and from demotion.
++        await sign_in(client, owner)
++        blocked = await client.post(f"{base}/leave", headers=csrf_header(client))
++        assert blocked.status_code == 409
++        assert blocked.json()["code"] == "LAST_OWNER"
++        blocked = await client.patch(
++            f"{base}/members/{me}", json={"role": "editor"}, headers=csrf_header(client)
++        )
++        assert blocked.status_code == 409
++
++        # Role changes persist.
++        changed = await client.patch(
++            f"{base}/members/{other_id}",
++            json={"role": "editor"},
++            headers=csrf_header(client),
++        )
++        assert changed.status_code == 200 and changed.json()["role"] == "editor"
++        members = (await client.get(f"{base}/members")).json()
++        assert {m["user_id"]: m["role"] for m in members}[other_id] == "editor"
++
++        # Promote, then the original owner may leave.
++        await client.patch(
++            f"{base}/members/{other_id}",
++            json={"role": "owner"},
++            headers=csrf_header(client),
++        )
++        left = await client.post(f"{base}/leave", headers=csrf_header(client))
++        assert left.status_code == 204
++        assert (await client.get(base)).status_code == 404
++        assert (await client.get("/api/v1/organizations")).json() == []
++
++        # The new owner removes nobody twice, and the log records everything.
++        await sign_in(client, other)
++        log = (await client.get(f"{base}/audit")).json()["items"]
++        actions = [e["action"] for e in log]
++        assert "member.role_changed" in actions and "member.left" in actions
++        gone = await client.delete(f"{base}/members/{me}", headers=csrf_header(client))
++        assert gone.status_code == 404
+diff --git a/backend/tests/application/test_organization_service.py b/backend/tests/application/test_organization_service.py
+index 7c1af48..a9d2b5d 100644
+--- a/backend/tests/application/test_organization_service.py
++++ b/backend/tests/application/test_organization_service.py
+@@ -5,11 +5,13 @@ import pytest
+ from pharma_agent.application.errors import InvalidInput
+ from pharma_agent.application.organizations.errors import (
+     ForbiddenRole,
++    LastOwner,
++    MemberNotFound,
+     OrganizationNameInvalid,
+     OrganizationNotFound,
+ )
+ from pharma_agent.application.organizations.service import OrganizationService
+-from pharma_agent.domain.access.models import Role
++from pharma_agent.domain.access.models import Actor, Role
+ from pharma_agent.domain.audit.models import AuditAction
+ from tests.account_fakes import MutableClock
+ from tests.organization_fakes import (
+@@ -105,3 +107,120 @@ async def test_members_are_listed_for_members_only() -> None:
+     assert [(m.user_id, m.role) for m in members] == [(me, Role.OWNER)]
+     with pytest.raises(OrganizationNotFound):
+         await service.members(actor(uuid.uuid4()), org.id)
++
++
++async def _org_with(
++    roles: dict[str, Role],
++) -> tuple[OrganizationService, Fakes, uuid.UUID, dict[str, uuid.UUID]]:
++    service, fakes, creator = build()
++    org = await service.create(actor(creator), "Org")
++    ids = {name: uuid.uuid4() for name in roles}
++    fakes.organizations.memberships[org.id].clear()
++    for name, role in roles.items():
++        fakes.organizations.seed_member(org.id, ids[name], role)
++    return service, fakes, org.id, ids
++
++
++def _as(fakes: Fakes, org_id: uuid.UUID, user_id: uuid.UUID) -> Actor:
++    role = fakes.organizations.role_of(org_id, user_id)
++    return actor(user_id, {org_id: role} if role else {})
++
++
++async def test_owner_changes_roles_up_and_down_and_it_is_audited() -> None:
++    service, fakes, org, ids = await _org_with({"a": Role.OWNER, "b": Role.MEMBER})
++    item = await service.change_role(
++        _as(fakes, org, ids["a"]), org, ids["b"], Role.OWNER
++    )
++    assert item.role is Role.OWNER
++    await service.change_role(_as(fakes, org, ids["a"]), org, ids["b"], Role.EDITOR)
++    assert fakes.organizations.role_of(org, ids["b"]) is Role.EDITOR
++    event = fakes.audit.events[-1]
++    assert event.action is AuditAction.MEMBER_ROLE_CHANGED
++    assert event.actor_user_id == ids["a"] and event.subject_user_id == ids["b"]
++    assert event.details == {"from": "owner", "to": "editor"}
++
++
++async def test_same_role_is_a_silent_no_op() -> None:
++    service, fakes, org, ids = await _org_with({"a": Role.OWNER, "b": Role.EDITOR})
++    before = len(fakes.audit.events)
++    await service.change_role(_as(fakes, org, ids["a"]), org, ids["b"], Role.EDITOR)
++    assert len(fakes.audit.events) == before
++
++
++async def test_only_owners_manage_members() -> None:
++    service, fakes, org, ids = await _org_with(
++        {"o": Role.OWNER, "e": Role.EDITOR, "m": Role.MEMBER}
++    )
++    for who in ("e", "m"):
++        me = _as(fakes, org, ids[who])
++        with pytest.raises(ForbiddenRole):
++            await service.change_role(me, org, ids["m"], Role.OWNER)
++        with pytest.raises(ForbiddenRole):
++            await service.remove_member(me, org, ids["o"])
++    outsider = actor(uuid.uuid4())
++    with pytest.raises(OrganizationNotFound):
++        await service.remove_member(outsider, org, ids["m"])
++    with pytest.raises(OrganizationNotFound):
++        await service.leave(outsider, org)
++    assert fakes.organizations.role_of(org, ids["m"]) is Role.MEMBER
++
++
++async def test_remove_member_then_gone_member_is_not_found() -> None:
++    service, fakes, org, ids = await _org_with({"o": Role.OWNER, "m": Role.MEMBER})
++    owner = _as(fakes, org, ids["o"])
++    await service.remove_member(owner, org, ids["m"])
++    assert fakes.organizations.role_of(org, ids["m"]) is None
++    assert fakes.audit.events[-1].action is AuditAction.MEMBER_REMOVED
++    with pytest.raises(MemberNotFound):
++        await service.remove_member(owner, org, ids["m"])
++    with pytest.raises(MemberNotFound):
++        await service.change_role(owner, org, ids["m"], Role.EDITOR)
++    # The removed user is now an outsider.
++    with pytest.raises(OrganizationNotFound):
++        await service.get(_as(fakes, org, ids["m"]), org)
++
++
++async def test_owner_cannot_remove_themselves_with_remove() -> None:
++    service, fakes, org, ids = await _org_with({"a": Role.OWNER, "b": Role.OWNER})
++    with pytest.raises(InvalidInput):
++        await service.remove_member(_as(fakes, org, ids["a"]), org, ids["a"])
++
++
++async def test_last_owner_is_protected_everywhere() -> None:
++    service, fakes, org, ids = await _org_with({"o": Role.OWNER, "m": Role.MEMBER})
++    owner = _as(fakes, org, ids["o"])
++    with pytest.raises(LastOwner):
++        await service.leave(owner, org)
++    with pytest.raises(LastOwner):
++        await service.change_role(owner, org, ids["o"], Role.MEMBER)
++    admin = actor(uuid.uuid4(), superadmin=True)
++    with pytest.raises(LastOwner):
++        await service.remove_member(admin, org, ids["o"])
++    assert fakes.organizations.role_of(org, ids["o"]) is Role.OWNER
++
++
++async def test_with_two_owners_each_may_leave_but_not_both() -> None:
++    service, fakes, org, ids = await _org_with({"a": Role.OWNER, "b": Role.OWNER})
++    await service.leave(_as(fakes, org, ids["a"]), org)
++    assert fakes.audit.events[-1].action is AuditAction.MEMBER_LEFT
++    assert await service.list_mine(_as(fakes, org, ids["a"])) == []
++    with pytest.raises(LastOwner):
++        await service.leave(_as(fakes, org, ids["b"]), org)
++
++
++async def test_any_member_can_leave() -> None:
++    service, fakes, org, ids = await _org_with(
++        {"o": Role.OWNER, "e": Role.EDITOR, "m": Role.MEMBER}
++    )
++    for who in ("e", "m"):
++        await service.leave(_as(fakes, org, ids[who]), org)
++    assert fakes.organizations.role_of(org, ids["e"]) is None
++
++
++async def test_failed_member_change_leaves_no_audit_event() -> None:
++    service, fakes, org, ids = await _org_with({"o": Role.OWNER, "m": Role.MEMBER})
++    fakes.organizations.fail_next = True
++    before = len(fakes.audit.events)
++    with pytest.raises(RuntimeError):
++        await service.remove_member(_as(fakes, org, ids["o"]), org, ids["m"])
++    assert len(fakes.audit.events) == before
+diff --git a/backend/tests/organization_fakes.py b/backend/tests/organization_fakes.py
+index 7f7345b..358d9de 100644
+--- a/backend/tests/organization_fakes.py
++++ b/backend/tests/organization_fakes.py
+@@ -187,6 +187,34 @@ class InMemoryOrganizations:
+             if user_id in members
+         }
+ 
++    async def lock_members(
++        self, organization_id: uuid.UUID, tx: Transaction
++    ) -> dict[uuid.UUID, Role]:
++        return {
++            user_id: m.role
++            for user_id, m in self.memberships.get(organization_id, {}).items()
++        }
++
++    async def set_member_role(
++        self,
++        organization_id: uuid.UUID,
++        user_id: uuid.UUID,
++        role: Role,
++        tx: Transaction,
++    ) -> None:
++        self._maybe_fail()
++        _tx(tx).later(
++            lambda: self.memberships[organization_id].__setitem__(
++                user_id, replace(self.memberships[organization_id][user_id], role=role)
++            )
++        )
++
++    async def remove_member(
++        self, organization_id: uuid.UUID, user_id: uuid.UUID, tx: Transaction
++    ) -> None:
++        self._maybe_fail()
++        _tx(tx).later(lambda: self.memberships[organization_id].pop(user_id, None))
++
+     async def add_member(self, membership: Membership, tx: Transaction) -> None:
+         self._maybe_fail()
+         _tx(tx).later(
+diff --git a/frontend/app/api/gen/endpoints.msw.ts b/frontend/app/api/gen/endpoints.msw.ts
+index b28dbb7..34c9a9e 100644
+--- a/frontend/app/api/gen/endpoints.msw.ts
++++ b/frontend/app/api/gen/endpoints.msw.ts
+@@ -1597,6 +1597,20 @@ export const getOrganizationsMembersListResponseMock = (): MemberItem[] =>
+     user_id: faker.string.uuid(),
+   }))
+ 
++export const getOrganizationsMembersUpdateResponseMock = (
++  overrideResponse: Partial<Extract<MemberItem, object>> = {}
++): MemberItem => ({
++  display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
++  email: faker.helpers.arrayElement([
++    faker.string.alpha({ length: { min: 10, max: 20 } }),
++    null,
++  ]),
++  joined_at: faker.date.past().toISOString().slice(0, 19) + "Z",
++  role: faker.helpers.arrayElement(Object.values(Role)),
++  user_id: faker.string.uuid(),
++  ...overrideResponse,
++})
++
+ export const getUsersCurrentUserResponseMock = (
+   overrideResponse: Partial<Extract<AccountView, object>> = {}
+ ): AccountView => ({
+@@ -3504,6 +3518,27 @@ export const getInvitationsRevokeMockHandler = (
+   )
+ }
+ 
++export const getOrganizationsLeaveMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.post>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.post(
++    "*/api/v1/organizations/:organizationId/leave",
++    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 204 })
++    },
++    options
++  )
++}
++
+ export const getOrganizationsMembersListMockHandler = (
+   overrideResponse?:
+     | MemberItem[]
+@@ -3528,6 +3563,51 @@ export const getOrganizationsMembersListMockHandler = (
+   )
+ }
+ 
++export const getOrganizationsMembersRemoveMockHandler = (
++  overrideResponse?:
++    | void
++    | ((
++        info: Parameters<Parameters<typeof http.delete>[1]>[0]
++      ) => Promise<void> | void),
++  options?: RequestHandlerOptions
++) => {
++  return http.delete(
++    "*/api/v1/organizations/:organizationId/members/:userId",
++    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
++      if (typeof overrideResponse === "function") {
++        await overrideResponse(info)
++      }
++
++      return new HttpResponse(null, { status: 204 })
++    },
++    options
++  )
++}
++
++export const getOrganizationsMembersUpdateMockHandler = (
++  overrideResponse?:
++    | MemberItem
++    | ((
++        info: Parameters<Parameters<typeof http.patch>[1]>[0]
++      ) => Promise<MemberItem> | MemberItem),
++  options?: RequestHandlerOptions
++) => {
++  return http.patch(
++    "*/api/v1/organizations/:organizationId/members/:userId",
++    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
++      return HttpResponse.json(
++        overrideResponse !== undefined
++          ? typeof overrideResponse === "function"
++            ? await overrideResponse(info)
++            : overrideResponse
++          : getOrganizationsMembersUpdateResponseMock(),
++        { status: 200 }
++      )
++    },
++    options
++  )
++}
++
+ export const getUsersCurrentUserMockHandler = (
+   overrideResponse?:
+     | AccountView
+@@ -3655,7 +3735,10 @@ export const getViPharmindAPIMock = () => [
+   getInvitationsRejectMockHandler(),
+   getInvitationsResendMockHandler(),
+   getInvitationsRevokeMockHandler(),
++  getOrganizationsLeaveMockHandler(),
+   getOrganizationsMembersListMockHandler(),
++  getOrganizationsMembersRemoveMockHandler(),
++  getOrganizationsMembersUpdateMockHandler(),
+   getUsersCurrentUserMockHandler(),
+   getUsersPatchCurrentUserMockHandler(),
+ ]
+diff --git a/frontend/app/api/gen/endpoints.ts b/frontend/app/api/gen/endpoints.ts
+index 09c61f9..ca80c76 100644
+--- a/frontend/app/api/gen/endpoints.ts
++++ b/frontend/app/api/gen/endpoints.ts
+@@ -70,6 +70,7 @@ import type {
+   ListConversationsParams,
+   ListMessagesParams,
+   MemberItem,
++  MemberRole,
+   MessagePage,
+   OAuth2AuthorizeResponse,
+   OauthAssociateGoogleAuthorizeParams,
+@@ -12550,6 +12551,94 @@ export const useInvitationsRevoke = <TError = Problem, TContext = unknown>(
+   return useMutation(getInvitationsRevokeMutationOptions(options), queryClient)
+ }
+ 
++export const getOrganizationsLeaveUrl = (organizationId: string) => {
++  return `/api/v1/organizations/${organizationId}/leave`
++}
++
++/**
++ * @summary Organizations:Leave
++ */
++export const organizationsLeave = async (
++  organizationId: string,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  return fetcher<void>(getOrganizationsLeaveUrl(organizationId), {
++    ...options,
++    method: "POST",
++  })
++}
++
++export const getOrganizationsLeaveMutationKey = () =>
++  ["organizationsLeave"] as const
++
++export const getOrganizationsLeaveMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof organizationsLeave>>,
++    TError,
++    OrganizationsLeaveMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof organizationsLeave>>,
++  TError,
++  OrganizationsLeaveMutationVariables,
++  TContext
++> => {
++  const mutationKey = getOrganizationsLeaveMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof organizationsLeave>>,
++    OrganizationsLeaveMutationVariables
++  > = (props) => {
++    const { organizationId } = props ?? {}
++
++    return organizationsLeave(organizationId, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type OrganizationsLeaveMutationResult = NonNullable<
++  Awaited<ReturnType<typeof organizationsLeave>>
++>
++
++export type OrganizationsLeaveMutationError = Problem
++export type OrganizationsLeaveMutationVariables = { organizationId: string }
++
++/**
++ * @summary Organizations:Leave
++ */
++export const useOrganizationsLeave = <TError = Problem, TContext = unknown>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof organizationsLeave>>,
++      TError,
++      OrganizationsLeaveMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof organizationsLeave>>,
++  TError,
++  OrganizationsLeaveMutationVariables,
++  TContext
++> => {
++  return useMutation(getOrganizationsLeaveMutationOptions(options), queryClient)
++}
++
+ export const getOrganizationsMembersListUrl = (organizationId: string) => {
+   return `/api/v1/organizations/${organizationId}/members`
+ }
+@@ -12724,6 +12813,247 @@ export function useOrganizationsMembersList<
+   return withQueryKey(query, queryOptions.queryKey)
+ }
+ 
++export const getOrganizationsMembersRemoveUrl = (
++  organizationId: string,
++  userId: string
++) => {
++  return `/api/v1/organizations/${organizationId}/members/${userId}`
++}
++
++/**
++ * @summary Organizations:Members.Remove
++ */
++export const organizationsMembersRemove = async (
++  organizationId: string,
++  userId: string,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<void> => {
++  return fetcher<void>(
++    getOrganizationsMembersRemoveUrl(organizationId, userId),
++    {
++      ...options,
++      method: "DELETE",
++    }
++  )
++}
++
++export const getOrganizationsMembersRemoveMutationKey = () =>
++  ["organizationsMembersRemove"] as const
++
++export const getOrganizationsMembersRemoveMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof organizationsMembersRemove>>,
++    TError,
++    OrganizationsMembersRemoveMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof organizationsMembersRemove>>,
++  TError,
++  OrganizationsMembersRemoveMutationVariables,
++  TContext
++> => {
++  const mutationKey = getOrganizationsMembersRemoveMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof organizationsMembersRemove>>,
++    OrganizationsMembersRemoveMutationVariables
++  > = (props) => {
++    const { organizationId, userId } = props ?? {}
++
++    return organizationsMembersRemove(organizationId, userId, requestOptions)
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type OrganizationsMembersRemoveMutationResult = NonNullable<
++  Awaited<ReturnType<typeof organizationsMembersRemove>>
++>
++
++export type OrganizationsMembersRemoveMutationError = Problem
++export type OrganizationsMembersRemoveMutationVariables = {
++  organizationId: string
++  userId: string
++}
++
++/**
++ * @summary Organizations:Members.Remove
++ */
++export const useOrganizationsMembersRemove = <
++  TError = Problem,
++  TContext = unknown,
++>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof organizationsMembersRemove>>,
++      TError,
++      OrganizationsMembersRemoveMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof organizationsMembersRemove>>,
++  TError,
++  OrganizationsMembersRemoveMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getOrganizationsMembersRemoveMutationOptions(options),
++    queryClient
++  )
++}
++
++export const getOrganizationsMembersUpdateUrl = (
++  organizationId: string,
++  userId: string
++) => {
++  return `/api/v1/organizations/${organizationId}/members/${userId}`
++}
++
++/**
++ * @summary Organizations:Members.Update
++ */
++export const organizationsMembersUpdate = async (
++  organizationId: string,
++  userId: string,
++  memberRole: MemberRole,
++  options?: Parameters<typeof fetcher>[1]
++): Promise<MemberItem> => {
++  const getHeaders = (
++    h?: NonNullable<RequestInit["headers"]>
++  ): Record<string, string | readonly string[]> => {
++    if (!h) return {}
++    if (h instanceof Headers) return Object.fromEntries(h.entries())
++    if (Symbol.iterator in h) {
++      return Object.fromEntries(
++        Array.from(
++          h as Iterable<Iterable<string>>,
++          (entry) => Array.from(entry) as [string, string]
++        )
++      )
++    }
++    const headers: Record<string, string | readonly string[]> = {}
++    for (const [name, value] of Object.entries<
++      string | readonly string[] | undefined
++    >(h)) {
++      if (value !== undefined) headers[name] = value
++    }
++    return headers
++  }
++  return fetcher<MemberItem>(
++    getOrganizationsMembersUpdateUrl(organizationId, userId),
++    {
++      ...options,
++      method: "PATCH",
++      headers: {
++        "Content-Type": "application/json",
++        ...getHeaders(options?.headers),
++      },
++      body: JSON.stringify(memberRole),
++    }
++  )
++}
++
++export const getOrganizationsMembersUpdateMutationKey = () =>
++  ["organizationsMembersUpdate"] as const
++
++export const getOrganizationsMembersUpdateMutationOptions = <
++  TError = Problem,
++  TContext = unknown,
++>(options?: {
++  mutation?: UseMutationOptions<
++    Awaited<ReturnType<typeof organizationsMembersUpdate>>,
++    TError,
++    OrganizationsMembersUpdateMutationVariables,
++    TContext
++  >
++  request?: SecondParameter<typeof fetcher>
++}): UseMutationOptions<
++  Awaited<ReturnType<typeof organizationsMembersUpdate>>,
++  TError,
++  OrganizationsMembersUpdateMutationVariables,
++  TContext
++> => {
++  const mutationKey = getOrganizationsMembersUpdateMutationKey()
++  const { mutation: mutationOptions, request: requestOptions } = options
++    ? options.mutation &&
++      "mutationKey" in options.mutation &&
++      options.mutation.mutationKey
++      ? options
++      : { ...options, mutation: { ...options.mutation, mutationKey } }
++    : { mutation: { mutationKey }, request: undefined }
++
++  const mutationFn: MutationFunction<
++    Awaited<ReturnType<typeof organizationsMembersUpdate>>,
++    OrganizationsMembersUpdateMutationVariables
++  > = (props) => {
++    const { organizationId, userId, data } = props ?? {}
++
++    return organizationsMembersUpdate(
++      organizationId,
++      userId,
++      data,
++      requestOptions
++    )
++  }
++
++  return { mutationFn, ...mutationOptions }
++}
++
++export type OrganizationsMembersUpdateMutationResult = NonNullable<
++  Awaited<ReturnType<typeof organizationsMembersUpdate>>
++>
++export type OrganizationsMembersUpdateMutationBody = MemberRole
++export type OrganizationsMembersUpdateMutationError = Problem
++export type OrganizationsMembersUpdateMutationVariables = {
++  organizationId: string
++  userId: string
++  data: MemberRole
++}
++
++/**
++ * @summary Organizations:Members.Update
++ */
++export const useOrganizationsMembersUpdate = <
++  TError = Problem,
++  TContext = unknown,
++>(
++  options?: {
++    mutation?: UseMutationOptions<
++      Awaited<ReturnType<typeof organizationsMembersUpdate>>,
++      TError,
++      OrganizationsMembersUpdateMutationVariables,
++      TContext
++    >
++    request?: SecondParameter<typeof fetcher>
++  },
++  queryClient?: QueryClient
++): UseMutationResult<
++  Awaited<ReturnType<typeof organizationsMembersUpdate>>,
++  TError,
++  OrganizationsMembersUpdateMutationVariables,
++  TContext
++> => {
++  return useMutation(
++    getOrganizationsMembersUpdateMutationOptions(options),
++    queryClient
++  )
++}
++
+ export const getUsersCurrentUserUrl = () => {
+   return `/api/v1/users/me`
+ }
+diff --git a/frontend/app/api/gen/schemas/auditAction.ts b/frontend/app/api/gen/schemas/auditAction.ts
+index 74062f6..553bb4e 100644
+--- a/frontend/app/api/gen/schemas/auditAction.ts
++++ b/frontend/app/api/gen/schemas/auditAction.ts
+@@ -15,6 +15,9 @@ export const AuditAction = {
+   organizationrenamed: "organization.renamed",
+   organizationdeleted: "organization.deleted",
+   memberjoined: "member.joined",
++  memberrole_changed: "member.role_changed",
++  memberremoved: "member.removed",
++  memberleft: "member.left",
+   invitationcreated: "invitation.created",
+   invitationapproved: "invitation.approved",
+   invitationrejected: "invitation.rejected",
+diff --git a/frontend/app/api/gen/schemas/index.ts b/frontend/app/api/gen/schemas/index.ts
+index 0c63ab0..b495035 100644
+--- a/frontend/app/api/gen/schemas/index.ts
++++ b/frontend/app/api/gen/schemas/index.ts
+@@ -66,6 +66,7 @@ export * from "./jobView"
+ export * from "./listConversationsParams"
+ export * from "./listMessagesParams"
+ export * from "./memberItem"
++export * from "./memberRole"
+ export * from "./membershipView"
+ export * from "./messageFeedback"
+ export * from "./messageMetadata"
+diff --git a/frontend/app/api/gen/schemas/memberRole.ts b/frontend/app/api/gen/schemas/memberRole.ts
+new file mode 100644
+index 0000000..94bba6f
+--- /dev/null
++++ b/frontend/app/api/gen/schemas/memberRole.ts
+@@ -0,0 +1,11 @@
++/**
++ * Generated by orval 🍺
++ * Do not edit manually.
++ * ViPharmind API
++ * OpenAPI spec version: 0.1.0
++ */
++import type { Role } from "./role"
++
++export interface MemberRole {
++  role: Role
++}
+diff --git a/frontend/app/api/gen/zod.ts b/frontend/app/api/gen/zod.ts
+index 2c14401..5187e60 100644
+--- a/frontend/app/api/gen/zod.ts
++++ b/frontend/app/api/gen/zod.ts
+@@ -36,6 +36,9 @@ export const AuditMineResponse = zod
+               "organization.renamed",
+               "organization.deleted",
+               "member.joined",
++              "member.role_changed",
++              "member.removed",
++              "member.left",
+               "invitation.created",
+               "invitation.approved",
+               "invitation.rejected",
+@@ -348,6 +351,9 @@ export const AdminAuditResponse = zod
+               "organization.renamed",
+               "organization.deleted",
+               "member.joined",
++              "member.role_changed",
++              "member.removed",
++              "member.left",
+               "invitation.created",
+               "invitation.approved",
+               "invitation.rejected",
+@@ -2436,6 +2442,9 @@ export const AuditOrganizationResponse = zod
+               "organization.renamed",
+               "organization.deleted",
+               "member.joined",
++              "member.role_changed",
++              "member.removed",
++              "member.left",
+               "invitation.created",
+               "invitation.approved",
+               "invitation.rejected",
+@@ -2730,6 +2739,15 @@ export const InvitationsRevokeResponse = zod
+     "An invitation as the organization sees it; `status` accounts for expiry."
+   )
+ 
++/**
++ * @summary Organizations:Leave
++ */
++export const OrganizationsLeaveParams = zod.object({
++  organization_id: zod.uuid(),
++})
++
++export const OrganizationsLeaveResponse = zod.void()
++
+ /**
+  * @summary Organizations:Members.List
+  */
+@@ -2754,6 +2772,46 @@ export const OrganizationsMembersListResponse = zod.array(
+   OrganizationsMembersListResponseItem
+ )
+ 
++/**
++ * @summary Organizations:Members.Remove
++ */
++export const OrganizationsMembersRemoveParams = zod.object({
++  organization_id: zod.uuid(),
++  user_id: zod.uuid(),
++})
++
++export const OrganizationsMembersRemoveResponse = zod.void()
++
++/**
++ * @summary Organizations:Members.Update
++ */
++export const OrganizationsMembersUpdateParams = zod.object({
++  organization_id: zod.uuid(),
++  user_id: zod.uuid(),
++})
++
++export const OrganizationsMembersUpdateBody = zod.object({
++  role: zod
++    .enum(["owner", "editor", "member"])
++    .describe(
++      "A member's role in an organization; ROLE_RANK orders member < editor < owner."
++    ),
++})
++
++export const OrganizationsMembersUpdateResponse = zod
++  .object({
++    display_name: zod.string(),
++    email: zod.union([zod.string(), zod.null()]),
++    joined_at: zod.iso.datetime({ offset: true }),
++    role: zod
++      .enum(["owner", "editor", "member"])
++      .describe(
++        "A member's role in an organization; ROLE_RANK orders member < editor < owner."
++      ),
++    user_id: zod.uuid(),
++  })
++  .describe("One member of an organization.")
++
+ /**
+  * @summary Users:Current User
+  */
+diff --git a/frontend/app/features/audit/lib/describe-event.ts b/frontend/app/features/audit/lib/describe-event.ts
+index d389c2d..8edfb0d 100644
+--- a/frontend/app/features/audit/lib/describe-event.ts
++++ b/frontend/app/features/audit/lib/describe-event.ts
+@@ -41,6 +41,7 @@ export function describeEvent(
+     name: text(details.name),
+     title: text(details.title),
+     email: text(details.email),
++    subject: event.subject_name || t("actor.unknown"),
+     document: text(details.document),
+     release: text(details.release),
+     role: label(details.role),
+diff --git a/frontend/app/features/organizations/components/MembersTab.tsx b/frontend/app/features/organizations/components/MembersTab.tsx
+index 92ce199..9861f60 100644
+--- a/frontend/app/features/organizations/components/MembersTab.tsx
++++ b/frontend/app/features/organizations/components/MembersTab.tsx
+@@ -1,7 +1,29 @@
++import { useQueryClient } from "@tanstack/react-query"
++import { useState } from "react"
+ import { useTranslation } from "react-i18next"
++import { useNavigate } from "react-router"
+ 
+-import { useOrganizationsMembersList } from "~/api/gen/endpoints"
+-import type { MemberItem } from "~/api/gen/schemas"
++import {
++  getOrganizationsGetQueryKey,
++  getOrganizationsListQueryKey,
++  getOrganizationsMembersListQueryKey,
++  useOrganizationsLeave,
++  useOrganizationsMembersList,
++  useOrganizationsMembersRemove,
++  useOrganizationsMembersUpdate,
++} from "~/api/gen/endpoints"
++import type { MemberItem, Role } from "~/api/gen/schemas"
++import {
++  AlertDialog,
++  AlertDialogCancel,
++  AlertDialogContent,
++  AlertDialogDescription,
++  AlertDialogFooter,
++  AlertDialogHeader,
++  AlertDialogTitle,
++} from "~/components/ui/alert-dialog"
++import { Button } from "~/components/ui/button"
++import { NativeSelect, NativeSelectOption } from "~/components/ui/native-select"
+ import { Spinner } from "~/components/ui/spinner"
+ import {
+   Table,
+@@ -11,55 +33,234 @@ import {
+   TableHeader,
+   TableRow,
+ } from "~/components/ui/table"
++import { toast } from "~/components/ui/toast"
++import { apiErrorMessage } from "~/i18n/error-message"
+ 
+-/** One member row with the member's role. */
+-function MemberRow({ member, isMe }: { member: MemberItem; isMe: boolean }) {
+-  const { t } = useTranslation("organizations")
+-  const name = member.display_name || member.email || member.user_id
+-  return (
+-    <TableRow>
+-      <TableCell>
+-        {name}
+-        {isMe ? ` (${t("members.you")})` : ""}
+-      </TableCell>
+-      <TableCell>{member.email ?? ""}</TableCell>
+-      <TableCell>{t(`role.${member.role}`)}</TableCell>
+-    </TableRow>
+-  )
+-}
++import { type Viewer, atLeast } from "../lib/roles"
++
++const ROLES: Role[] = ["owner", "editor", "member"]
++
++type Pending = { kind: "remove"; member: MemberItem } | { kind: "leave" } | null
+ 
+-/** The organization's members with their roles. */
+ export function MembersTab({
+   organizationId,
++  organizationName,
++  viewer,
+   currentUserId,
+ }: {
+   organizationId: string
++  organizationName: string
++  viewer: Viewer
+   currentUserId: string
+ }) {
+   const { t } = useTranslation("organizations")
++  const { t: tErrors } = useTranslation("errors")
++  const navigate = useNavigate()
++  const queryClient = useQueryClient()
+   const members = useOrganizationsMembersList(organizationId)
++  const update = useOrganizationsMembersUpdate()
++  const remove = useOrganizationsMembersRemove()
++  const leave = useOrganizationsLeave()
++  const [pending, setPending] = useState<Pending>(null)
++  const canManage = atLeast(viewer, "owner")
++  const isMember = viewer.role !== null
+ 
+   if (members.data === undefined) {
+     return <Spinner />
+   }
++  const fail = (error: unknown) =>
++    toast.add({ type: "error", title: apiErrorMessage(error, tErrors) })
++  const refresh = async () => {
++    await Promise.all([
++      queryClient.invalidateQueries({
++        queryKey: getOrganizationsMembersListQueryKey(organizationId),
++      }),
++      queryClient.invalidateQueries({
++        queryKey: getOrganizationsGetQueryKey(organizationId),
++      }),
++    ])
++  }
++  const changeRole = (member: MemberItem, role: Role) => {
++    if (role === member.role) {
++      return
++    }
++    update.mutate(
++      { organizationId, userId: member.user_id, data: { role } },
++      {
++        onSuccess: async () => {
++          await refresh()
++          toast.add({ type: "success", title: t("members.roleChanged") })
++        },
++        // A refused change leaves the list showing the stored role.
++        onError: (error) => {
++          fail(error)
++          void refresh()
++        },
++      }
++    )
++  }
++  const confirm = () => {
++    if (pending === null) {
++      return
++    }
++    if (pending.kind === "leave") {
++      leave.mutate(
++        { organizationId },
++        {
++          onSuccess: async () => {
++            setPending(null)
++            await queryClient.invalidateQueries({
++              queryKey: getOrganizationsListQueryKey(),
++            })
++            await navigate("/organizations", { replace: true })
++          },
++          onError: (error) => {
++            setPending(null)
++            fail(error)
++          },
++        }
++      )
++      return
++    }
++    remove.mutate(
++      { organizationId, userId: pending.member.user_id },
++      {
++        onSuccess: async () => {
++          setPending(null)
++          await refresh()
++          toast.add({ type: "success", title: t("members.removed") })
++        },
++        onError: (error) => {
++          setPending(null)
++          fail(error)
++          void refresh()
++        },
++      }
++    )
++  }
++  const nameOf = (member: MemberItem) =>
++    member.display_name || member.email || member.user_id
++
+   return (
+-    <Table>
+-      <TableHeader>
+-        <TableRow>
+-          <TableHead>{t("members.name")}</TableHead>
+-          <TableHead>{t("members.email")}</TableHead>
+-          <TableHead>{t("members.role")}</TableHead>
+-        </TableRow>
+-      </TableHeader>
+-      <TableBody>
+-        {members.data.map((member) => (
+-          <MemberRow
+-            key={member.user_id}
+-            member={member}
+-            isMe={member.user_id === currentUserId}
+-          />
+-        ))}
+-      </TableBody>
+-    </Table>
++    <>
++      <Table>
++        <TableHeader>
++          <TableRow>
++            <TableHead>{t("members.name")}</TableHead>
++            <TableHead>{t("members.email")}</TableHead>
++            <TableHead>{t("members.role")}</TableHead>
++            {canManage ? (
++              <TableHead>
++                <span className="sr-only">{t("members.actions")}</span>
++              </TableHead>
++            ) : null}
++          </TableRow>
++        </TableHeader>
++        <TableBody>
++          {members.data.map((member) => {
++            const name = nameOf(member)
++            const isMe = member.user_id === currentUserId
++            return (
++              <TableRow key={member.user_id}>
++                <TableCell>
++                  {name}
++                  {isMe ? ` (${t("members.you")})` : ""}
++                </TableCell>
++                <TableCell>{member.email ?? ""}</TableCell>
++                <TableCell>
++                  {canManage ? (
++                    <NativeSelect
++                      size="sm"
++                      aria-label={t("members.roleFor", { name })}
++                      value={member.role}
++                      disabled={update.isPending}
++                      onChange={(event) => {
++                        const role = ROLES.find((r) => r === event.target.value)
++                        if (role !== undefined) {
++                          changeRole(member, role)
++                        }
++                      }}
++                    >
++                      {ROLES.map((role) => (
++                        <NativeSelectOption key={role} value={role}>
++                          {t(`role.${role}`)}
++                        </NativeSelectOption>
++                      ))}
++                    </NativeSelect>
++                  ) : (
++                    t(`role.${member.role}`)
++                  )}
++                </TableCell>
++                {canManage ? (
++                  <TableCell className="text-right">
++                    {!isMe ? (
++                      <Button
++                        size="sm"
++                        variant="destructive"
++                        onClick={() => setPending({ kind: "remove", member })}
++                      >
++                        {t("members.remove")}
++                      </Button>
++                    ) : null}
++                  </TableCell>
++                ) : null}
++              </TableRow>
++            )
++          })}
++        </TableBody>
++      </Table>
++      {isMember ? (
++        <div className="mt-4 flex justify-end">
++          <Button
++            variant="outline"
++            onClick={() => setPending({ kind: "leave" })}
++          >
++            {t("members.leave")}
++          </Button>
++        </div>
++      ) : null}
++      <AlertDialog
++        open={pending !== null}
++        onOpenChange={(open) => {
++          if (!open) {
++            setPending(null)
++          }
++        }}
++      >
++        <AlertDialogContent>
++          <AlertDialogHeader>
++            <AlertDialogTitle>
++              {pending?.kind === "remove"
++                ? t("members.removeDialog.title", {
++                    name: nameOf(pending.member),
++                  })
++                : t("members.leaveDialog.title")}
++            </AlertDialogTitle>
++            <AlertDialogDescription>
++              {pending?.kind === "remove"
++                ? t("members.removeDialog.description", {
++                    name: nameOf(pending.member),
++                    org: organizationName,
++                  })
++                : t("members.leaveDialog.description", {
++                    name: organizationName,
++                  })}
++            </AlertDialogDescription>
++          </AlertDialogHeader>
++          <AlertDialogFooter>
++            <AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
++            <Button
++              variant="destructive"
++              disabled={remove.isPending || leave.isPending}
++              onClick={confirm}
++            >
++              {pending?.kind === "remove"
++                ? t("members.removeDialog.confirm")
++                : t("members.leaveDialog.confirm")}
++            </Button>
++          </AlertDialogFooter>
++        </AlertDialogContent>
++      </AlertDialog>
++    </>
+   )
+ }
+diff --git a/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx b/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx
+index dd0017a..da82fe8 100644
+--- a/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx
++++ b/frontend/app/features/organizations/components/OrganizationPage.browser.test.tsx
+@@ -184,6 +184,91 @@ describe("OrganizationPage invitations", () => {
+     await expect.poll(() => approved).toBe(1)
+     await expectInvitationsReloaded()
+   })
++
++  test("only members who are not owners get no role select or remove button", async () => {
++    serve("editor")
++    await open()
++    await expect.element(page.getByText("Bình")).toBeVisible()
++    await expect
++      .element(page.getByRole("combobox", { name: "Vai trò của Bình" }))
++      .not.toBeInTheDocument()
++    await expect
++      .element(page.getByRole("button", { name: "Xoá khỏi tổ chức" }))
++      .not.toBeInTheDocument()
++    await expect
++      .element(page.getByRole("button", { name: "Rời tổ chức" }))
++      .toBeVisible()
++  })
++
++  test("an owner changes a role and removes a member after confirming", async () => {
++    serve("owner")
++    const changed: unknown[] = []
++    let removed = 0
++    worker.use(
++      http.patch(
++        `*/api/v1/organizations/${ORG}/members/${OTHER}`,
++        async ({ request }) => {
++          changed.push(await request.json())
++          return HttpResponse.json({
++            user_id: OTHER,
++            display_name: "Bình",
++            email: "b@example.com",
++            role: "editor",
++            joined_at: "2026-10-11T10:00:00Z",
++          })
++        }
++      ),
++      http.delete(`*/api/v1/organizations/${ORG}/members/${OTHER}`, () => {
++        removed += 1
++        return new HttpResponse(null, { status: 204 })
++      })
++    )
++    await open()
++    await page
++      .getByRole("combobox", { name: "Vai trò của Bình" })
++      .selectOptions("editor")
++    await expect.poll(() => changed).toEqual([{ role: "editor" }])
++    await expect.poll(() => served.members).toBe(2)
++
++    await page.getByRole("button", { name: "Xoá khỏi tổ chức" }).click()
++    await expect
++      .element(
++        page.getByText("sẽ mất quyền truy cập tổ chức", { exact: false })
++      )
++      .toBeVisible()
++    expect(removed).toBe(0)
++    await page.getByRole("button", { name: "Xoá thành viên" }).click()
++    await expect.poll(() => removed).toBe(1)
++    await expect.poll(() => served.members).toBe(3)
++  })
++
++  test("the last owner is told to hand over ownership", async () => {
++    serve("owner")
++    worker.use(
++      http.post(`*/api/v1/organizations/${ORG}/leave`, () =>
++        HttpResponse.json(
++          {
++            type: "about:blank",
++            title: "Conflict",
++            status: 409,
++            code: "LAST_OWNER",
++          },
++          {
++            status: 409,
++            headers: { "Content-Type": "application/problem+json" },
++          }
++        )
++      )
++    )
++    await open()
++    await page.getByRole("button", { name: "Rời tổ chức" }).click()
++    await page.getByRole("button", { name: "Rời tổ chức" }).last().click()
++    await expect
++      .element(
++        page.getByText("Tổ chức cần ít nhất một chủ sở hữu", { exact: false })
++      )
++      .toBeVisible()
++  })
+ })
+ 
+ function problem({ status, code }: { status: number; code: string }) {
+diff --git a/frontend/app/features/organizations/components/OrganizationPage.tsx b/frontend/app/features/organizations/components/OrganizationPage.tsx
+index dc64f75..9ee0b21 100644
+--- a/frontend/app/features/organizations/components/OrganizationPage.tsx
++++ b/frontend/app/features/organizations/components/OrganizationPage.tsx
+@@ -146,11 +146,13 @@ function OrganizationHeader({
+ /** The members, invitations, collections and (for editors) audit tabs; a tab is a URL. */
+ function OrganizationTabs({
+   organizationId,
++  organizationName,
+   viewer,
+   currentUserId,
+   tab,
+ }: {
+   organizationId: string
++  organizationName: string
+   viewer: Viewer
+   currentUserId: string
+   tab: string | undefined
+@@ -178,6 +180,8 @@ function OrganizationTabs({
+       <TabsContent value="members">
+         <MembersTab
+           organizationId={organizationId}
++          organizationName={organizationName}
++          viewer={viewer}
+           currentUserId={currentUserId}
+         />
+       </TabsContent>
+@@ -330,6 +334,7 @@ export function OrganizationPage({
+       />
+       <OrganizationTabs
+         organizationId={organizationId}
++        organizationName={org.name}
+         viewer={viewer}
+         currentUserId={user.data.id}
+         tab={tab}
+diff --git a/frontend/app/i18n/resources/en/audit.json b/frontend/app/i18n/resources/en/audit.json
+index d16d894..0b4fde1 100644
+--- a/frontend/app/i18n/resources/en/audit.json
++++ b/frontend/app/i18n/resources/en/audit.json
+@@ -20,7 +20,10 @@
+       "deleted": "{{actor}} deleted the organization {{name}}"
+     },
+     "member": {
+-      "joined": "{{actor}} joined as {{role}}"
++      "joined": "{{actor}} joined as {{role}}",
++      "role_changed": "{{actor}} changed the role of {{subject}} from {{from}} to {{to}}",
++      "removed": "{{actor}} removed {{subject}} ({{role}}) from the organization",
++      "left": "{{actor}} left the organization (was {{role}})"
+     },
+     "invitation": {
+       "created": "{{actor}} invited {{email}} as {{role}}",
+diff --git a/frontend/app/i18n/resources/en/errors.json b/frontend/app/i18n/resources/en/errors.json
+index d4b6206..7a07910 100644
+--- a/frontend/app/i18n/resources/en/errors.json
++++ b/frontend/app/i18n/resources/en/errors.json
+@@ -49,5 +49,7 @@
+   "QUOTA_EXCEEDED": "You have used up your quota.",
+   "PUBLISH_IN_PROGRESS": "The collection is already being published.",
+   "PHONE_SIGN_IN_DISABLED": "Phone sign-in is turned off.",
+-  "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later."
++  "BACKEND_UNAVAILABLE": "The server is temporarily unavailable. Please try again later.",
++  "LAST_OWNER": "The organization needs at least one owner. Make someone else an owner first.",
++  "MEMBER_NOT_FOUND": "This member was not found in the organization."
+ }
+diff --git a/frontend/app/i18n/resources/en/organizations.json b/frontend/app/i18n/resources/en/organizations.json
+index a63bc62..1285e04 100644
+--- a/frontend/app/i18n/resources/en/organizations.json
++++ b/frontend/app/i18n/resources/en/organizations.json
+@@ -39,7 +39,23 @@
+     "name": "Name",
+     "email": "Email",
+     "role": "Role",
+-    "you": "you"
++    "you": "you",
++    "roleFor": "Role of {{name}}",
++    "remove": "Remove from organization",
++    "leave": "Leave organization",
++    "actions": "Actions",
++    "roleChanged": "Role updated.",
++    "removed": "Member removed.",
++    "leaveDialog": {
++      "title": "Leave the organization?",
++      "description": "You will lose access to {{name}} and its collections.",
++      "confirm": "Leave"
++    },
++    "removeDialog": {
++      "title": "Remove {{name}} from the organization?",
++      "description": "{{name}} will lose access to {{org}} and its collections.",
++      "confirm": "Remove member"
++    }
+   },
+   "invitations": {
+     "empty": "No invitations yet.",
+diff --git a/frontend/app/i18n/resources/vi/audit.json b/frontend/app/i18n/resources/vi/audit.json
+index 7aa75e5..a48e372 100644
+--- a/frontend/app/i18n/resources/vi/audit.json
++++ b/frontend/app/i18n/resources/vi/audit.json
+@@ -20,7 +20,10 @@
+       "deleted": "{{actor}} đã xoá tổ chức {{name}}"
+     },
+     "member": {
+-      "joined": "{{actor}} đã tham gia với vai trò {{role}}"
++      "joined": "{{actor}} đã tham gia với vai trò {{role}}",
++      "role_changed": "{{actor}} đã đổi vai trò của {{subject}} từ {{from}} sang {{to}}",
++      "removed": "{{actor}} đã xoá {{subject}} (vai trò {{role}}) khỏi tổ chức",
++      "left": "{{actor}} đã rời tổ chức (vai trò {{role}})"
+     },
+     "invitation": {
+       "created": "{{actor}} đã mời {{email}} với vai trò {{role}}",
+diff --git a/frontend/app/i18n/resources/vi/errors.json b/frontend/app/i18n/resources/vi/errors.json
+index ae7d67e..fb39684 100644
+--- a/frontend/app/i18n/resources/vi/errors.json
++++ b/frontend/app/i18n/resources/vi/errors.json
+@@ -49,5 +49,7 @@
+   "QUOTA_EXCEEDED": "Bạn đã dùng hết hạn mức.",
+   "PUBLISH_IN_PROGRESS": "Bộ tài liệu đang được xuất bản.",
+   "PHONE_SIGN_IN_DISABLED": "Đăng nhập bằng số điện thoại đang tắt.",
+-  "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau."
++  "BACKEND_UNAVAILABLE": "Máy chủ đang tạm ngừng. Vui lòng thử lại sau.",
++  "LAST_OWNER": "Tổ chức cần ít nhất một chủ sở hữu. Hãy giao quyền chủ sở hữu cho người khác trước.",
++  "MEMBER_NOT_FOUND": "Không tìm thấy thành viên này trong tổ chức."
+ }
+diff --git a/frontend/app/i18n/resources/vi/organizations.json b/frontend/app/i18n/resources/vi/organizations.json
+index d98dc3a..763233a 100644
+--- a/frontend/app/i18n/resources/vi/organizations.json
++++ b/frontend/app/i18n/resources/vi/organizations.json
+@@ -39,7 +39,23 @@
+     "name": "Tên",
+     "email": "Email",
+     "role": "Vai trò",
+-    "you": "bạn"
++    "you": "bạn",
++    "roleFor": "Vai trò của {{name}}",
++    "remove": "Xoá khỏi tổ chức",
++    "leave": "Rời tổ chức",
++    "actions": "Thao tác",
++    "roleChanged": "Đã đổi vai trò.",
++    "removed": "Đã xoá thành viên.",
++    "leaveDialog": {
++      "title": "Rời tổ chức?",
++      "description": "Bạn sẽ không còn truy cập được tổ chức {{name}} và các bộ tài liệu của tổ chức.",
++      "confirm": "Rời tổ chức"
++    },
++    "removeDialog": {
++      "title": "Xoá {{name}} khỏi tổ chức?",
++      "description": "{{name}} sẽ mất quyền truy cập tổ chức {{org}} và các bộ tài liệu của tổ chức.",
++      "confirm": "Xoá thành viên"
++    }
+   },
+   "invitations": {
+     "empty": "Chưa có lời mời nào.",
+diff --git a/frontend/openapi.json b/frontend/openapi.json
+index c08cd58..d4823a9 100644
+--- a/frontend/openapi.json
++++ b/frontend/openapi.json
+@@ -309,6 +309,9 @@
+           "organization.renamed",
+           "organization.deleted",
+           "member.joined",
++          "member.role_changed",
++          "member.removed",
++          "member.left",
+           "invitation.created",
+           "invitation.approved",
+           "invitation.rejected",
+@@ -1902,6 +1905,18 @@
+         "title": "MemberItem",
+         "type": "object"
+       },
++      "MemberRole": {
++        "properties": {
++          "role": {
++            "$ref": "#/components/schemas/Role"
++          }
++        },
++        "required": [
++          "role"
++        ],
++        "title": "MemberRole",
++        "type": "object"
++      },
+       "MembershipView": {
+         "description": "One organization the user belongs to, with their role in it.",
+         "properties": {
+@@ -9205,6 +9220,87 @@
+         ]
+       }
+     },
++    "/api/v1/organizations/{organization_id}/leave": {
++      "post": {
++        "operationId": "organizations:leave",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "organization_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "Organization Id",
++              "type": "string"
++            }
++          }
++        ],
++        "responses": {
++          "204": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Organizations:Leave",
++        "tags": [
++          "organizations"
++        ]
++      }
++    },
+     "/api/v1/organizations/{organization_id}/members": {
+       "get": {
+         "operationId": "organizations:members.list",
+@@ -9287,6 +9383,203 @@
+         ]
+       }
+     },
++    "/api/v1/organizations/{organization_id}/members/{user_id}": {
++      "delete": {
++        "operationId": "organizations:members.remove",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "organization_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "Organization Id",
++              "type": "string"
++            }
++          },
++          {
++            "in": "path",
++            "name": "user_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "User Id",
++              "type": "string"
++            }
++          }
++        ],
++        "responses": {
++          "204": {
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Organizations:Members.Remove",
++        "tags": [
++          "organizations"
++        ]
++      },
++      "patch": {
++        "operationId": "organizations:members.update",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "organization_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "Organization Id",
++              "type": "string"
++            }
++          },
++          {
++            "in": "path",
++            "name": "user_id",
++            "required": true,
++            "schema": {
++              "format": "uuid",
++              "title": "User Id",
++              "type": "string"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/MemberRole"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/MemberItem"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "401": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unauthorized"
++          },
++          "403": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Forbidden"
++          },
++          "404": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Not Found"
++          },
++          "409": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Conflict"
++          },
++          "422": {
++            "content": {
++              "application/problem+json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Problem"
++                }
++              }
++            },
++            "description": "Unprocessable Entity"
++          }
++        },
++        "security": [
++          {
++            "APIKeyCookie": []
++          }
++        ],
++        "summary": "Organizations:Members.Update",
++        "tags": [
++          "organizations"
++        ]
++      }
++    },
+     "/api/v1/users/me": {
+       "get": {
+         "operationId": "users:current_user",

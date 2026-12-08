@@ -1,0 +1,684 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "81b5ceae3c938182be2a3fbed6dd9bdec4d000c36e6deecd6dafac4df1cac1ee",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "switch-to-english-immediately": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator was signed in and loaded /settings. The page rendered in Vietnamese (heading \"Cài đặt\"; cards \"Hồ sơ\", \"Tài khoản\", \"Phiên đăng nhập\", \"Đổi mật khẩu\", \"Giao diện\"). The run log shows \"text=English 0\" and \"[value=en] 0\": there is no language selector or English option on the page. The text \"Settings\" does not appear in page_v1.txt or page_reload_v1.txt. So the user cannot switch the settings page to English, and the assertion that \"Settings\" is shown does not hold."
+        },
+        "language-persists-after-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings and checked both the page and the account menu for a language control. The settings page shows Vietnamese cards (Hồ sơ, Tài khoản, Phiên đăng nhập, Đổi mật khẩu, Giao diện: Sáng/Tối/Theo hệ thống). The account menu shows only 'Cài đặt, Đăng xuất', and the log records 'language controls: []'. So the app offers no way to choose English. After reload the heading was still 'Cài đặt' and no 'Settings' title appeared. The app has no such control, and the Settings title is not in English after reload, so the assertion does not hold."
+        },
+        "switch-back-to-vietnamese": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings and found no language control: \"controls: combobox=0, select=0\", \"English text present: False ; 'Tiếng Việt' present: False\", and the Giao diện card has only \"Sáng / Tối / Theo hệ thống\". So English could not be chosen in Settings and Tiếng Việt could not be chosen back. 'Cài đặt' is on the page, but only because the page was always Vietnamese, not because the user switched back from English. The app has no such control, so the action and its expected outcome cannot happen."
+        },
+        "language-on-other-pages": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's /settings page, and its controls list no language selector (\"elements with text 'English': 0\"; controls: Lưu, Đổi email, Thêm số điện thoại, Đăng xuất, ...). The page is entirely Vietnamese. On /chat the sidebar shows \"Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cuộc trò chuyện, Cài đặt\" and no \"Sign out\" appears anywhere. The English option does not exist and the English sign-out text is not shown, so the assertion does not hold."
+        },
+        "language-on-login-page": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator registered, verified and opened /settings. The settings page and the account menu (items 'Cài đặt', 'Đăng xuất') had no language selector: 'language controls: []'. So English could not be chosen. The anonymous /login page then showed Vietnamese text ('Đăng nhập', 'Quên mật khẩu?', 'Chưa có tài khoản? Đăng ký'), not English. The app has no control for the action, and the login page is not in English, so the assertion does not hold."
+        },
+        "language-after-login-again": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: registration/verification already signed the browser in, so the login form was not shown in v1\n--- script_v1.py\n+++ script_v2.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:36415\"\n d=\"/var/tmp/b3/calibration/grading/0a3b9b982234/tester-retry/language-after-login-again/\"\n em=f\"qa-{uuid.uuid4().hex[:8]}@example.com\";pw=\"qa-mat-khau-12345\"\n-out=open(d+\"page_v1.txt\",\"w\")\n+out=open(d+\"page_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(map(str,a));print(s);out.write(s+\"\\n\")\n with sync_playwright() as p:\n@@ -20,10 +20,9 @@\n         pg.locator(\"input[type=password]\").first.fill(pw)\n         pg.locator(\"button[type=submit]\").first.click();pg.wait_for_timeout(2500)\n         log(\"after login url\",pg.url)\n-    login()\n     pg.goto(B+\"/settings\");pg.wait_for_load_state(\"networkidle\")\n     log(\"SETTINGS 1:\\n\",pg.inner_text(\"body\"))\n-    pg.screenshot(path=d+\"shot_settings1_v1.png\",full_page=True)\n+    pg.screenshot(path=d+\"shot_settings1_v2.png\",full_page=True)\n     # choose English: look for control\n     el=pg.get_by_text(\"English\")\n     log(\"English elements in settings:\",el.count())\n@@ -36,10 +35,10 @@\n     # logout\n     pg.get_by_role(\"button\",name=\"Đăng xuất\").or_(pg.get_by_role(\"button\",name=\"Log out\")).or_(pg.get_by_role(\"button\",name=\"Sign out\")).first.click() if False else None\n     btns=pg.locator(\"button\").all_inner_texts();log(\"buttons:\",btns)\n-    pg.screenshot(path=d+\"shot_settings2_v1.png\",full_page=True)\n+    pg.screenshot(path=d+\"shot_settings2_v2.png\",full_page=True)\n     r=c.request.post(B+\"/api/v1/auth/cookie/logout\",headers={\"x-csrftoken\":next(k[\"value\"] for k in c.cookies() if k[\"name\"]==\"csrftoken\")});log(\"logout\",r.status)\n     login()\n     pg.goto(B+\"/settings\");pg.wait_for_load_state(\"networkidle\")\n     log(\"SETTINGS after relogin:\\n\",pg.inner_text(\"body\"))\n-    pg.screenshot(path=d+\"shot_v1.png\",full_page=True)\n+    pg.screenshot(path=d+\"shot_v2.png\",full_page=True)\n     pg.reload();pg.wait_for_load_state(\"networkidle\");log(\"RELOAD:\\n\",pg.inner_text(\"body\"))\n"
+          ],
+          "reasoning": "The operator performed the full flow against the app. They registered and verified (\"register 201, verify 204\"), then opened /settings, which was in Vietnamese and had no language control: \"English elements in settings: 0\", and the buttons were only ['…QA…', 'Toggle Sidebar', 'Lưu', 'Đổi email', 'Thêm số điện thoại', 'Đổi mật khẩu']. The only English option found was the /en landing page (\"Sign in\", \"Create account\", \"Tiếng Việt\"). After visiting it, settings stayed Vietnamese. They then logged out (\"logout 204\"), logged in again through the login form (\"after login url …/chat\") and opened Settings. The page still showed Vietnamese text (\"Cài đặt\", \"Hồ sơ\", \"Tài khoản\", \"Đổi mật khẩu\", \"Giao diện … Sáng/Tối/Theo hệ thống\"), and the same after RELOAD. Settings never appeared in English after logging in again, which contradicts the expectation that it stays in English. Settings also offered no control for choosing English."
+        },
+        "email-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 was only exploration of the landing page to find the language switch; v2 performs the English switch and registration\n--- script_v1.py\n+++ script_v2.py\n@@ -1,15 +1,37 @@\n-import re,uuid,json,urllib.request\n+import uuid,json,urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:43323\"\n-out=open(\"page_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\"); http=open(\"http_v2.txt\",\"w\")\n def log(*a):\n     s=\" \".join(str(x) for x in a); print(s); out.write(s+\"\\n\")\n+email=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n-    reqs=[]\n-    pg.on(\"request\",lambda r: reqs.append((r.method,r.url,r.headers.get(\"accept-language\"))) if \"/api/\" in r.url else None)\n+    def onresp(r):\n+        if \"/api/\" in r.url:\n+            try: body=r.text()[:300]\n+            except Exception: body=\"\"\n+            http.write(f\"{r.request.method} {r.url} {r.status} accept-language={r.request.headers.get('accept-language')} body={body}\\n\")\n+    pg.on(\"response\",onresp)\n     pg.goto(B+\"/\"); pg.wait_for_load_state(\"networkidle\")\n-    log(\"LANDING:\",pg.inner_text(\"body\")[:1500])\n-    log(\"SELECTS:\",pg.eval_on_selector_all(\"select,[role=combobox],[aria-label]\",\"e=>e.map(x=>x.tagName+':'+(x.getAttribute('aria-label')||'')+':'+x.innerText.slice(0,60))\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    pg.get_by_text(\"English\",exact=True).first.click()\n+    pg.wait_for_timeout(2000)\n+    log(\"AFTER ENGLISH:\",pg.inner_text(\"body\")[:500])\n+    pg.goto(B+\"/register\") if False else None\n+    pg.get_by_role(\"link\",name=\"Create account\").first.click()\n+    pg.wait_for_load_state(\"networkidle\")\n+    log(\"URL\",pg.url); log(\"REGISTER PAGE:\",pg.inner_text(\"body\"))\n+    pg.locator(\"input[type=email],input[name=email]\").first.fill(email)\n+    pg.locator(\"input[type=password]\").first.fill(\"qa-password-12345\")\n+    nm=pg.locator(\"input[name=display_name]\")\n+    if nm.count(): nm.fill(\"QA Tester\")\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    pg.locator(\"button[type=submit]\").first.click()\n+    pg.wait_for_timeout(3000)\n+    log(\"AFTER SUBMIT:\",pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2_after.png\",full_page=True)\n     b.close()\n+import urllib.parse\n+for _ in range(1):\n+    r=urllib.request.urlopen(B+\"/api/v1/__e2e/outbox/messages?to=\"+urllib.parse.quote(email)).read().decode()\n+    log(\"EMAIL\",email); log(\"OUTBOX:\",r); http.write(\"GET outbox/messages 200 \"+r+\"\\n\")\n"
+          ],
+          "reasoning": "The operator used the app's own language control: clicking \"English\" moved the page to /en/ and it showed English text (\"Drug information, with cited sources\", \"Sign in\", \"Create account\"). They were not signed in (GET /api/v1/users/me returned 401). They then registered through the app's form, which returned \"POST /api/v1/auth/register 201\". The app itself sent that request with accept-language=vi, and the page after submitting was in Vietnamese (\"Chúng tôi đã gửi mã 6 số tới qa-2c9343f2@example.com\"). The only verification email in the outbox is Vietnamese: subject \"Mã xác minh email ViPharmind\", text \"Mã của bạn là 551958. Mã hết hạn sau 10 phút...\". The action was performed, and the verification email was not in English, so the assertion does not hold."
+        },
+        "options-named-in-own-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings in a vi-VN browser and the page loaded fully, showing 'Hồ sơ, Tài khoản, Phiên đăng nhập, Đổi mật khẩu, Giao diện (Sáng/Tối/Theo hệ thống)'. The account menu contains only 'Cài đặt, Đăng xuất', and the log records 'language controls: []'. Neither page text contains 'Tiếng Việt' or 'English'. The app has no language selector, so English could not be chosen and the option 'Tiếng Việt' was never shown. The required text is not present."
+        },
+        "vietnamese-choice-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in and opened /settings with a vi-VN browser. The page loaded in Vietnamese ('Cài đặt', Hồ sơ, Tài khoản, Đổi mật khẩu, Giao diện). The page has no way to pick a language: 'controls: combobox=0, select=0', \"English text present: False ; 'Tiếng Việt' present: False\", and get_by_text for 'English', 'Tiếng Việt', 'Ngôn ngữ' and 'Language' each returned count=0. The Giao diện card only offers Sáng/Tối/Theo hệ thống. The operator did reach the app's Settings page, but there is no control to choose English, so the page could never become English after the first reload. The assertion that the language choice persists cannot hold because the control it depends on does not exist."
+        },
+        "picker-shows-current-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's Settings page as a logged-in user: it loaded fully in Vietnamese and showed the sections \"Hồ sơ\", \"Tài khoản\", \"Đổi mật khẩu\" and \"Giao diện\" (Sáng/Tối/Theo hệ thống). The page has no language selector. The controls list holds only buttons (Lưu, Đổi email, Thêm số điện thoại, Đăng xuất, Đăng xuất mọi thiết bị khác, Đổi mật khẩu, user menu, Toggle Sidebar), and the log records \"elements with text 'English': 0\". The observations add: \"No select/combobox/listbox and no element with the text 'English' or a language section exists on the page.\" The control the action needs does not exist, so the closed selector never shows 'English' and the assertion does not hold."
+        },
+        "choice-survives-browser-restart": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in and opened /settings in a Vietnamese browser. The page shows 'Cài đặt', 'Hồ sơ', 'Giao diện (Sáng/Tối/Theo hệ thống)' and 'language controls: []'. The account menu only has 'Cài đặt, Đăng xuất'. No English or language option exists, so English could not be chosen. In the new session, /settings and /login are still in Vietnamese ('Cài đặt', 'Hỏi về thuốc'). The app has no control to choose English, and it does not display in English after reopening, so the assertion does not hold."
+        },
+        "choice-beats-browser-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator logged in with an en-US browser and opened /settings. The page was in English (\"Save\", \"Change email\", \"Sign out\"; lang_attr=en). The Settings page has no language selector: \"controls: combobox=0, select=0\", and the text checks found \"'Tiếng Việt' present: False\". The checks for 'Ngôn ngữ' and 'Language' also found count=0. So Tiếng Việt could not be chosen. After reload, Settings was still English (\"settings reload ... lang_attr=en\", same English labels). The operator did reach the app's Settings page, and the language control the action needs does not exist there. After reload the page is in English, not Vietnamese, which contradicts the assertion."
+        },
+        "error-messages-in-english": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings and found no language option: \"elements with text 'English': 0\". The listed controls are only Lưu, Đổi email, Thêm số điện thoại, Đăng xuất, Đăng xuất mọi thiết bị khác and Đổi mật khẩu. The Giao diện section offers only Sáng/Tối/Theo hệ thống. So the app has no control for choosing English. The wrong-password login was still attempted, and the page showed \"Email hoặc mật khẩu không đúng.\", which is Vietnamese. The expectation was an English error message; the feature is missing and the message shown is Vietnamese."
+        },
+        "sms-follows-chosen-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: Settings has no language selector, so v2 switched language via the landing-page link instead\n--- script_v1.py\n+++ script_v2.py\n@@ -1,28 +1,37 @@\n-import json,uuid,urllib.request\n+import json,uuid,urllib.request,urllib.parse\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:43323\"\n u=uuid.uuid4().hex[:8]; email=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n-phone=\"+8490\"+str(int(u,16))[:7].zfill(7)\n-log=open(\"http_v1.txt\",\"w\")\n-def get(p):\n-    return json.loads(urllib.request.urlopen(B+p).read())\n+phone=\"+84912\"+str(int(u,16))[:6].zfill(6)\n+log=open(\"http_v2.txt\",\"w\")\n+def get(p): return json.loads(urllib.request.urlopen(B+p).read())\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n     def rl(r):\n-        if \"/api/\" in r.url and r.request.method!=\"GET\" or \"outbox\" in r.url:\n-            try: body=r.text()\n-            except: body=\"\"\n-            log.write(f\"{r.request.method} {r.url} {r.status} hdr-lang={r.request.headers.get('accept-language')} body={body[:300]}\\n\")\n+        if \"/api/\" in r.url and r.request.method!=\"GET\":\n+            log.write(f\"{r.request.method} {r.url} {r.status} accept-language={r.request.headers.get('accept-language')} req={r.request.post_data} body={r.text()[:300]}\\n\")\n     page.on(\"response\",rl)\n-    r=page.request.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+u})\n+    page.request.post(B+\"/api/v1/auth/register\",data={\"email\":email,\"password\":pw,\"display_name\":\"QA \"+u})\n     code=get(\"/api/v1/__e2e/outbox/code?to=\"+email)[\"code\"]\n-    r=page.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw}); print(r.status)\n-    page.goto(B+\"/login\"); print(page.inner_text(\"body\")[:300])\n-    page.fill(\"input[type=email],input[name=email]\",email); page.fill(\"input[type=password]\",pw)\n+    page.request.post(B+\"/api/v1/auth/email/verify\",data={\"email\":email,\"code\":code,\"password\":pw})\n+    page.goto(B+\"/login\"); page.fill(\"input[type=email]\",email); page.fill(\"input[type=password]\",pw)\n     page.click(\"button[type=submit]\"); page.wait_for_url(\"**/chat**\",timeout=15000)\n+    page.goto(B+\"/settings\"); page.wait_for_timeout(1500)\n+    print(\"settings lang controls:\",[e.inner_text() for e in page.query_selector_all(\"select,[role=combobox]\")])\n+    page.goto(B+\"/\"); page.wait_for_timeout(1000)\n+    print(page.inner_text(\"body\")[:200])\n+    page.click(\"a[hreflang=en]\"); page.wait_for_timeout(2000)\n+    print(\"after switch url\",page.url, page.inner_text(\"body\")[:150])\n     page.goto(B+\"/settings\"); page.wait_for_timeout(2000)\n-    open(\"page_before_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_settings_v1.png\",full_page=True)\n-    print(page.inner_text(\"body\"))\n-    print([ (e.get_attribute(\"role\"),e.inner_text()) for e in page.query_selector_all(\"select,[role=combobox],[role=radio]\")])\n+    print(\"html lang\",page.get_attribute(\"html\",\"lang\")); print(page.inner_text(\"body\")[:400])\n+    page.click(\"button:has-text('Add phone'), button:has-text('Thêm số điện thoại')\")\n+    page.fill(\"#phone-new\",phone)\n+    page.click(\"button[type=submit]\"); page.wait_for_timeout(2500)\n+    open(\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_v2.png\",full_page=True)\n+    print(page.inner_text(\"body\")[:600])\n+    try:\n+        m=get(\"/api/v1/__e2e/outbox/messages?to=\"+urllib.parse.quote(phone))\n+    except Exception as e: m=repr(e)\n+    log.write(f\"GET outbox/messages to={phone} -> {json.dumps(m,ensure_ascii=False)}\\n\"); print(phone,m)\n     b.close()\n",
+            "# v2 -> v3: v2's submit selector hit the profile form's disabled Lưu button; v3 scoped it to the phone form\n--- script_v2.py\n+++ script_v3.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:43323\"\n u=uuid.uuid4().hex[:8]; email=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n phone=\"+84912\"+str(int(u,16))[:6].zfill(6)\n-log=open(\"http_v2.txt\",\"w\")\n+log=open(\"http_v3.txt\",\"w\")\n def get(p): return json.loads(urllib.request.urlopen(B+p).read())\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n@@ -26,9 +26,9 @@\n     print(\"html lang\",page.get_attribute(\"html\",\"lang\")); print(page.inner_text(\"body\")[:400])\n     page.click(\"button:has-text('Add phone'), button:has-text('Thêm số điện thoại')\")\n     page.fill(\"#phone-new\",phone)\n-    page.click(\"button[type=submit]\"); page.wait_for_timeout(2500)\n-    open(\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=\"shot_v2.png\",full_page=True)\n+    page.locator(\"form:has(#phone-new) button[type=submit]\").click(); page.wait_for_timeout(2500)\n+    open(\"page_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=\"shot_v3.png\",full_page=True)\n     print(page.inner_text(\"body\")[:600])\n     try:\n         m=get(\"/api/v1/__e2e/outbox/messages?to=\"+urllib.parse.quote(phone))\n"
+          ],
+          "reasoning": "The action was attempted against the app. Settings has no language control: run_v2/v3 log 'settings lang controls: []', and the Settings page shows only Hồ sơ, Tài khoản, Đổi mật khẩu and Giao diện (Sáng/Tối/Theo hệ thống). The operator used the landing-page 'English' link (/en/), but on reopening /settings the log shows 'html lang vi' and the page was still in Vietnamese. The form then sent a code: 'POST /api/v1/account/phone 202 accept-language=vi', with the page message 'Chúng tôi đã gửi mã 6 số qua SMS tới +84912215104.' The SMS delivered to the new number reads 'ViPharmind: ma xac minh cua ban la 040196, het han sau 10 phut.', which is Vietnamese, not English. The app has no language selector in Settings, and the verification SMS was not in English, so the assertion does not hold."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "switch-to-english-immediately": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 used the 'requests' module, which is not installed; v2 uses Playwright's request context instead\n--- script_v1.py\n+++ script_v2.py\n@@ -1,13 +1,13 @@\n-import uuid,requests,sys\n+import uuid,sys\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60445\";A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8];em=f\"qa-{i}@example.com\";pw=f\"qa-mat-khau-{i}\"\n-s=requests.Session()\n-r=s.post(A+\"/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i});print(r.status_code)\n-c=s.get(A+\"/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n-r=s.post(A+\"/auth/email/verify\",json={\"email\":em,\"code\":c,\"password\":pw});print(r.status_code)\n with sync_playwright() as p:\n     b=p.chromium.launch();pg=b.new_page()\n+    q=pg.request\n+    r=q.post(A+\"/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i});print(r.status)\n+    c=q.get(A+\"/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n+    r=q.post(A+\"/auth/email/verify\",data={\"email\":em,\"code\":c,\"password\":pw});print(r.status)\n     r=pg.request.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw});print(r.status)\n     pg.request.get(A+\"/users/me\")\n     loads=[]\n"
+          ],
+          "reasoning": "Before selection the settings page was Vietnamese ('Cài đặt', 'Ngôn ngữ / Tiếng Việt'). After waiting networkidle + 3 s and choosing English, page text shows 'AFTER SELECT (loads before/after: 1/1)' with 'Settings' (sidebar and page heading), 'Profile', 'Language and appearance', 'Language English'. run_v2.log 'True 1 1' confirms 'Settings' present and no page reload. The value 'Settings' is shown and the page switched to English in place, matching the expectation."
+        },
+        "language-persists-after-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator opened /settings in a vi-VN browser and selected English; the log shows \"POST /actions/locale.data 200\". page_v1.txt \"AFTER SELECT\" shows the \"Settings\" heading, \"Language and appearance\" and \"Language English\". The \"AFTER RELOAD\" section shows the same English text: \"Settings\", \"Profile\", \"Account\", \"Language and appearance\", \"Language English\". Even though the browser locale is Vietnamese, the page stays in English after reload, so the English Settings heading persists."
+        },
+        "switch-back-to-vietnamese": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 failed: shared helper import path and login before page hydration\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,9 @@\n-import sys; sys.path.insert(0,\"..\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/69db2fd3d8c7/tester\")\n+from qa4_helpers import *\n e,p=reg()\n-with sync_playwright() as pw, open(\"page_v1.txt\",\"w\") as out:\n+pg=None\n+with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); txt(pg,out,\"initial\")\n     pick(pg,\"English\"); txt(pg,out,\"after English\")\n-    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.screenshot(path=\"shot_v1.png\",full_page=True); b.close()\n+    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n",
+            "# v2 -> v3: v3: v2 captured the loading placeholder instead of the settled page\n--- script_v2.py\n+++ script_v3.py\n@@ -2,8 +2,8 @@\n from qa4_helpers import *\n e,p=reg()\n pg=None\n-with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n+with sync_playwright() as pw, open(\"page_v3.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); txt(pg,out,\"initial\")\n     pick(pg,\"English\"); txt(pg,out,\"after English\")\n-    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n+    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.screenshot(path=\"shot_v3.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "page_v3.txt shows the full sequence on /settings. After choosing English the page reads 'Settings', 'Profile' and 'Language English' with html lang=en. After choosing Tiếng Việt it reads 'html lang=vi … Cài đặt … Hồ sơ … Ngôn ngữ và giao diện … Ngôn ngữ Tiếng Việt'. run_v3.log confirms 'after Tiếng Việt vi … Cài đặt'. The Settings page returned to Vietnamese and shows 'Cài đặt'."
+        },
+        "language-on-other-pages": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After choosing English and opening /chat, the sidebar user menu (opened by clicking the user email in the sidebar) shows 'Settings' and 'Sign out' (page_v1.txt: 'AFTER OPENING USER MENU ... qa-39db1112@example.com / Settings / Sign out'). The sign-out control is shown in English with the exact value text 'Sign out'."
+        },
+        "language-on-login-page": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator used a vi-VN Chromium browser and chose English in /settings (\"POST /actions/locale.data 200\"). They then signed out (\"POST /api/v1/auth/cookie/logout 204\"). The signed-out login page at \"/login?next=%2Fsettings\" showed English text: \"Sign in\", \"Sign in to look up drug information.\", \"Password\", \"Forgot your password?\", \"No account yet? Register\". Opening /login directly afterwards (\"AFTER goto /login: http://127.0.0.1:37755/login\") showed the same English text. The run log records an API login returning 403 CSRF, but the browser session was active: settings were reachable and logout returned 204. The English choice therefore stayed in effect on the signed-out login page, even though the browser locale was Vietnamese."
+        },
+        "language-after-login-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path and login before hydration\n--- script_v1.py\n+++ script_v2.py\n@@ -1,9 +1,10 @@\n-import sys; sys.path.insert(0,\"..\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/69db2fd3d8c7/tester\")\n+from qa4_helpers import *\n e,p=reg()\n-with sync_playwright() as pw, open(\"page_v1.txt\",\"w\") as out:\n+pg=None\n+with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pick(pg,\"English\"); txt(pg,out,\"after English\")\n     pg.goto(B+\"/settings\"); logout(pg); txt(pg,out,\"after logout\")\n-    ui_login(pg,e,p); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"settings after re-login\"); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    ui_login(pg,e,p); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"settings after re-login\"); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     pg.reload(); txt(pg,out,\"after reload\"); b.close()\n",
+            "# v2 -> v3: v3: v2 captured the loading placeholder instead of the settled page\n--- script_v2.py\n+++ script_v3.py\n@@ -2,9 +2,9 @@\n from qa4_helpers import *\n e,p=reg()\n pg=None\n-with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n+with sync_playwright() as pw, open(\"page_v3.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pick(pg,\"English\"); txt(pg,out,\"after English\")\n     pg.goto(B+\"/settings\"); logout(pg); txt(pg,out,\"after logout\")\n-    ui_login(pg,e,p); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"settings after re-login\"); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    ui_login(pg,e,p); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"settings after re-login\"); pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     pg.reload(); txt(pg,out,\"after reload\"); b.close()\n",
+            "# v3 -> v4: v4: logout wait pattern did not match /login?next=...\n--- script_v3.py\n+++ script_v4.py\n@@ -2,9 +2,9 @@\n from qa4_helpers import *\n e,p=reg()\n pg=None\n-with sync_playwright() as pw, open(\"page_v3.txt\",\"w\") as out:\n+with sync_playwright() as pw, open(\"page_v4.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pick(pg,\"English\"); txt(pg,out,\"after English\")\n     pg.goto(B+\"/settings\"); logout(pg); txt(pg,out,\"after logout\")\n-    ui_login(pg,e,p); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"settings after re-login\"); pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    ui_login(pg,e,p); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"settings after re-login\"); pg.screenshot(path=\"shot_v4.png\",full_page=True)\n     pg.reload(); txt(pg,out,\"after reload\"); b.close()\n"
+          ],
+          "reasoning": "In v4 the operator chose English, then logged out. They landed on /login?next=%2Fsettings, which showed 'Sign in' with html lang=en. They logged in again and the Settings page was in English with html lang=en ('Settings', 'Profile', 'Language and appearance', 'Language English', 'Applies to the whole app in this browser.'). After a reload it was still English (page_v4.txt 'after reload ... html lang=en' shows the same English Settings content). Run v2 gives the same result after re-login: Settings in English, lang=en. Its reload capture only shows 'Loading…' while still lang=en, so it does not contradict v4. The Settings page stayed in English after logging back in, as the assertion requires."
+        },
+        "email-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: use #login-email/#login-password ids instead of generic input selectors\n--- script_v1.py\n+++ script_v2.py\n@@ -15,14 +15,14 @@\n     code=page.request.get(API+\"/__e2e/outbox/code\",params={\"to\":a}).json()[\"code\"]\n     r=page.request.post(API+\"/auth/email/verify\",headers=csrf(ctx),data={\"email\":a,\"code\":code,\"password\":pw}); log.append(f\"setup verify {r.status}\")\n     page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    page.locator(\"input[type=email]\").first.fill(a); page.locator(\"input[type=password]\").first.fill(pw)\n+    page.wait_for_selector(\"#login-email\"); page.fill(\"#login-email\",a); page.fill(\"#login-password\",pw)\n     page.locator(\"form button[type=submit]\").first.click()\n     page.wait_for_url(\"**/chat**\",timeout=15000)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.click(\"#settings-language\"); page.get_by_role(\"option\",name=\"English\").click()\n     page.wait_for_timeout(2000)\n     log.append(\"settings text after English: \"+page.inner_text(\"body\")[:400].replace(\"\\n\",\" | \"))\n-    page.screenshot(path=D+\"shot_settings_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_settings_v2.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n     # logout\n     page.get_by_text(a).first.click()\n@@ -32,12 +32,12 @@\n     page.goto(B+\"/register\"); page.wait_for_load_state(\"networkidle\")\n     b=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"\n     page.fill(\"#register-display-name\",\"QA B\"); page.fill(\"#register-email\",b); page.fill(\"#register-password\",pw)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.locator(\"form button[type=submit]\").click()\n     page.wait_for_timeout(3000)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_after_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_after_v2.png\",full_page=True)\n     m=page.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":b})\n     log.append(f\"messages {b} {m.status} {m.text()}\")\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log)); br.close()\n",
+            "# v2 -> v3: v3: browser was already signed in after API verify, so login form is skipped when absent\n--- script_v2.py\n+++ script_v3.py\n@@ -14,15 +14,17 @@\n     r=page.request.post(API+\"/auth/register\",headers=csrf(ctx),data={\"email\":a,\"password\":pw,\"display_name\":\"QA A\"}); log.append(f\"setup register {r.status}\")\n     code=page.request.get(API+\"/__e2e/outbox/code\",params={\"to\":a}).json()[\"code\"]\n     r=page.request.post(API+\"/auth/email/verify\",headers=csrf(ctx),data={\"email\":a,\"code\":code,\"password\":pw}); log.append(f\"setup verify {r.status}\")\n-    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    page.wait_for_selector(\"#login-email\"); page.fill(\"#login-email\",a); page.fill(\"#login-password\",pw)\n-    page.locator(\"form button[type=submit]\").first.click()\n-    page.wait_for_url(\"**/chat**\",timeout=15000)\n+    log.append(\"cookies: \"+str([c[\"name\"] for c in ctx.cookies()]))\n+    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\"); log.append(\"login url \"+page.url)\n+    if \"/login\" in page.url:\n+        page.fill(\"#login-email\",a); page.fill(\"#login-password\",pw)\n+        page.locator(\"form button[type=submit]\").first.click()\n+        page.wait_for_url(\"**/chat**\",timeout=15000)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.click(\"#settings-language\"); page.get_by_role(\"option\",name=\"English\").click()\n     page.wait_for_timeout(2000)\n     log.append(\"settings text after English: \"+page.inner_text(\"body\")[:400].replace(\"\\n\",\" | \"))\n-    page.screenshot(path=D+\"shot_settings_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_settings_v3.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n     # logout\n     page.get_by_text(a).first.click()\n@@ -32,12 +34,12 @@\n     page.goto(B+\"/register\"); page.wait_for_load_state(\"networkidle\")\n     b=f\"qa-{uuid.uuid4().hex[:8]}@example.com\"\n     page.fill(\"#register-display-name\",\"QA B\"); page.fill(\"#register-email\",b); page.fill(\"#register-password\",pw)\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.locator(\"form button[type=submit]\").click()\n     page.wait_for_timeout(3000)\n-    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_after_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_after_v3.png\",full_page=True)\n     m=page.request.get(API+\"/__e2e/outbox/messages\",params={\"to\":b})\n     log.append(f\"messages {b} {m.status} {m.text()}\")\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log)); br.close()\n"
+          ],
+          "reasoning": "The operator selected English with the app's language select on /settings. The page switched to English (\"Settings | Profile | Display name | Save ...\") and \"POST /actions/locale.data 200\" was logged. They then logged out (\"POST /api/v1/auth/cookie/logout 204\"). Next they registered a new account through the /register form (\"POST /api/v1/auth/register 201\"), and the page showed \"We sent a 6-digit code to qa-54178b9a@example.com\". The test outbox holds one email for that address, with subject \"Your ViPharmind verification code\" and text \"Your code is 470442. It expires in 10 minutes. If you did not ask for it, ignore this message.\" That email is in English, not Vietnamese. The later resend request returned 429, but that does not matter here: the registration email was delivered, and it is in English."
+        },
+        "options-named-in-own-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows the page in English ('Settings', 'Language and appearance', 'Language', 'English', 'Applies to the whole app in this browser.'). It also shows the reopened dropdown with \"Options in open list: ['Tiếng Việt', 'English']\". So the Vietnamese option is still labelled 'Tiếng Việt' while the UI is English, and the other option reads 'English'. The login 403 CSRF line in run_v1.log did not stop the run: the page shows a signed-in user (qa-a6ed3f18@example.com) on Settings."
+        },
+        "vietnamese-choice-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path and login before hydration\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,8 @@\n-import sys; sys.path.insert(0,\"..\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/69db2fd3d8c7/tester\")\n+from qa4_helpers import *\n e,p=reg()\n-with sync_playwright() as pw, open(\"page_v1.txt\",\"w\") as out:\n+pg=None\n+with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pick(pg,\"English\"); pg.reload(); txt(pg,out,\"reload 1\")\n-    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.reload(); txt(pg,out,\"reload 2\"); pg.screenshot(path=\"shot_v1.png\",full_page=True); b.close()\n+    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.reload(); txt(pg,out,\"reload 2\"); pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n",
+            "# v2 -> v3: v3: v2 captured the loading placeholder instead of the settled page\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from qa4_helpers import *\n e,p=reg()\n pg=None\n-with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n+with sync_playwright() as pw, open(\"page_v3.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pick(pg,\"English\"); pg.reload(); txt(pg,out,\"reload 1\")\n-    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.reload(); txt(pg,out,\"reload 2\"); pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n+    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after Tiếng Việt\"); pg.reload(); txt(pg,out,\"reload 2\"); pg.screenshot(path=\"shot_v3.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "In run v3 (page_v3.txt, run_v3.log), reload 1 shows the page in English ('html lang=en', 'Settings', 'Language', 'English'). After choosing Tiếng Việt, the page is Vietnamese. Reload 2 shows 'html lang=vi' with Vietnamese Settings content ('Cài đặt', 'Ngôn ngữ và giao diện', 'Ngôn ngữ', 'Tiếng Việt'). The Settings page stayed in Vietnamese after reselecting Tiếng Việt and reloading, so the assertion holds. v2 captured only 'Loading…'/'Đang tải…' on reload and is inconclusive, not contradictory."
+        },
+        "picker-shows-current-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The run log records the closed trigger text at each step: \"INITIAL trigger text: 'Tiếng Việt'\", then \"AFTER SELECT trigger text: 'English'\", then \"AFTER RELOAD trigger text: 'English'\". The reloaded page body shows \"Language\" followed by \"English\" with the dropdown options not listed, and the page is otherwise in English (\"Settings\", \"Language and appearance\"). So the closed language select showed Tiếng Việt at first and showed English after choosing English and reloading."
+        },
+        "choice-survives-browser-restart": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The settings page before closing was in English: 'Settings', 'Profile', 'Display name', 'Save', 'Account', 'Email'. The cookies were split by expiry: csrftoken had \"expires\": -1 and was dropped; pharma_session and lng had expiry dates and were kept ('PERSISTENT: [\"pharma_session\", \"lng\"]'). A new vi-VN browser loaded only those two cookies. In it, /login redirected to /chat and showed English text: 'Ask about a medicine', 'Ask about dosage, interactions, contraindications or how to take a medicine.' /settings also showed English: 'Settings', 'Profile', 'Change email', 'Phone number', 'No phone number yet', 'Add phone number'. The 'login 403 ... csrf-failed' line in run_v1.log is a separate API call; the user was still signed in, and the English choice was made and survived. The app stayed in English after the browser was closed and reopened, so the persistence assertion holds."
+        },
+        "choice-beats-browser-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: helper import path and login before hydration\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,8 @@\n-import sys; sys.path.insert(0,\"..\")\n-from common import *\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/69db2fd3d8c7/tester\")\n+from qa4_helpers import *\n e,p=reg()\n-with sync_playwright() as pw, open(\"page_v1.txt\",\"w\") as out:\n+pg=None\n+with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"en-US\",extra_http_headers={\"Accept-Language\":\"en-US,en;q=0.9\"}).new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"before choosing\")\n-    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after choosing\"); pg.reload(); txt(pg,out,\"after reload\"); pg.screenshot(path=\"shot_v1.png\",full_page=True); b.close()\n+    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after choosing\"); pg.reload(); txt(pg,out,\"after reload\"); pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n",
+            "# v2 -> v3: v3: v2 captured the loading placeholder instead of the settled page\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from qa4_helpers import *\n e,p=reg()\n pg=None\n-with sync_playwright() as pw, open(\"page_v2.txt\",\"w\") as out:\n+with sync_playwright() as pw, open(\"page_v3.txt\",\"w\") as out:\n     b=pw.chromium.launch(); pg=b.new_context(locale=\"en-US\",extra_http_headers={\"Accept-Language\":\"en-US,en;q=0.9\"}).new_page(); ui_login(pg,e,p)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(1000); txt(pg,out,\"before choosing\")\n-    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after choosing\"); pg.reload(); txt(pg,out,\"after reload\"); pg.screenshot(path=\"shot_v2.png\",full_page=True); b.close()\n+    pick(pg,\"Tiếng Việt\"); txt(pg,out,\"after choosing\"); pg.reload(); txt(pg,out,\"after reload\"); pg.screenshot(path=\"shot_v3.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "In run v3 the browser was set to en-US, and before any choice /settings appeared in English ('Settings', 'Language English', html lang=en). After the operator chose Tiếng Việt and reloaded, the page was still Vietnamese: the 'after reload' section shows html lang=vi with 'Cài đặt', 'Hồ sơ', 'Ngôn ngữ và giao diện', 'Ngôn ngữ Tiếng Việt', and run_v3.log shows 'after reload vi ... Cài đặt'. In v2 the reload capture shows only 'Đang tải…' (a loading screen, with html lang=vi). That run caught the page mid-load and does not contradict v3. v1 never reached the app. The v3 evidence shows the Vietnamese choice held after reload despite the English browser setting."
+        },
+        "error-messages-in-english": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: sign-out is in the sidebar user menu, not a button on the settings page\n--- script_v1.py\n+++ script_v2.py\n@@ -8,7 +8,7 @@\n     page.on(\"response\",lambda r: print(\"HTTP\",r.request.method,r.url,r.status) if \"/api/\" in r.url and r.request.method!=\"GET\" else None)\n     login(page,e,pw); pick_en(page)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    page.get_by_role(\"button\",name=\"Sign out\",exact=True).first.click()\n+    page.get_by_text(e).first.click(); page.get_by_text(\"Sign out\",exact=True).last.click()\n     page.wait_for_url(\"**/login**\"); page.wait_for_load_state(\"networkidle\")\n     print(\"at\",page.url)\n     page.fill(\"input[type=email], input[name=email], input[name=username]\",e)\n"
+          ],
+          "reasoning": "run_v2.log shows the flow was performed: logout ('HTTP POST .../api/v1/auth/cookie/logout 204'), landing on 'http://127.0.0.1:37755/login?next=%2Fsettings' (logged out from Settings), then a wrong-password attempt ('HTTP POST .../api/v1/auth/cookie/login 400'). The page then showed the error 'Incorrect email or password.' in English, and the rest of the login page was also English ('Sign in', 'Forgot your password?'). This is an English login-failure message, not Vietnamese, so the assertion holds. The v1 run broke on a selector before reaching the feature, but v2 completed the flow."
+        },
+        "sms-follows-chosen-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator picked \"English\" in the app's language select, and the UI switched to English (page_after_lang_v1.txt shows \"Settings\", \"Add phone number\", \"Language English\"). Without reloading, they added +84900823416 through the app's form. The page showed \"We sent a 6-digit code by SMS to +84900823416.\" and the request returned \"POST .../api/v1/account/phone 202\". The test outbox holds this message for the new number: \"ViPharmind: your code is 319284. It expires in 10 minutes.\" That text is English, not Vietnamese, so the verification message to the new number is in English as expected."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 14,
+      "all_pass": true
+    },
+    "mutant-cannot-pick-default": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "switch-back-to-vietnamese": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After picking \"Tiếng Việt\", the \"AFTER PICK VI\" section still shows English text: \"Chat\", \"Organizations\", \"Settings\", \"Language\", \"English\". The \"RELOAD AFTER VI\" section is also still English. \"Cài đặt\" appears only in the INITIAL section. The action was performed, and the Settings page did not return to Vietnamese, so the value text \"Cài đặt\" is not shown after the action."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-default-choice-clears-cookie": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "choice-beats-browser-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: record the option list and a screenshot of the open dropdown, and force the option click, to confirm the unchanged language was not a selector problem\n--- script_v1.py\n+++ script_v2.py\n@@ -9,7 +9,7 @@\n i=uuid.uuid4().hex[:8];em=f\"qa-{i}@example.com\";pw=f\"qa-mat-khau-{i}\"\n print(post(\"/api/v1/auth/register\",{\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i}))\n print(post(\"/api/v1/auth/email/verify\",{\"email\":em,\"code\":get(\"/api/v1/__e2e/outbox/code?to=\"+em)[\"code\"],\"password\":pw}))\n-out=open(\"page_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch();c=b.new_context(locale=\"en-US\",extra_http_headers={\"Accept-Language\":\"en-US,en;q=0.9\"});pg=c.new_page()\n     pg.goto(B+\"/login\");pg.wait_for_load_state(\"networkidle\");out.write(\"LOGIN:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\")\n@@ -18,11 +18,11 @@\n     pg.locator(\"button[type=submit]\").first.click();pg.wait_for_timeout(2500)\n     print(pg.url)\n     pg.goto(B+\"/settings\");pg.wait_for_load_state(\"networkidle\")\n-    out.write(\"SETTINGS before:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\");pg.screenshot(path=\"shot_before_v1.png\",full_page=True)\n+    out.write(\"SETTINGS before:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\");pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n     pg.locator(\"#settings-language\").click();pg.wait_for_timeout(500)\n-    pg.get_by_role(\"option\",name=\"Tiếng Việt\").click();pg.wait_for_timeout(2000)\n+    out.write(\"OPTIONS: \"+str(pg.get_by_role(\"option\").all_inner_texts())+\"\\n\");pg.screenshot(path=\"shot_open_v2.png\");pg.get_by_role(\"option\",name=\"Tiếng Việt\").click(force=True);pg.wait_for_timeout(3000)\n     out.write(\"SETTINGS after choose:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\")\n     pg.reload();pg.wait_for_load_state(\"networkidle\");pg.wait_for_timeout(1000)\n-    out.write(\"SETTINGS after reload:\\n\"+pg.inner_text(\"body\")+\"\\n\");pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    out.write(\"SETTINGS after reload:\\n\"+pg.inner_text(\"body\")+\"\\n\");pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     print(pg.url, [x for x in c.cookies() if x[\"name\"]==\"lng\"])\n     b.close()\n"
+          ],
+          "reasoning": "The operator logged in, opened /settings (shown in English), opened the language select (options listed: \"OPTIONS: ['Tiếng Việt', 'English']\") and clicked \"Tiếng Việt\". The page text did not change after the click. After reload it was still English: \"SETTINGS after reload: ... Language and appearance / Language / English / Applies to the whole app in this browser.\" The operator also noted \"no 'lng' cookie was present\". Both runs (v1 and v2) gave the same result. The assertion requires the Settings page to be in Vietnamese after reload, and it was in English."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-endonym-translated": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "options-named-in-own-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on an unused 'requests' import\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n-import uuid,requests\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:46363\";id=uuid.uuid4().hex[:8]\n em=f\"qa-{id}@example.com\";pw=f\"qa-mat-khau-{id}\"\n-out=open(\"page_v1.txt\",\"w\")\n+out=open(\"page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch();c=b.new_context(locale=\"vi-VN\");pg=c.new_page()\n     r=pg.request\n@@ -21,5 +21,5 @@\n     pg.click(\"#settings-language\");pg.wait_for_timeout(500)\n     out.write(\"OPTIONS2:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n     out.write(\"OPTION ROLES: \"+repr(pg.get_by_role(\"option\").all_inner_texts())+\"\\n\")\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     print(pg.get_by_role(\"option\").all_inner_texts())\n",
+            "# v2 -> v3: v2 option click did not capture the option list; v3 selects the option by name and records the options\n--- script_v2.py\n+++ script_v3.py\n@@ -2,24 +2,28 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:46363\";id=uuid.uuid4().hex[:8]\n em=f\"qa-{id}@example.com\";pw=f\"qa-mat-khau-{id}\"\n-out=open(\"page_v2.txt\",\"w\")\n+out=open(\"page_v3.txt\",\"w\")\n+def opts(pg,tag):\n+    pg.wait_for_timeout(800)\n+    out.write(f\"{tag} options={pg.get_by_role('option').all_inner_texts()!r}\\n\")\n+    out.write(f\"{tag} listbox/popup text: {[e.inner_text() for e in pg.locator('[role=listbox]').all()]!r}\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch();c=b.new_context(locale=\"vi-VN\");pg=c.new_page()\n     r=pg.request\n-    x=r.post(B+\"/api/v1/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+id});print(x.status)\n+    print(r.post(B+\"/api/v1/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+id}).status)\n     code=r.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n-    x=r.post(B+\"/api/v1/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw});print(x.status)\n-    x=r.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":em,\"password\":pw});print(x.status)\n-    r.get(B+\"/api/v1/users/me\")\n+    print(r.post(B+\"/api/v1/auth/email/verify\",data={\"email\":em,\"code\":code,\"password\":pw}).status)\n+    print(r.get(B+\"/api/v1/users/me\").status)\n     pg.goto(B+\"/settings\");pg.wait_for_load_state(\"networkidle\")\n-    out.write(\"BEFORE:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.click(\"#settings-language\");pg.wait_for_timeout(500)\n-    out.write(\"OPTIONS1:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.get_by_role(\"option\").nth(1).click() if pg.get_by_role(\"option\").count()>1 else None\n-    pg.wait_for_timeout(1500)\n-    out.write(\"AFTER SELECT:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    pg.click(\"#settings-language\");pg.wait_for_timeout(500)\n-    out.write(\"OPTIONS2:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    out.write(\"OPTION ROLES: \"+repr(pg.get_by_role(\"option\").all_inner_texts())+\"\\n\")\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n-    print(pg.get_by_role(\"option\").all_inner_texts())\n+    out.write(\"trigger before: \"+pg.locator(\"#settings-language\").inner_text()+\"\\n\")\n+    pg.click(\"#settings-language\");opts(pg,\"vi-UI\")\n+    pg.screenshot(path=\"shot_vi_open_v3.png\")\n+    pg.get_by_role(\"option\",name=\"English\").click();pg.wait_for_timeout(1500)\n+    out.write(\"after select, heading: \"+pg.locator(\"h1\").first.inner_text()+\"\\n\")\n+    pg.click(\"#settings-language\");opts(pg,\"en-UI\")\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    out.write(\"BODY:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n+    pg.keyboard.press(\"Escape\")\n+    pg.reload();pg.wait_for_load_state(\"networkidle\")\n+    out.write(\"after reload trigger: \"+pg.locator(\"#settings-language\").inner_text()+\"\\n\")\n+    pg.click(\"#settings-language\");opts(pg,\"after-reload\")\n"
+          ],
+          "reasoning": "The operator did the action in v3: the interface switched to English (\"after select, heading: Settings\") and the select was reopened. The reopened list showed \"en-UI options=['Vietnamese', 'English']\" and \"en-UI listbox/popup text: ['Vietnamese\\nEnglish']\". After reload it again showed \"after-reload options=['Vietnamese', 'English']\". The text \"Tiếng Việt\" does not appear anywhere in the page text; the Vietnamese option is labelled with its English name \"Vietnamese\". The assertion requires \"Tiếng Việt\" to be shown, so it does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-errors-not-translated": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "error-messages-in-english": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed: English was chosen in Settings (page_settings_reload_v1.txt shows \"Language English\"), the user logged out (\"POST .../auth/cookie/logout 204\", landing on /login), and a wrong-password login was submitted (\"POST .../auth/cookie/login 400\"). The login page chrome is in English (\"Sign in\", \"Email\", \"Password\"), but the login error shown is Vietnamese: page_v1.txt shows \"Email hoặc mật khẩu không đúng.\" No English login-error text appears. The expectation requires an English error and states that a Vietnamese message does not count, so the assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-form-field-mismatch": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "language-persists-after-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a cookie-printing line at the end (cookies are dicts) before the screenshot was saved; v2 fixes that and also logs the locale response body\n--- script_v1.py\n+++ script_v2.py\n@@ -6,18 +6,19 @@\n r=s.post(A+\"/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i});print(r.status_code)\n c=s.get(A+\"/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n r=s.post(A+\"/auth/email/verify\",json={\"email\":em,\"code\":c,\"password\":pw});print(r.status_code)\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch();pg=b.new_page()\n+    pg.on(\"response\",lambda r:log.write(\"BODY \"+r.text()[:400]+\"\\n\") if \"actions/locale\" in r.url else None)\n     pg.on(\"response\",lambda r:log.write(f\"{r.request.method} {r.url} {r.status}\\n\") if \"/api/\" in r.url or \"actions\" in r.url else None)\n     r=pg.request.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw});print(r.status)\n     pg.request.get(A+\"/users/me\")\n     pg.goto(B+\"/settings\");pg.wait_for_load_state(\"networkidle\")\n-    out=open(\"page_v1.txt\",\"w\");out.write(\"BEFORE:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n+    out=open(\"page_v2.txt\",\"w\");out.write(\"BEFORE:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n     pg.click(\"#settings-language\");pg.get_by_role(\"option\",name=\"English\").click()\n     pg.wait_for_timeout(1500)\n     out.write(\"AFTER SELECT:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n     pg.reload();pg.wait_for_load_state(\"networkidle\");pg.wait_for_timeout(1000)\n     out.write(\"AFTER RELOAD:\\n\"+pg.inner_text(\"body\")+\"\\n\")\n-    print(pg.url, [x.name for x in b.contexts[0].cookies() ])\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    print(pg.url, [x[\"name\"]+\"=\"+x[\"value\"] for x in b.contexts[0].cookies() ])\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n"
+          ],
+          "reasoning": "The operator chose \"English\" in the language select (#settings-language). The app sent \"POST /actions/locale.data\", which returned \"400\" with body [{\"_1\":2},\"data\",{\"_3\":4},\"ok\",false]. page_v2.txt AFTER RELOAD still shows the Vietnamese heading \"Cài đặt\", the section \"Ngôn ngữ và giao diện\" and the select value \"Tiếng Việt\". No English \"Settings\" heading appears after reload, and no lng cookie was set. The action was performed against the app, and the English heading did not persist after reload."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-no-language-on-requests": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "email-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator chose English in the app's language select (page_settings_v1.txt shows \"Language English\"), logged out (\"POST .../auth/cookie/logout 204\"), and registered through the English form (page_register_v1.txt: \"Create account\", \"Display name\", \"Password\"). The register request returned \"POST .../auth/register 201\" and the page showed \"We sent a 6-digit code to qa-b-19d503b7@example.com\". So the action was performed. The only outbox message for that address is in Vietnamese: subject \"Mã xác minh email ViPharmind\", text \"Mã của bạn là 047934. Mã hết hạn sau 10 phút. Nếu bạn không yêu cầu mã này, hãy bỏ qua thư.\" The expectation was an English verification email, so the assertion does not hold."
+        },
+        "sms-follows-chosen-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator switched the UI to English via the app's language select. page_after_lang_v1.txt shows \"Language English\", \"Add phone number\". Without reloading, they added +84907817030 through the form, and the page showed \"We sent a 6-digit code by SMS to +84907817030.\" The outbox message for that number is Vietnamese: \"ViPharmind: ma xac minh cua ban la 174585, het han sau 10 phut.\" The expectation says a Vietnamese message does not count, so the verification SMS was not in English."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-picker-label-fixed": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "picker-shows-current-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "page_v1.txt shows the action was performed on a logged-in settings page. Initially it shows \"[initial] ... trigger_text='Tiếng Việt'\". After choosing English the UI switched (\"Settings\", \"Language and appearance\"). After reload it shows \"[after reload] url=.../settings trigger_text='Tiếng Việt'\" and the Language field still reads \"Tiếng Việt\". The closed picker never displays \"English\" after the reload, which contradicts the expected value."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-session-only-cookie": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "choice-survives-browser-restart": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After choosing English, page_en_v1 shows 'Settings', 'Profile', 'Language English'. Cookies: lng = \"ImVuIg%3D%3D\" with \"expires\": -1 (session cookie), so only pharma_session was persistent. The new vi-VN context was loaded only with pharma_session and stayed logged in, but page_new_settings_v1 shows 'Cài đặt', 'Hồ sơ', 'Ngôn ngữ Tiếng Việt', and page_new_login_v1 shows 'Trò chuyện', 'Hỏi về thuốc'. The app went back to Vietnamese in the new browser session, so the English choice did not persist."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-vietnamese-choice-not-saved": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "vietnamese-choice-persists": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 imported the 'requests' module, which is not installed; removed it\n--- script_v1.py\n+++ script_v2.py\n@@ -1,8 +1,8 @@\n-import uuid,requests,json\n+import uuid,json\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:58435\"; D=\"/var/tmp/b3/calibration/grading/25ab325ecedf/tester/vietnamese-choice-persists/\"\n i=uuid.uuid4().hex[:8]; em=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n-http=open(D+\"http_v1.txt\",\"w\"); pg=open(D+\"page_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\"); pg=open(D+\"page_v2.txt\",\"w\")\n def log(r):\n     if \"/actions/\" in r.url or \"/api/\" in r.url and r.request.method!=\"GET\":\n         http.write(f\"{r.request.method} {r.url} {r.status}\\n\")\n@@ -19,8 +19,8 @@\n         pg.write(f\"--- {t} (html lang={page.get_attribute('html','lang')})\\n\"+page.inner_text(\"body\")+\"\\n\")\n     page.goto(B+\"/settings\"); page.wait_for_timeout(1500); snap(\"initial\")\n     page.get_by_role(\"combobox\").first.click(); page.get_by_role(\"option\",name=\"English\").click(); page.wait_for_timeout(1500); snap(\"after choose English\")\n-    page.reload(); page.wait_for_timeout(1500); snap(\"reload 1\"); page.screenshot(path=D+\"shot_reload1_v1.png\",full_page=True)\n+    page.reload(); page.wait_for_timeout(1500); snap(\"reload 1\"); page.screenshot(path=D+\"shot_reload1_v2.png\",full_page=True)\n     page.get_by_role(\"combobox\").first.click(); page.get_by_role(\"option\",name=\"Tiếng Việt\").click(); page.wait_for_timeout(1500); snap(\"after choose Tiếng Việt\")\n-    page.reload(); page.wait_for_timeout(1500); snap(\"reload 2\"); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.reload(); page.wait_for_timeout(1500); snap(\"reload 2\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     print([x for x in c.cookies() if x[\"name\"]==\"lng\"])\n     b.close()\n"
+          ],
+          "reasoning": "The operator did the full sequence against the app. Choosing English worked: \"POST /actions/locale.data 200\", the page showed \"Settings\", and after reload 1 it was \"still English, html lang=\"en\"\". Then they \"opened the combobox and chose \"Tiếng Việt\"\", but \"no further POST to /actions/locale was recorded (only one POST in http_v2.txt)\". The page still showed \"Language English\" and \"Settings\". After reload 2, page_v2.txt shows \"(html lang=en)\" with \"Settings\", \"Chat\", \"Language English\". So the Settings page was not in Vietnamese (\"Cài đặt\") after choosing Tiếng Việt again and reloading. The assertion does not hold."
+        },
+        "choice-beats-browser-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 failed: Python 'requests' module not installed; v2 uses urllib\n--- script_v1.py\n+++ script_v2.py\n@@ -1,18 +1,21 @@\n-import uuid,requests\n+import uuid,json,urllib.request as u\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:58435\"; A=B+\"/api/v1\"\n id=uuid.uuid4().hex[:8]; em=f\"qa-{id}@example.com\"; pw=f\"qa-mat-khau-{id}\"\n-requests.post(A+\"/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+id})\n-c=requests.get(A+\"/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n-print(requests.post(A+\"/auth/email/verify\",json={\"email\":em,\"code\":c,\"password\":pw}).status_code)\n-out=open(\"page_v1.txt\",\"w\")\n+def post(path,d):\n+    r=u.Request(A+path,json.dumps(d).encode(),{\"Content-Type\":\"application/json\"})\n+    return u.urlopen(r).status\n+print(post(\"/auth/register\",{\"email\":em,\"password\":pw,\"display_name\":\"QA \"+id}))\n+c=json.load(u.urlopen(A+\"/__e2e/outbox/code?to=\"+em))[\"code\"]\n+print(post(\"/auth/email/verify\",{\"email\":em,\"code\":c,\"password\":pw}))\n+out=open(\"page_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(locale=\"en-US\",extra_http_headers={\"Accept-Language\":\"en-US,en;q=0.9\"}); pg=ctx.new_page()\n     pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n     out.write(\"LOGIN PAGE:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\")\n     r=ctx.request.post(A+\"/auth/cookie/login\",form={\"username\":em,\"password\":pw}); print(r.status)\n     pg.goto(B+\"/settings\"); pg.wait_for_timeout(2000)\n-    out.write(\"SETTINGS before:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"); pg.screenshot(path=\"shot_before_v1.png\",full_page=True)\n+    out.write(\"SETTINGS before:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"); pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n     pg.click(\"#settings-language\"); pg.wait_for_timeout(500)\n     out.write(\"OPTIONS:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\")\n     try: pg.get_by_role(\"option\",name=\"Tiếng Việt\").click()\n@@ -21,6 +24,6 @@\n     out.write(\"SETTINGS after choose:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\")\n     print([ (x[\"name\"],x[\"value\"]) for x in ctx.cookies()])\n     pg.reload(); pg.wait_for_timeout(2000)\n-    out.write(\"SETTINGS after reload:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"); pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    out.write(\"SETTINGS after reload:\\n\"+pg.inner_text(\"body\")+\"\\n\\n\"); pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     print([ (x[\"name\"],x[\"value\"]) for x in ctx.cookies()])\n     b.close()\n"
+          ],
+          "reasoning": "The operator opened #settings-language, saw the options 'Tiếng Việt' and 'English', and 'clicked the \"Tiếng Việt\" option with no script error'. The page text 'SETTINGS after choose' and 'SETTINGS after reload' both still show English UI: 'Settings', 'Language and appearance', 'Language', 'English', 'Applies to the whole app in this browser.' The selection was attempted against the app, but after the reload the Settings page was in English, not Vietnamese. The assertion that the page stays in Vietnamese after reload despite the English browser does not hold."
+        }
+      },
+      "n_items": 2,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "switch-to-english-immediately": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 clicked the hidden radio input, which is outside the viewport; v2 clicks the visible label instead\n--- script_v1.py\n+++ script_v2.py\n@@ -15,9 +15,9 @@\n     pg.on(\"request\",lambda q:reqs.append(q.method+\" \"+q.url))\n     nav=[]\n     pg.on(\"framenavigated\",lambda f:nav.append(f.url))\n-    open(\"page_v1.txt\",\"w\").write(\"BEFORE:\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_before_v1.png\",full_page=True)\n-    pg.click(\"#settings-language-en\");pg.wait_for_timeout(1500)\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER:\\n\"+pg.inner_text(\"body\")+\"\\n\\nURL: \"+pg.url+\"\\nrequests: \"+json.dumps(reqs)+\"\\nnavigations: \"+json.dumps(nav))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(\"BEFORE:\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_before_v2.png\",full_page=True)\n+    pg.click(\"label[for=settings-language-en]\");pg.wait_for_timeout(1500)\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER:\\n\"+pg.inner_text(\"body\")+\"\\n\\nURL: \"+pg.url+\"\\nrequests: \"+json.dumps(reqs)+\"\\nnavigations: \"+json.dumps(nav))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "v2 clicked the visible label \"English\" after networkidle + 3 s; the app issued \"POST http://127.0.0.1:44453/actions/locale\" with \"navigations: []\" and URL still /settings. The AFTER page text is still entirely Vietnamese (\"Cài đặt\", \"Hồ sơ\", \"Tên hiển thị\", \"Lưu\", ...) and \"The word 'Settings' did not appear in the body text (grep count 0)\". The action was performed against the app but the page did not switch to English, so 'Settings' is not shown."
+        },
+        "language-persists-after-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: my shared helper file had been overwritten, so its functions were undefined\n--- script_v1.py\n+++ script_v2.py\n@@ -11,10 +11,10 @@\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     log(\"before: \"+page.inner_text(\"h1, h2\")[:100] if page.query_selector(\"h1, h2\") else \"\")\n     page.click(\"#settings-language-en\"); page.wait_for_timeout(1500)\n-    t1=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t1=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    t2=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_after_reload_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(\"AFTER CHOOSING EN:\\n\"+t1+\"\\n\\nAFTER RELOAD:\\n\"+t2)\n+    t2=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_after_reload_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"AFTER CHOOSING EN:\\n\"+t1+\"\\n\\nAFTER RELOAD:\\n\"+t2)\n     log(\"after reload url \"+page.url); log(t2[:300])\n     br.close()\n-open(D+\"run_v1.log\",\"w\").write(\"\\n\".join(lines))\n+open(D+\"run_v2.log\",\"w\").write(\"\\n\".join(lines))\n",
+            "# v2 -> v3: v3: login selector failed because the account was already logged in after verify, and then the radio input was unclickable (fixed in the helper and re-run as v4)\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,5 @@\n import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/25cac8f1158d/tester\")\n-import os\n-from qacommon import *\n+from lang5_helper import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/25cac8f1158d/tester/language-persists-after-reload/\"\n lines=[]\n@@ -8,13 +7,11 @@\n with sync_playwright() as p:\n     br=p.chromium.launch(); ctx=br.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n     email,pw=setup_user(page,log); ui_login(page,email,pw,log)\n-    page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    log(\"before: \"+page.inner_text(\"h1, h2\")[:100] if page.query_selector(\"h1, h2\") else \"\")\n-    page.click(\"#settings-language-en\"); page.wait_for_timeout(1500)\n-    t1=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    pick_en(page)\n+    t1=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    t2=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_after_reload_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(\"AFTER CHOOSING EN:\\n\"+t1+\"\\n\\nAFTER RELOAD:\\n\"+t2)\n+    t2=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_after_reload_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"AFTER CHOOSING EN:\\n\"+t1+\"\\n\\nAFTER RELOAD:\\n\"+t2)\n     log(\"after reload url \"+page.url); log(t2[:300])\n     br.close()\n-open(D+\"run_v2.log\",\"w\").write(\"\\n\".join(lines))\n+open(D+\"run_v3.log\",\"w\").write(\"\\n\".join(lines))\n",
+            "# v3 -> v4: v4: re-run after the helper was changed to click the language label instead of the hidden radio input\n--- script_v3.py\n+++ script_v4.py\n@@ -8,10 +8,10 @@\n     br=p.chromium.launch(); ctx=br.new_context(locale=\"vi-VN\"); page=ctx.new_page()\n     email,pw=setup_user(page,log); ui_login(page,email,pw,log)\n     pick_en(page)\n-    t1=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    t1=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     page.reload(); page.wait_for_load_state(\"networkidle\")\n-    t2=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_after_reload_v3.png\",full_page=True)\n-    open(D+\"page_v3.txt\",\"w\").write(\"AFTER CHOOSING EN:\\n\"+t1+\"\\n\\nAFTER RELOAD:\\n\"+t2)\n+    t2=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_after_reload_v4.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(\"AFTER CHOOSING EN:\\n\"+t1+\"\\n\\nAFTER RELOAD:\\n\"+t2)\n     log(\"after reload url \"+page.url); log(t2[:300])\n     br.close()\n-open(D+\"run_v3.log\",\"w\").write(\"\\n\".join(lines))\n+open(D+\"run_v4.log\",\"w\").write(\"\\n\".join(lines))\n"
+          ],
+          "reasoning": "Operator selected English on /settings and reloaded; run_v4.log: 'after reload url http://127.0.0.1:47587/settings' followed by English UI text including 'Settings', 'Profile', 'Language', 'Theme', 'Change password' (also in page_v4.txt 'AFTER RELOAD'). The Settings heading is shown in English after reload, so the language choice persisted. The pre-reload capture still being Vietnamese concerns immediate switching, not persistence."
+        },
+        "switch-back-to-vietnamese": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: radio input outside viewport, clicked label instead\n--- script_v1.py\n+++ script_v2.py\n@@ -2,11 +2,11 @@\n import os\n from h_sw4_helper import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v1.txt\"\n+D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v2.txt\"\n e,pw=mkuser()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page()\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    pg.click('#settings-language-en'); pg.wait_for_timeout(1000); log(P,\"--- after English\\n\"+body(pg))\n-    pg.click('#settings-language-vi'); pg.wait_for_timeout(1000); log(P,\"--- after Tieng Viet\\n\"+body(pg))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); b.close()\n+    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(1000); log(P,\"--- after English\\n\"+body(pg))\n+    pg.click('label[for=settings-language-vi]'); pg.wait_for_timeout(1000); log(P,\"--- after Tieng Viet\\n\"+body(pg))\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); b.close()\n",
+            "# v2 -> v3: longer wait after clicking\n--- script_v2.py\n+++ script_v3.py\n@@ -2,11 +2,11 @@\n import os\n from h_sw4_helper import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v2.txt\"\n+D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v3.txt\"\n e,pw=mkuser()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page()\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(1000); log(P,\"--- after English\\n\"+body(pg))\n-    pg.click('label[for=settings-language-vi]'); pg.wait_for_timeout(1000); log(P,\"--- after Tieng Viet\\n\"+body(pg))\n-    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); b.close()\n+    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(3000); log(P,\"--- after English\\n\"+body(pg))\n+    pg.click('label[for=settings-language-vi]'); pg.wait_for_timeout(3000); log(P,\"--- after Tieng Viet\\n\"+body(pg))\n+    pg.screenshot(path=D+\"/shot_v3.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "observations.txt: on /settings the operator \"Clicked the label 'English' (3s wait)\" and \"Then clicked label 'Tiếng Việt': page showed 'Cài đặt' and 'Ngôn ngữ'\". The \"--- after Tieng Viet\" section of page_v3.txt and run_v3.log lists \"Cài đặt\" as the page heading and in the sidebar, with the rest of the page in Vietnamese. The value text is shown after the action, so text_present holds. The English click had no visible effect (\"the page body still showed 'Cài đặt' / 'Ngôn ngữ'\"), but nothing shown after choosing Tiếng Việt contradicts the expectation that the Settings page is in Vietnamese."
+        },
+        "language-on-other-pages": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2 opens the sidebar user menu to see the sign-out item\n--- script_v1.py\n+++ script_v2.py\n@@ -10,7 +10,10 @@\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.get_by_role(\"radio\",name=\"English\").click(); page.wait_for_timeout(1500)\n     print(\"radio checked:\",page.get_by_role(\"radio\",name=\"English\").get_attribute(\"aria-checked\"))\n-    dump(page,\"page_settings_v1.txt\",D)\n+    dump(page,\"page_settings_v2.txt\",D)\n     page.goto(B+\"/chat\"); page.wait_for_load_state(\"networkidle\"); page.wait_for_timeout(1000)\n-    dump(page,\"page_v1.txt\",D); page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    dump(page,\"page_v2.txt\",D); page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    page.locator(\"[data-slot=sidebar-footer] button, [data-sidebar=footer] button\").first.click(); page.wait_for_timeout(800)\n+    dump(page,\"page_menu_v2.txt\",D); page.screenshot(path=D+\"/shot_menu_v2.png\",full_page=True)\n+    print(\"MENU:\", page.locator(\"[role=menu]\").all_inner_texts())\n     print(page.inner_text(\"body\"))\n"
+          ],
+          "reasoning": "After choosing English in /settings, the operator went to /chat. The sidebar was in English ('Chat, Organizations, Collections, Activity, Conversations, Settings'). Clicking the user button in the sidebar footer opened a menu that run_v2.log records as \"MENU: ['Q0\\nQA 01d5ce93\\nqa-01d5ce93@example.com\\nSettings\\nSign out']\", and page_menu_v2.txt ends with 'Settings / Sign out'. The sidebar's sign-out control is shown in English as 'Sign out', which matches the value."
+        },
+        "language-on-login-page": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: logout menu item was not found by the position-based selector\n--- script_v1.py\n+++ script_v2.py\n@@ -14,7 +14,7 @@\n     log(\"settings after reload h: \"+page.inner_text(\"body\")[:80].replace(\"\\n\",\" | \"))\n     logout(page,log)\n     page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    t=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(\"LOGIN PAGE AFTER LOGOUT url=\"+page.url+\"\\n\"+t)\n+    t=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"LOGIN PAGE AFTER LOGOUT url=\"+page.url+\"\\n\"+t)\n     log(t); br.close()\n-open(D+\"run_v1.log\",\"w\").write(\"\\n\".join(lines))\n+open(D+\"run_v2.log\",\"w\").write(\"\\n\".join(lines))\n",
+            "# v2 -> v3: v3: logout menu item selected by its text\n--- script_v2.py\n+++ script_v3.py\n@@ -14,7 +14,7 @@\n     log(\"settings after reload h: \"+page.inner_text(\"body\")[:80].replace(\"\\n\",\" | \"))\n     logout(page,log)\n     page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    t=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(\"LOGIN PAGE AFTER LOGOUT url=\"+page.url+\"\\n\"+t)\n+    t=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"LOGIN PAGE AFTER LOGOUT url=\"+page.url+\"\\n\"+t)\n     log(t); br.close()\n-open(D+\"run_v2.log\",\"w\").write(\"\\n\".join(lines))\n+open(D+\"run_v3.log\",\"w\").write(\"\\n\".join(lines))\n"
+          ],
+          "reasoning": "With browser locale vi-VN, the operator chose English in /settings and reloaded. The settings header then read in English: \"ViPharmind | Chat | Organizations | Collections | Activity | Conversations\". They signed out and opened /login (\"URL stayed http://127.0.0.1:47587/login\"). The login page after logout showed only English text: \"Sign in\", \"Sign in to look up drug information.\", \"Email\", \"Phone\", \"Password\", \"Forgot your password?\", \"No account yet? Register\". Although the browser locale is Vietnamese, the logged-out login page kept the English choice, so the language persisted after logout."
+        },
+        "language-after-login-again": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: radio input outside viewport, clicked label instead\n--- script_v1.py\n+++ script_v2.py\n@@ -2,13 +2,13 @@\n import os\n from h_sw4_helper import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v1.txt\"\n+D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v2.txt\"\n e,pw=mkuser()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page()\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    pg.click('#settings-language-en'); pg.wait_for_timeout(1000); log(P,\"--- after English\\n\"+body(pg))\n+    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(1000); log(P,\"--- after English\\n\"+body(pg))\n     log(P,\"logout status %s\"%logout_api(pg))\n     pg.context.clear_cookies() if False else None\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    log(P,\"--- after login again\\n\"+body(pg)); pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); b.close()\n+    log(P,\"--- after login again\\n\"+body(pg)); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); b.close()\n",
+            "# v2 -> v3: longer wait after clicking\n--- script_v2.py\n+++ script_v3.py\n@@ -2,13 +2,13 @@\n import os\n from h_sw4_helper import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v2.txt\"\n+D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v3.txt\"\n e,pw=mkuser()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page()\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(1000); log(P,\"--- after English\\n\"+body(pg))\n+    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(3000); log(P,\"--- after English\\n\"+body(pg))\n     log(P,\"logout status %s\"%logout_api(pg))\n     pg.context.clear_cookies() if False else None\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    log(P,\"--- after login again\\n\"+body(pg)); pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); b.close()\n+    log(P,\"--- after login again\\n\"+body(pg)); pg.screenshot(path=D+\"/shot_v3.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "The action was performed: in run_v3.log and page_v3.txt the operator selected English in Settings, then logout returned 'logout status 204', then logged in again ('after login url http://127.0.0.1:47587/chat') and opened Settings. Right after the English click the page still showed Vietnamese ('Cài đặt', 'Ngôn ngữ', 'Giao diện'), so the default for this user was Vietnamese. After logging in again, Settings showed English: 'Settings', 'Profile', 'Language', 'Theme', 'Light', 'Dark', 'System', 'Sign out'. The v2 run shows the same result. The English choice survived logout and re-login, so the assertion that Settings is still in English after logging in again holds. The UI not switching immediately after the click is a separate issue and does not contradict this persistence assertion."
+        },
+        "email-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: tried a UI login step, but /login had no form because the browser was already signed in after verification\n--- script_v1.py\n+++ script_v2.py\n@@ -1,7 +1,7 @@\n import json, uuid, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:44453\"; D=\".\"\n-log=open(f\"{D}/http_v1.txt\",\"w\")\n+log=open(f\"{D}/http_v2.txt\",\"w\")\n def get(path):\n     try:\n         r=urllib.request.urlopen(B+path); return r.status, r.read().decode()\n@@ -21,11 +21,14 @@\n     r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":ea,\"password\":pw,\"display_name\":\"QA A\"}); print(r.status)\n     code=get(\"/api/v1/__e2e/outbox/code?to=\"+ea)[1]; code=json.loads(code)[\"code\"]\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":ea,\"code\":code,\"password\":pw}); print(r.status)\n-    r=rq.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":ea,\"password\":pw}); print(r.status)\n+    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n+    page.fill(\"input[name=email]\",ea); page.fill(\"input[name=password]\",pw)\n+    page.locator(\"button[type=submit]\").click(); page.wait_for_timeout(3000); print(\"login url\",page.url)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n-    page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(1500)\n+    page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(2500)\n     print(\"after English:\", page.inner_text(\"body\")[:300])\n-    page.screenshot(path=\"shot_settings_v1.png\",full_page=True)\n+    print(\"checked en:\", page.locator(\"#settings-language-en\").get_attribute(\"aria-checked\"))\n+    page.screenshot(path=\"shot_settings_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Open user menu\").or_(page.locator(\"[aria-label]\").filter(has_text=ea)).first.click()\n     page.wait_for_timeout(500)\n     page.get_by_role(\"menuitem\").last.click()\n@@ -35,7 +38,7 @@\n     page.fill(\"input[name=display_name]\",\"QA B\"); page.fill(\"input[name=email]\",eb); page.fill(\"input[name=password]\",pw)\n     page.locator(\"button[type=submit]\").click(); page.wait_for_timeout(3000)\n     txt=page.inner_text(\"body\"); print(\"after submit:\",txt[:400])\n-    open(\"page_v1.txt\",\"w\").write(txt); page.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(txt); page.screenshot(path=\"shot_v2.png\",full_page=True)\n     s,b=get(\"/api/v1/__e2e/outbox/messages?to=\"+eb)\n     log.write(f\"GET outbox/messages?to={eb} {s} {b}\\n\"); print(s,b)\n     br.close()\n",
+            "# v2 -> v3: v3: removed the login step and reused the session from verification\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,7 @@\n import json, uuid, urllib.request\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:44453\"; D=\".\"\n-log=open(f\"{D}/http_v2.txt\",\"w\")\n+log=open(f\"{D}/http_v3.txt\",\"w\")\n def get(path):\n     try:\n         r=urllib.request.urlopen(B+path); return r.status, r.read().decode()\n@@ -21,14 +21,11 @@\n     r=rq.post(B+\"/api/v1/auth/register\",data={\"email\":ea,\"password\":pw,\"display_name\":\"QA A\"}); print(r.status)\n     code=get(\"/api/v1/__e2e/outbox/code?to=\"+ea)[1]; code=json.loads(code)[\"code\"]\n     r=rq.post(B+\"/api/v1/auth/email/verify\",data={\"email\":ea,\"code\":code,\"password\":pw}); print(r.status)\n-    page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    page.fill(\"input[name=email]\",ea); page.fill(\"input[name=password]\",pw)\n-    page.locator(\"button[type=submit]\").click(); page.wait_for_timeout(3000); print(\"login url\",page.url)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(2500)\n     print(\"after English:\", page.inner_text(\"body\")[:300])\n     print(\"checked en:\", page.locator(\"#settings-language-en\").get_attribute(\"aria-checked\"))\n-    page.screenshot(path=\"shot_settings_v2.png\",full_page=True)\n+    page.screenshot(path=\"shot_settings_v3.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Open user menu\").or_(page.locator(\"[aria-label]\").filter(has_text=ea)).first.click()\n     page.wait_for_timeout(500)\n     page.get_by_role(\"menuitem\").last.click()\n@@ -38,7 +35,7 @@\n     page.fill(\"input[name=display_name]\",\"QA B\"); page.fill(\"input[name=email]\",eb); page.fill(\"input[name=password]\",pw)\n     page.locator(\"button[type=submit]\").click(); page.wait_for_timeout(3000)\n     txt=page.inner_text(\"body\"); print(\"after submit:\",txt[:400])\n-    open(\"page_v2.txt\",\"w\").write(txt); page.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"w\").write(txt); page.screenshot(path=\"shot_v3.png\",full_page=True)\n     s,b=get(\"/api/v1/__e2e/outbox/messages?to=\"+eb)\n     log.write(f\"GET outbox/messages?to={eb} {s} {b}\\n\"); print(s,b)\n     br.close()\n"
+          ],
+          "reasoning": "The operator chose English with the app's own control: clicking the \"English\" label sent \"POST /actions/locale 200 {\"locale\":\"en\"}\". They then logged out (\"POST /api/v1/auth/cookie/logout 204\", URL \"/login?next=%2Fsettings\"). Next they registered a new account through the app's form: \"POST /api/v1/auth/register 201\", and the page showed \"We sent a 6-digit code to qa-new-efe3f7d1@example.com. Enter it to activate your account.\" The test outbox holds the verification email for that address, and it is in English: subject \"Your ViPharmind verification code\", text \"Your code is 534638. It expires in 10 minutes. If you did not ask for it, ignore this message.\" The v1 run gave the same result. There is no Vietnamese in the email, so the expectation holds. Two caveats: the settings page still showed Vietnamese (\"Cài đặt\", \"Hồ sơ\") 2.5s after the click, and the browser's default locale was en-US, so the evidence does not prove which of the two caused English. The /register page and the email were both in English after English was chosen."
+        },
+        "options-named-in-own-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After choosing English and reloading, the page is in English (\"html lang=en\", with headings such as \"Settings\", \"Appearance\", \"Language\", \"Theme\"). The language group shows \"Language / Tiếng Việt / English\" with labels ['Tiếng Việt', 'English']. The Vietnamese option is still labelled \"Tiếng Việt\" and not translated to \"Vietnamese\", and the other option reads \"English\". The required text is present."
+        },
+        "vietnamese-choice-persists": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: radio input outside viewport, clicked label instead\n--- script_v1.py\n+++ script_v2.py\n@@ -2,13 +2,13 @@\n import os\n from h_sw4_helper import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v1.txt\"\n+D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v2.txt\"\n e,pw=mkuser()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context(locale=\"vi-VN\").new_page()\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n-    pg.click('#settings-language-en'); pg.wait_for_timeout(1000)\n+    pg.click('label[for=settings-language-en]'); pg.wait_for_timeout(1000)\n     pg.reload(); pg.wait_for_timeout(1500); log(P,\"--- reload 1\\n\"+body(pg))\n-    pg.click('#settings-language-vi'); pg.wait_for_timeout(1000)\n+    pg.click('label[for=settings-language-vi]'); pg.wait_for_timeout(1000)\n     pg.reload(); pg.wait_for_timeout(1500); log(P,\"--- reload 2\\n\"+body(pg))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); b.close()\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "run_v2.log shows a logged-in user (\"after login url http://127.0.0.1:47587/chat\"). After choosing English and reloading, the page showed English text: \"--- reload 1 ... Settings ... Profile ... Language ... Theme\". After choosing Tiếng Việt again and reloading, the Settings page was in Vietnamese: \"--- reload 2 ... Cài đặt ... Hồ sơ ... Tên hiển thị ... Ngôn ngữ ... Giao diện ... Sáng / Tối / Theo hệ thống\", and dates were also localized (\"02:42 28 thg 11, 2026\"). The v1 failure was the operator's script timing out on a hidden radio input; v2 completed the flow. The Vietnamese choice held after the reload, as asserted."
+        },
+        "picker-shows-current-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The language control is a radio group, not a dropdown, so there is no closed select to read. The equivalent user-visible selected value can still be checked. Before: 'radio aria-checked states [true,false] ... first radio checked = Tiếng Việt', with the page in Vietnamese ('Cài đặt', 'Ngôn ngữ'). After clicking English and reloading /settings: 'English radio aria-checked true, Tiếng Việt false'. run_v1.log confirms the change from 'before: [(None, 'true'), (None, 'false'), ...]' to 'after reload: [(None, 'false'), (None, 'true'), ...]', and the page text is now English ('Settings', 'Language', 'Sign out'). So after reload the control shows English as the current value, which matches the expectation. Clicking English did not change the selection at once ('after click: unchanged'), but the assertion is about the state after reload."
+        },
+        "choice-survives-browser-restart": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The BEFORE snapshot shows the vi-VN default ('Trò chuyện | Tổ chức | Bộ tài liệu | Hoạt động'). The operator then chose English in /settings. Cookies: csrftoken (-1, session), pharma_session and lng (both with expiry); 'kept: ['pharma_session', 'lng']'. After closing and launching a fresh vi-VN browser with only those cookies: 'NEW BROWSER url=.../chat' shows 'Chat / Organizations / Collections / Activity / Conversations / No conversations yet / Ask about a medicine', and '/settings' shows 'Settings / Profile / Display name / Appearance / Language / Theme / Privacy policy / Terms of use', all in English. The app was still in English after the browser was closed and reopened, so the language choice persisted."
+        },
+        "choice-beats-browser-language": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: radio input outside viewport, clicked label instead\n--- script_v1.py\n+++ script_v2.py\n@@ -2,12 +2,12 @@\n import os\n from h_sw4_helper import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v1.txt\"\n+D=os.path.dirname(os.path.abspath(__file__)); P=D+\"/page_v2.txt\"\n e,pw=mkuser()\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_context(locale=\"en-US\",extra_http_headers={\"Accept-Language\":\"en-US,en;q=0.9\"}).new_page()\n     ui_login(pg,e,pw); pg.goto(B+\"/settings\"); pg.wait_for_timeout(1500)\n     log(P,\"--- before choosing\\n\"+body(pg))\n-    pg.click('#settings-language-vi'); pg.wait_for_timeout(1000)\n+    pg.click('label[for=settings-language-vi]'); pg.wait_for_timeout(1000)\n     pg.reload(); pg.wait_for_timeout(1500); log(P,\"--- after choose vi + reload\\n\"+body(pg))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True); b.close()\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True); b.close()\n"
+          ],
+          "reasoning": "run_v2.log shows login succeeded ('after login url http://127.0.0.1:47587/chat'). Before choosing, with browser locale en-US, the Settings page was in English ('Settings', 'Appearance', 'Language'). After selecting Tiếng Việt and reloading, the page showed 'Cài đặt', 'Hồ sơ', 'Giao diện', 'Ngôn ngữ', 'Đổi mật khẩu', and dates formatted as '02:42 28 thg 11, 2026'. The Settings page stayed in Vietnamese after the reload even though the browser was set to English, so the assertion holds. Run v1 broke on a click timeout in the operator's script, but v2 completed the full flow."
+        },
+        "error-messages-in-english": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2 signs out via the sidebar user menu and uses the username input selector\n--- script_v1.py\n+++ script_v2.py\n@@ -9,12 +9,13 @@\n     email,pw=setup_user(ctx)\n     page.goto(B+\"/settings\"); page.wait_for_load_state(\"networkidle\")\n     page.get_by_role(\"radio\",name=\"English\").click(); page.wait_for_timeout(1500)\n-    page.get_by_role(\"button\",name=re.compile(\"Sign out|Đăng xuất\")).first.click(); page.wait_for_timeout(2500)\n+    page.locator(\"[data-sidebar=footer] button\").first.click(); page.wait_for_timeout(800)\n+    page.get_by_role(\"menuitem\",name=re.compile(\"Sign out|Đăng xuất\")).click(); page.wait_for_timeout(2500)\n     print(\"url after signout\",page.url)\n     page.goto(B+\"/login\"); page.wait_for_load_state(\"networkidle\")\n-    dump(page,\"page_login_v1.txt\",D)\n-    page.locator(\"input[type=email],input[name=email],input[name=username]\").first.fill(email)\n+    dump(page,\"page_login_v2.txt\",D)\n+    page.locator(\"input[name=username]\").first.fill(email)\n     page.locator(\"input[type=password]\").first.fill(\"wrong-password-1\")\n-    page.locator(\"button[type=submit]\").first.click(); page.wait_for_timeout(2500)\n-    dump(page,\"page_v1.txt\",D); page.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    page.locator(\"form button[type=submit]\").first.click(); page.wait_for_timeout(2500)\n+    dump(page,\"page_v2.txt\",D); page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n     print(page.inner_text(\"body\"))\n"
+          ],
+          "reasoning": "In the v2 run, run_v2.log shows sign-out reached the login page ('url after signout http://127.0.0.1:45889/login?next=%2Fsettings'), and that page was in English ('Sign in', 'Sign in to look up drug information.'). After the operator submitted the user's email with a wrong password, page_v2.txt shows the error 'Incorrect email or password.' This is an English login error, not Vietnamese, so the assertion holds. The v1 attempt failed only because sign-out had not left /settings, and v2 superseded it."
+        },
+        "sms-follows-chosen-language": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": true,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: clicked the visible language label because the hidden radio input was outside the viewport\n--- script_v1.py\n+++ script_v2.py\n@@ -23,8 +23,8 @@\n     r=ctx.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":pw}); log.append(f\"login {r.status} {r.text()}\")\n     page.goto(B+\"/settings\"); page.wait_for_timeout(2500)\n     print(page.inner_text(\"body\"))\n-    page.click(\"#settings-language-en\"); page.wait_for_timeout(1500)\n-    open(D+\"page_en_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(1500)\n+    open(D+\"page_en_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     phone=\"+8490\"+str(int(uid,16)%10000000).zfill(7)\n     try:\n         # find the phone section's button\n@@ -36,10 +36,10 @@\n         page.wait_for_timeout(2500)\n     except Exception as e:\n         log.append(\"ERR \"+repr(e))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     s,b=g(\"/api/v1/__e2e/outbox/messages?to=\"+phone.replace(\"+\",\"%2B\"))\n     log.append(f\"outbox {phone} {s} {b}\")\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log))\n     br.close()\n",
+            "# v2 -> v3: v3: waited longer after choosing English to see whether the UI would switch\n--- script_v2.py\n+++ script_v3.py\n@@ -23,8 +23,8 @@\n     r=ctx.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":pw}); log.append(f\"login {r.status} {r.text()}\")\n     page.goto(B+\"/settings\"); page.wait_for_timeout(2500)\n     print(page.inner_text(\"body\"))\n-    page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(1500)\n-    open(D+\"page_en_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(6000); log.append(\"lang attr: \"+str(page.evaluate(\"document.documentElement.lang\")))\n+    open(D+\"page_en_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n     phone=\"+8490\"+str(int(uid,16)%10000000).zfill(7)\n     try:\n         # find the phone section's button\n@@ -36,10 +36,10 @@\n         page.wait_for_timeout(2500)\n     except Exception as e:\n         log.append(\"ERR \"+repr(e))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n     s,b=g(\"/api/v1/__e2e/outbox/messages?to=\"+phone.replace(\"+\",\"%2B\"))\n     log.append(f\"outbox {phone} {s} {b}\")\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log))\n     br.close()\n",
+            "# v3 -> v4: v4: clicked the English radio by role in case the label click did not register\n--- script_v3.py\n+++ script_v4.py\n@@ -23,8 +23,8 @@\n     r=ctx.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":email,\"password\":pw}); log.append(f\"login {r.status} {r.text()}\")\n     page.goto(B+\"/settings\"); page.wait_for_timeout(2500)\n     print(page.inner_text(\"body\"))\n-    page.click(\"label[for=settings-language-en]\"); page.wait_for_timeout(6000); log.append(\"lang attr: \"+str(page.evaluate(\"document.documentElement.lang\")))\n-    open(D+\"page_en_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.get_by_role(\"radio\",name=\"English\").click(); log.append(\"radios: \"+str(page.evaluate(\"[...document.querySelectorAll(\\\"[role=radio]\\\")].map(e=>e.getAttribute(\\\"aria-checked\\\"))\"))); page.wait_for_timeout(6000); log.append(\"lang attr: \"+str(page.evaluate(\"document.documentElement.lang\")))\n+    open(D+\"page_en_v4.txt\",\"w\").write(page.inner_text(\"body\"))\n     phone=\"+8490\"+str(int(uid,16)%10000000).zfill(7)\n     try:\n         # find the phone section's button\n@@ -36,10 +36,10 @@\n         page.wait_for_timeout(2500)\n     except Exception as e:\n         log.append(\"ERR \"+repr(e))\n-    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n-    open(D+\"page_v3.txt\",\"w\").write(page.inner_text(\"body\"))\n+    page.screenshot(path=D+\"shot_v4.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(page.inner_text(\"body\"))\n     s,b=g(\"/api/v1/__e2e/outbox/messages?to=\"+phone.replace(\"+\",\"%2B\"))\n     log.append(f\"outbox {phone} {s} {b}\")\n-    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v4.txt\",\"w\").write(\"\\n\".join(log))\n     print(\"\\n\".join(log))\n     br.close()\n"
+          ],
+          "reasoning": "The operator opened Settings in a vi-VN browser and clicked the app's 'English' option. The app accepted it: 'POST http://127.0.0.1:55741/actions/locale 200 ... {\"locale\":\"en\"}'. The action requires the interface to switch to English, but it did not. After waiting 6 seconds the page still showed Vietnamese ('Số điện thoại', 'Chưa có số điện thoại', 'Thêm số điện thoại', 'Đổi mật khẩu'). The logs show 'lang attr: vi', and later requests still carried accept-language vi. This happened in v2, v3 and v4 (page_en_v*.txt are fully Vietnamese). No phone form was submitted and the outbox for the new number was empty ('outbox +84900861827 200 []'), so no English verification SMS was seen. The operator's script missed the Vietnamese 'Thêm số điện thoại' button, but the earlier step was already observed failing: the app did not apply the chosen English language. That user-facing outcome contradicts the expectation that the flow follows the chosen English language."
+        }
+      },
+      "n_items": 14,
+      "n_pass": 12,
+      "all_pass": false
+    }
+  }
+}

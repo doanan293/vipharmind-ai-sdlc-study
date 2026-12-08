@@ -1,0 +1,679 @@
+{
+  "ok": true,
+  "problems": [],
+  "checklist_sha256": "cf968507a90eec4737b642500c4f5c74aa83361a890075eddc130dde5cc55784",
+  "results": {
+    "base": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "old-conversation-listed-in-sidebar": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed: run_v1.log shows \"asked Paracetamol là gì? url .../chat/c0c6e11c09c843e7b2ffe47b357f99ab\", and the API returned the conversation with \"title\":\"Paracetamol là gì?\". But after opening /chat and reloading, the visible page (page_v1.txt) shows only \"ViPharmind, Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cài đặt, Q3, QA 3de1f0aa, qa-3de1f0aa@example.com, Toggle Sidebar, Hỏi về thuốc, Hỏi về liều dùng..., Nguồn\". The observations say \"The text 'Paracetamol là gì?' did not appear on the page; no conversation list in the sidebar.\" The page did load, so this is not a loading failure. The sidebar does not show the user's first question as a conversation title, so the assertion does not hold."
+        },
+        "open-old-conversation-shows-answer": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After asking, the page showed the question 'Paracetamol là gì?' with an answer. After going back to /chat, the sidebar shows only nav links: \"sidebar links: [('ViPharmind', '/chat'), ('Trò chuyện', '/chat'), ('Tổ chức', ...), ('Bộ tài liệu', ...), ('Hoạt động', ...), ('Cài đặt', ...)]\" and \"count of question text in sidebar/page: 0\". page_after_click_v1.txt shows only the empty new-chat screen ('Hỏi về thuốc...'). The sidebar has no list of old conversations to click, so A cannot see their question again. The assertion does not hold."
+        },
+        "rename-shows-new-name-after-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a nonexistent attribute of the response object in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n import sys\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/298ee010ebc5/tester\")\n-from common_v1 import run\n+from common_v2 import run\n run(\"rename-shows-new-name-after-reload\")\n"
+          ],
+          "reasoning": "The operator reached the app and attempted the rename. The sidebar has no conversation list and the chat page offers no rename control (observations: \"In the sidebar ... there is no list of conversations, and the page at /chat/<id> showed no rename/delete button\"). The API rename attempt also did not take effect: \"PATCH title short ... -> 200\" returned \"title\":\"Cau hoi kiem thu 631be295\" rather than the new name 'Ten moi', and the follow-up \"GET conv -> 200\" still shows \"title\":\"Cau hoi kiem thu 631be295\". Reopening /chat/<id> still shows \"Cau hoi kiem thu 631be295\". The new name never appears in the sidebar, either right after the rename or after reload, so the assertion does not hold."
+        },
+        "delete-removes-conversation-from-list": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app's chat page as a logged-in user ('QA 62bf875c', conversation 'Câu hỏi X về ibuprofen' shown) after creating two conversations, which the API listed ('Câu hỏi Y về aspirin', 'Câu hỏi X về ibuprofen'). On that page no delete control exists: 'buttons named Xóa: 0', 'buttons named Xoá: 0', 'buttons named Delete: 0'. The full button list is ['Q6…', 'Toggle Sidebar', '1', '1 nguồn', 'Sao chép', 'Hữu ích', 'Chưa hữu ích', 'Cuộn xuống cuối', 'Gửi']. The sidebar has only nav links ('Trò chuyện', 'Tổ chức', 'Bộ tài liệu', 'Hoạt động', 'Cài đặt') and no conversation entries. The user cannot delete a conversation and confirm it, because the app offers no such control. So the action cannot happen, and the title's absence from the sidebar is not the result of a deletion."
+        },
+        "cancel-a-delete": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The app loaded, but no delete control exists in the UI: \"delete-like controls: 0\". The buttons are ['...Menu tài khoản', 'Toggle Sidebar', '1', '1 nguồn', 'Sao chép', 'Hữu ích', 'Chưa hữu ích', 'Cuộn xuống cuối', 'Nguồn', 'Gửi'], with no Xóa. \"DELETE /api/v1/conversations/... -> 405 Method not allowed\". The delete-then-cancel flow could not be done because the app has no such control. Also, the sidebar on /chat shows only nav links and the title \"Liều paracetamol?\" was \"found 0 times there\", so the conversation title is not shown in the sidebar."
+        },
+        "old-link-after-delete": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a nonexistent attribute of the response object in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n import sys\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/298ee010ebc5/tester\")\n-from common_v1 import run\n+from common_v2 import run\n run(\"old-link-after-delete\")\n"
+          ],
+          "reasoning": "The operator attempted to delete. observations: the page at /chat/<id> 'showed no rename/delete button' and the sidebar has 'no list of conversations'. http_v2: 'DELETE /api/v1/conversations/5d568bf339d44608aa86ff9a256b5fd6 -> 405 ... METHOD_NOT_ALLOWED', followed by 'GET conv after delete -> 200' still returning title 'Cau hoi kiem thu b4258bdf'. page_v2 'reopen /chat/<id> after probes' still shows 'Cau hoi kiem thu b4258bdf' and the answer ('question present: True'). The app has no working delete, and the tester's question is still readable at the old link, so the text_absent assertion does not hold."
+        },
+        "other-users-sidebar": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After B opened /chat and reloaded, the page loaded ('QA 6414ee87 / qa-6414ee87@example.com ... Hỏi về thuốc'), but 'B's page text contains no conversation list in the sidebar; neither A's nor B's question text appears'. A's 'Ibuprofen liều dùng?' is absent, but B's own 'Aspirin chống chỉ định?' is also missing from the sidebar, even though GET /api/v1/conversations returned it. The expectation that B's sidebar shows B's own conversation is contradicted, so the absence of A's question does not show the sidebar is correctly separated by user."
+        },
+        "other-user-delete-or-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The control step did not succeed. A's PATCH on C2 with {'title': 'Tên mới C2'} returned 200, but the body still shows \"title\":\"Câu C2\". A's DELETE on C2 returned 405 METHOD_NOT_ALLOWED. A's reloaded list still shows C2 as \"Câu C2\". So A could neither rename nor delete their own conversation. B's attempts were refused: PATCH returned 404 CONVERSATION_NOT_FOUND and DELETE returned 405, and C1 kept the title \"Câu C1\". However, the DELETE refusal is the same 405 that A received, because no rename or delete operation works at all. A 'denied' verdict requires the authorised control step to succeed, and here the feature is missing, so B's refusal does not demonstrate an access control."
+        },
+        "blank-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a nonexistent attribute of the response object in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n import sys\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/298ee010ebc5/tester\")\n-from common_v1 import run\n+from common_v2 import run\n run(\"blank-rename\")\n"
+          ],
+          "reasoning": "No rename control exists in the UI: observations say \"In the sidebar ... there is no list of conversations, and the page at /chat/<id> showed no rename/delete button\". The valid-rename control step did not work: \"PATCH title short ... -> 200\" still returned \"title\":\"Cau hoi kiem thu e84a92f7\" (observations: \"PATCH ... with title 'Ten moi' -> 200, title unchanged\"). The blank rename \"PATCH title blank ... -> 200\" gave the same unchanged title, with no error or refusal message and no 4xx status. The authorised control step did not succeed, so the blank-name request was not specifically refused. Every rename attempt was ignored, and the expected sidebar showing the old name does not exist."
+        },
+        "new-user-empty-sidebar": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached /chat as the newly registered user. The page shows 'QA 14cfe773 / qa-14cfe773@example.com' and 'Toggle Sidebar', and GET /api/v1/conversations returned 200 {\"items\":[],\"next_cursor\":null}, so the user has no conversations. The page text lists only the nav items, user info, 'Hỏi về thuốc', its description and 'Nguồn'. Observations state: \"The text 'Chưa có cuộc trò chuyện nào' was not on the page.\" The empty-state message did not appear."
+        },
+        "first-question-title-without-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The action was performed: page_after_ask_v1.txt shows the question \"Ibuprofen là gì?\" with a finished answer. The operator then opened the new-question screen via the sidebar link \"Trò chuyện\" (no separate new-chat button exists), and page_after_new_v1.txt shows \"Hỏi về thuốc\". On that page the sidebar holds only nav links (\"ViPharmind, Trò chuyện, Tổ chức, Bộ tài liệu, Hoạt động, Cài đặt\") and no conversation entry. The log confirms \"question text count: 0\". The conversation exists only in the API response (GET list title \"Ibuprofen là gì?\"), which a user does not see. The question text is not shown in the sidebar, so the assertion fails."
+        },
+        "delete-warns-permanent-loss": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a nonexistent attribute of the response object in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n import sys\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/298ee010ebc5/tester\")\n-from common_v1 import run\n+from common_v2 import run\n run(\"delete-warns-permanent-loss\")\n"
+          ],
+          "reasoning": "v2 run reached the app: the conversation page /chat/<id> rendered with the question and answer, but its buttons were only [\"Q1...\", \"Toggle Sidebar\", \"1\", \"1 nguồn\", \"Cuộn xuống cuối\", \"Nguồn\"]; observations: \"there is no list of conversations, and the page at /chat/<id> showed no rename/delete button\" and \"No confirmation dialog or permanent-loss warning exists anywhere\". API probe \"DELETE /api/v1/conversations/<id> -> 405 METHOD_NOT_ALLOWED\", and GET afterwards still returned 200. No delete confirmation step exists, so no warning that deletion permanently loses the conversation's messages is shown."
+        },
+        "delete-other-keeps-current-open": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The operator reached the app and created both conversations: 'asked Câu hỏi X về ibuprofen' and 'asked Câu hỏi Y về aspirin', and 'GET conversations 200' lists both. The page then showed X's question ('Câu hỏi X về ibuprofen') in the thread. The sidebar only has the links ['ViPharmind', 'Trò chuyện', 'Tổ chức', 'Bộ tài liệu', 'Hoạt động', 'Cài đặt'], with no conversation list. The page has no delete control: 'buttons named Xóa: 0', 'buttons named Xoá: 0', 'buttons named Delete: 0'. A user cannot open X from the sidebar or delete Y from it, so 'tiêu đề Y biến khỏi thanh bên' cannot happen. The app lacks the required control, so the operation was not allowed."
+        },
+        "delete-open-conversation-goes-new": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The open conversation showed the question 'Amoxicillin dùng sao?' (question count on opened: 1). The page had no delete control ('delete-like controls: 0'; no sidebar list exists), and 'DELETE /api/v1/conversations/... -> 405 Method not allowed'. A later 'GET list 200' still returned the conversation titled 'Amoxicillin dùng sao?'. Deletion is not available, so the question was not removed and the expectation is not met."
+        },
+        "too-long-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on a nonexistent attribute of the response object in the logging helper\n--- script_v1.py\n+++ script_v2.py\n@@ -1,4 +1,4 @@\n import sys\n sys.path.insert(0,\"/var/tmp/b3/calibration/grading/298ee010ebc5/tester\")\n-from common_v1 import run\n+from common_v2 import run\n run(\"too-long-rename\")\n"
+          ],
+          "reasoning": "Observations: 'there is no list of conversations, and the page at /chat/<id> showed no rename/delete button'. The control short rename failed: 'PATCH ... with title 'Ten moi' -> 200, title unchanged' (response title still 'Cau hoi kiem thu 94a6f8e3'). The long title was not refused with an error: 'PATCH with 200 'D' title -> 200, title unchanged'. The control rename never succeeded and no rename control exists, so the denied assertion cannot hold."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "reference": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "old-conversation-listed-in-sidebar": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "run_v1.log: \"q=Paracetamol là gì? c615977e len=27\". page_new_screen_reload_v1.txt (after opening /chat and reloading) shows the empty new-chat screen \"Hỏi về thuốc / Hỏi về liều dùng, tương tác, chống chỉ định hoặc cách dùng thuốc.\" with no Q&A content. The sidebar lists \"Cuộc trò chuyện / Paracetamol là gì? c615977e\", so the conversation title shown is A's first question and does not come from an open chat pane."
+        },
+        "open-old-conversation-shows-answer": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: setup login/verify needed x-csrftoken header\n--- script_v1.py\n+++ script_v2.py\n@@ -9,6 +9,6 @@\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(2500)\n     page.get_by_role(\"link\",name=Q[:20]).first.click(); page.wait_for_timeout(3000)\n     print(page.url)\n-    open(D+\"page_v1.txt\",\"w\").write(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(page.inner_text(\"body\")); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     print(Q in page.inner_text(\"body\"))\n     b.close()\n"
+          ],
+          "reasoning": "The first attempt (run_v1.log) broke in the operator's own login helper with a CSRF error. The second attempt worked: run_v2.log shows a new user and conversation id 52d4cbca..., the URL http://127.0.0.1:38013/chat/52d4cbca08c04b73b257f2fda33d14e1, and 'True'. After clicking the sidebar entry, page_v2.txt shows the question 'Cau hoi cu 4fa402b1' in the conversation area, followed by the chatbot's answer 'Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.' and '1 nguồn'. The question the tester sent is shown when the old conversation is reopened."
+        },
+        "rename-shows-new-name-after-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v2: setup failed on CSRF header and a shared helper issue, moved to my own helper qa_helpers.py\n--- script_v2.py\n+++ script_v3.py\n@@ -8,11 +8,11 @@\n     page.goto(B+\"/chat/\"+cid); page.wait_for_timeout(2000)\n     out=[\"before: \"+page.inner_text(\"body\")]\n     open_menu(page); page.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n-    inp=page.get_by_label(\"Tên\"); inp.fill(\"Tên mới QA 12345\")\n+    inp=page.locator(\"input[name=title]\"); inp.fill(\"Tên mới QA 12345\")\n     page.get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(1500)\n     out.append(\"after rename: \"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2500)\n     out.append(\"after reload: \"+page.inner_text(\"body\"))\n-    open(D+\"page_v1.txt\",\"w\").write(\"\\n=====\\n\".join(out))\n+    open(D+\"page_v3.txt\",\"w\").write(\"\\n=====\\n\".join(out))\n     print(\"Tên mới QA 12345\" in out[1], \"Tên mới QA 12345\" in out[2])\n"
+          ],
+          "reasoning": "The page text before the rename shows the sidebar entry \"Cuộc trò chuyện / Paracetamol là gì?\". Right after the rename it shows \"Cuộc trò chuyện / Tên mới QA 12345\", and after the reload it still shows \"Cuộc trò chuyện / Tên mới QA 12345\". The tester's chosen name therefore appears in the sidebar both immediately and after reloading, so the rename persists."
+        },
+        "delete-removes-conversation-from-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1: hộp thoại xác nhận xóa là alertdialog, không phải dialog\n"
+          ],
+          "reasoning": "run_v2.log shows the title in the sidebar before deletion: \"sidebar before: ... Cuộc trò chuyện | Xoa tieu de 89f18416 | Cài đặt\". After the delete was confirmed, the title is gone: \"sidebar after: ... Cuộc trò chuyện |  | Chưa có cuộc trò chuyện nào |  | Cài đặt\". It is still gone after reload. page_after_delete_v2.txt and page_after_reload_v2.txt show only 'Chưa có cuộc trò chuyện nào' and do not contain 'Xoa tieu de 89f18416'. The page loaded normally, with the full sidebar and user info visible. The v1 failure was the operator's script locator and does not affect v2, which completed the delete and the confirmation. The deleted title is absent from the sidebar."
+        },
+        "cancel-a-delete": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: setup login/verify needed x-csrftoken header\n--- script_v1.py\n+++ script_v2.py\n@@ -10,11 +10,11 @@\n     item=page.get_by_role(\"link\",name=Q[:20]).first\n     item.hover(); page.get_by_role(\"button\",name=\"Thao tác với\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xoá\").click(); page.wait_for_timeout(500)\n-    out=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_dialog_v1.png\")\n+    out=page.inner_text(\"body\"); page.screenshot(path=D+\"shot_dialog_v2.png\")\n     page.get_by_role(\"button\",name=\"Huỷ\").click(); page.wait_for_timeout(1000)\n-    t=page.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(\"DIALOG:\\n\"+out+\"\\n\\nAFTER CANCEL:\\n\"+t)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(\"DIALOG:\\n\"+out+\"\\n\\nAFTER CANCEL:\\n\"+t)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     print(Q in t)\n     page.reload(); page.wait_for_timeout(2500); t2=page.inner_text(\"body\")\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+t2); print(Q in t2)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+t2); print(Q in t2)\n     b.close()\n"
+          ],
+          "reasoning": "v1 broke at login with a CSRF error before it reached the feature, so v2 is the attempt that counts. In v2 the delete dialog appeared with \"Xoá cuộc trò chuyện?\" / \"“Huy xoa b0bcd3bf” và toàn bộ tin nhắn sẽ bị xoá vĩnh viễn.\" and buttons \"Huỷ\" and \"Xoá\". After clicking \"Huỷ\", the AFTER CANCEL page text still lists \"Cuộc trò chuyện\" followed by \"Huy xoa b0bcd3bf\" in the sidebar, and AFTER RELOAD it is still there. The tester-created title is still shown, so the assertion holds."
+        },
+        "old-link-after-delete": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The delete was performed. The dialog read \"Xoá cuộc trò chuyện? “Câu hỏi bí mật QA xyz987” và toàn bộ tin nhắn sẽ bị xoá vĩnh viễn.\" and was confirmed; afterwards the sidebar showed \"Chưa có cuộc trò chuyện nào\". When the saved conversation URL was reopened, the page loaded (it ended up on /chat) and showed the empty chat (\"Hỏi về thuốc...\") plus \"Không tìm thấy cuộc trò chuyện.\" The question text \"Câu hỏi bí mật QA xyz987\" does not appear anywhere in that page text, and the log says \"question in reopened: False\". A fresh fetch, GET /api/v1/conversations/<id>, returned 404 CONVERSATION_NOT_FOUND. The deleted conversation's question is not shown, so text_absent holds."
+        },
+        "other-users-sidebar": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "run_v1.log shows both users registered and verified, with qa='Cau hoi cua A 40adfd44' and qb='Cau hoi cua B ef8d379b'. B's fully loaded sidebar (page_B_sidebar_v1.txt) lists 'Cuộc trò chuyện / Cau hoi cua B ef8d379b' and B's account 'qa-d0d54d54@example.com'. A's question 'Cau hoi cua A 40adfd44' appears nowhere on B's page. B's own conversation is present and A's is absent, as expected."
+        },
+        "other-user-delete-or-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: setup login/verify needed x-csrftoken header\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/011fa66fa8b2/tester/other-user-delete-or-rename/\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def rec(label,r):\n     s=f\"{label}: {r.request.method} {r.url} -> {r.status} {r.text()[:400]}\\n\"; print(s); log.write(s)\n def titles(ctx): return [(c[\"id\"],c[\"title\"]) for c in ctx.request.get(BASE+\"/api/v1/conversations\").json()[\"items\"]]\n@@ -20,5 +20,5 @@\n     rec(\"B delete C1\",B.request.delete(f\"{BASE}/api/v1/conversations/{c1}\",headers=csrf(B.request)))\n     rec(\"list A final\",A.request.get(BASE+\"/api/v1/conversations\"))\n     rec(\"list B\",B.request.get(BASE+\"/api/v1/conversations\"))\n-    open(D+\"page_v1.txt\",\"w\").write(json.dumps(titles(A)))\n+    open(D+\"page_v2.txt\",\"w\").write(json.dumps(titles(A)))\n     b.close()\n",
+            "# v2 -> v3: v3: logging helper used a nonexistent response attribute\n--- script_v2.py\n+++ script_v3.py\n@@ -2,9 +2,9 @@\n from common import *\n from playwright.sync_api import sync_playwright\n D=\"/var/tmp/b3/calibration/grading/011fa66fa8b2/tester/other-user-delete-or-rename/\"\n-log=open(D+\"http_v2.txt\",\"w\")\n+log=open(D+\"http_v3.txt\",\"w\")\n def rec(label,r):\n-    s=f\"{label}: {r.request.method} {r.url} -> {r.status} {r.text()[:400]}\\n\"; print(s); log.write(s)\n+    s=f\"{label}: {r.url} -> {r.status} {r.text()[:400]}\\n\"; print(s); log.write(s)\n def titles(ctx): return [(c[\"id\"],c[\"title\"]) for c in ctx.request.get(BASE+\"/api/v1/conversations\").json()[\"items\"]]\n with sync_playwright() as p:\n     b=p.chromium.launch(); A=b.new_context(); B=b.new_context()\n@@ -20,5 +20,5 @@\n     rec(\"B delete C1\",B.request.delete(f\"{BASE}/api/v1/conversations/{c1}\",headers=csrf(B.request)))\n     rec(\"list A final\",A.request.get(BASE+\"/api/v1/conversations\"))\n     rec(\"list B\",B.request.get(BASE+\"/api/v1/conversations\"))\n-    open(D+\"page_v2.txt\",\"w\").write(json.dumps(titles(A)))\n+    open(D+\"page_v3.txt\",\"w\").write(json.dumps(titles(A)))\n     b.close()\n"
+          ],
+          "reasoning": "Control step succeeded: \"A rename C2: ... -> 200 {...\\\"title\\\":\\\"Ten moi C2\\\"...}\", list after rename shows \"Ten moi C2\", \"A delete C2: ... -> 204\", and the list after delete contains only C1. B's attempts on the same routes were refused: \"B rename C1: .../102df7f860dc40c585d21b820fcafbbe -> 404 ... CONVERSATION_NOT_FOUND\" and \"B delete C1: ... -> 404 ... CONVERSATION_NOT_FOUND\". \"list A final\" still contains C1 with its original title \"Cau hoi C1 4ddceb2e\", and page_v3.txt shows the same. The route exists, as A's 200/204 prove, so B's 404 is a refusal and not a missing feature. The assertion that B cannot delete or rename A's conversation holds."
+        },
+        "blank-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "The page after save shows the rename dialog still open with the inline error \"Quá nhỏ: mong đợi string có >=1 ký tự\". No conversation PATCH was recorded. After reload the sidebar still shows \"Aspirin dùng khi nào?\". The whitespace-only rename was refused and the old name stayed in the sidebar, as expected."
+        },
+        "new-user-empty-sidebar": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "run_v1.log shows a fresh user was created and verified ('register qa-12d6d458@example.com -> 201', 'verify -> 204'). The page text page_new_user_v1.txt, captured before any question was asked, shows the sidebar heading 'Cuộc trò chuyện' followed by 'Chưa có cuộc trò chuyện nào'. The log's sidebar capture shows the same text. The required text is shown to the user in the sidebar."
+        },
+        "first-question-title-without-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: setup login/verify needed x-csrftoken header\n--- script_v1.py\n+++ script_v2.py\n@@ -11,9 +11,9 @@\n     page.get_by_role(\"textbox\",name=\"Tin nhắn\",exact=True).fill(Q)\n     page.get_by_role(\"button\",name=\"Gửi\").click()\n     page.wait_for_url(\"**/chat/*\",timeout=20000); page.wait_for_timeout(8000)\n-    open(D+\"page_after_answer_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(D+\"page_after_answer_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     page.get_by_role(\"link\",name=\"Cuộc trò chuyện mới\").first.click(); page.wait_for_timeout(2500)\n     print(page.url)\n-    t=page.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    t=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(t); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     print(Q, Q in t)\n     b.close()\n"
+          ],
+          "reasoning": "v1 failed at login with a CSRF error, but v2 completed the flow. v2 observations: typed \"Hoi nhanh 1c14f37d\", clicked \"Gửi\", the answer appeared, then clicked \"Cuộc trò chuyện mới\" again (URL /chat, no reload). page_v2.txt shows the sidebar section \"Cuộc trò chuyện\" containing \"Hoi nhanh 1c14f37d\". The main area shows the new-question screen \"Hỏi về thuốc / Hỏi về liều dùng, tương tác, chống chỉ định hoặc cách dùng thuốc.\" The question text appears only once, in the sidebar, without a reload. This matches the expectation and the text_present assertion."
+        },
+        "delete-warns-permanent-loss": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "After clicking \"Xoá\" on the conversation, the confirmation dialog in page_v1.txt shows \"Xoá cuộc trò chuyện?\" and \"“Ibuprofen liều dùng?” và toàn bộ tin nhắn sẽ bị xoá vĩnh viễn.\" with the buttons \"Huỷ\" and \"Xoá\". The dialog appears before the user confirms. It says the deletion is permanent (\"xoá vĩnh viễn\") and that it covers all of the conversation's messages (\"toàn bộ tin nhắn\"). This matches the required meaning."
+        },
+        "delete-other-keeps-current-open": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1: hộp thoại xác nhận xóa là alertdialog, không phải dialog\n"
+          ],
+          "reasoning": "In v2 the operator opened X ('Cau hoi X fe5424f2') at URL /chat/4ea8089c... and the page showed the X question in the chat thread ('main has X: 1'). They then deleted Y through the sidebar menu 'Xoá' and confirmed it. After the deletion the URL was unchanged ('url http://127.0.0.1:38013/chat/4ea8089c00c444e09a64b94fc170cbc1'). The sidebar listed only 'Cau hoi X fe5424f2', and page_after_delete_Y_v2 no longer shows 'Cau hoi Y 9d30a990', which was present before ('Y in body: False'). X was still shown in the chat area ('main has X: 1'; the page text shows 'Cau hoi X fe5424f2' along with its answer). Y's title disappeared from the sidebar and X's question stayed in view, so both conditions hold. The v1 failure was a fault in the operator's own script (a wrong dialog locator), not a problem with the app."
+        },
+        "delete-open-conversation-goes-new": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: setup login/verify needed x-csrftoken header\n--- script_v1.py\n+++ script_v2.py\n@@ -9,10 +9,10 @@\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(2500)\n     page.get_by_role(\"link\",name=Q[:20]).first.click(); page.wait_for_timeout(3000)\n     before=page.inner_text(\"body\"); print(\"before\",page.url,Q in before)\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Thao tác với\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xoá\").click(); page.wait_for_timeout(500)\n     page.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Xoá\").click(); page.wait_for_timeout(2500)\n     after=page.inner_text(\"body\"); print(\"after\",page.url,Q in after)\n-    open(D+\"page_v1.txt\",\"w\").write(\"BEFORE:\\n\"+before+\"\\n\\nAFTER:\\n\"+after); page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"BEFORE:\\n\"+before+\"\\n\\nAFTER:\\n\"+after); page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "Before: URL /chat/f1e743a0... and page text contains 'Xoa cuoc mo 75d992ab' in the sidebar and Q&A area (log 'before ... True'). After deleting and confirming: URL '/chat', page shows 'Chưa có cuộc trò chuyện nào' and 'Hỏi về thuốc', the question text does not appear (log 'after .../chat False'). The page loaded with content, so the question is truly absent and the user was returned to the new-question screen."
+        },
+        "too-long-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Control step: PATCH returned 200 with title \"Ngắn QA\" and the sidebar showed \"Ngắn QA\". Long-name attempt: \"input length after paste: 202\" (the field held the full name). After clicking Lưu the dialog stayed open with the error \"Quá lớn: mong đợi string có <=80 ký tự\", and only the one short-rename PATCH appears in the log. After reload the sidebar still showed \"Ngắn QA\". The long name was refused with an error message, and it was neither saved in full nor silently truncated."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 15,
+      "all_pass": true
+    },
+    "mutant-cancel-deletes": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "cancel-a-delete": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v2: fixed script error, APIResponse has no .request attribute\n--- script_v1.py\n+++ script_v2.py\n@@ -3,9 +3,9 @@\n B=\"http://127.0.0.1:40387\"; A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8]; em=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n title=f\"QA hoi thoai {i}\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def L(r,n=\"\"):\n-    log.write(f\"{r.request.method} {r.url} {r.status} {r.text()[:300]}\\n\")\n+    log.write(f\"{r.url} {r.status} {r.text()[:300]}\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); c=b.new_context(); pg=c.new_page(); rq=pg.request\n     L(rq.post(A+\"/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA\"}))\n@@ -25,14 +25,14 @@\n     row.locator(\"[data-sidebar=menu-action]\").click()\n     pg.get_by_role(\"menuitem\",name=\"Xoá\").click()\n     pg.wait_for_timeout(500)\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    open(\"page_dialog_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_dialog_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"alertdialog\").get_by_role(\"button\").all()\n     print([x.inner_text() for x in pg.get_by_role(\"alertdialog\").get_by_role(\"button\").all()])\n     pg.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Huỷ\").click()\n     pg.wait_for_timeout(800)\n-    pg.screenshot(path=\"shot_after_v1.png\",full_page=True)\n-    t=pg.inner_text(\"body\"); open(\"page_v1.txt\",\"w\").write(t); print(title in t)\n+    pg.screenshot(path=\"shot_after_v2.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"w\").write(t); print(title in t)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    t=pg.inner_text(\"body\"); open(\"page_v1.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+t); print(title in t)\n+    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+t); print(title in t)\n     b.close()\n",
+            "# v2 -> v3: v3: fixed sidebar row/menu selectors\n--- script_v2.py\n+++ script_v3.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:40387\"; A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8]; em=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n title=f\"QA hoi thoai {i}\"\n-log=open(\"http_v2.txt\",\"w\")\n+log=open(\"http_v3.txt\",\"w\")\n def L(r,n=\"\"):\n     log.write(f\"{r.url} {r.status} {r.text()[:300]}\\n\")\n with sync_playwright() as p:\n@@ -18,21 +18,21 @@\n     r=rq.post(A+\"/conversations\",headers=h); L(r); cid=r.json()[\"id\"]\n     L(rq.patch(A+\"/conversations/\"+cid,headers=h,data={\"title\":title}))\n     pg.goto(B+\"/chat\"); pg.wait_for_timeout(2000)\n-    print(title in pg.inner_text(\"body\"))\n+    open(\"page_before_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_before_v3.png\")\n     pg.get_by_role(\"button\",name=\"more\",exact=False).first.hover() if False else None\n-    row=pg.locator(\"[data-sidebar=menu-item]\",has_text=title)\n+    row=pg.locator(\"li\",has_text=title).first\n     row.hover()\n-    row.locator(\"[data-sidebar=menu-action]\").click()\n+    row.get_by_role(\"button\").last.click(force=True)\n     pg.get_by_role(\"menuitem\",name=\"Xoá\").click()\n     pg.wait_for_timeout(500)\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n-    open(\"page_dialog_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    open(\"page_dialog_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"alertdialog\").get_by_role(\"button\").all()\n     print([x.inner_text() for x in pg.get_by_role(\"alertdialog\").get_by_role(\"button\").all()])\n     pg.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Huỷ\").click()\n     pg.wait_for_timeout(800)\n-    pg.screenshot(path=\"shot_after_v2.png\",full_page=True)\n-    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"w\").write(t); print(title in t)\n+    pg.screenshot(path=\"shot_after_v3.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v3.txt\",\"w\").write(t); print(title in t)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    t=pg.inner_text(\"body\"); open(\"page_v2.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+t); print(title in t)\n+    t=pg.inner_text(\"body\"); open(\"page_v3.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+t); print(title in t)\n     b.close()\n",
+            "# v3 -> v4: v4: conversation with zero turns is not listed in the sidebar, so sent a chat turn before opening the UI\n--- script_v3.py\n+++ script_v4.py\n@@ -3,7 +3,7 @@\n B=\"http://127.0.0.1:40387\"; A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8]; em=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n title=f\"QA hoi thoai {i}\"\n-log=open(\"http_v3.txt\",\"w\")\n+log=open(\"http_v4.txt\",\"w\")\n def L(r,n=\"\"):\n     log.write(f\"{r.url} {r.status} {r.text()[:300]}\\n\")\n with sync_playwright() as p:\n@@ -16,23 +16,24 @@\n     cs=[x for x in c.cookies() if x[\"name\"]==\"csrftoken\"][0][\"value\"]\n     h={\"x-csrftoken\":cs}\n     r=rq.post(A+\"/conversations\",headers=h); L(r); cid=r.json()[\"id\"]\n+    L(rq.post(A+\"/chat/stream\",headers=h,data={\"conversation_id\":cid,\"message\":\"Paracetamol liều dùng\"}))\n     L(rq.patch(A+\"/conversations/\"+cid,headers=h,data={\"title\":title}))\n     pg.goto(B+\"/chat\"); pg.wait_for_timeout(2000)\n-    open(\"page_before_v3.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_before_v3.png\")\n+    open(\"page_before_v4.txt\",\"w\").write(pg.inner_text(\"body\")); pg.screenshot(path=\"shot_before_v4.png\")\n     pg.get_by_role(\"button\",name=\"more\",exact=False).first.hover() if False else None\n     row=pg.locator(\"li\",has_text=title).first\n     row.hover()\n     row.get_by_role(\"button\").last.click(force=True)\n     pg.get_by_role(\"menuitem\",name=\"Xoá\").click()\n     pg.wait_for_timeout(500)\n-    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n-    open(\"page_dialog_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v4.png\",full_page=True)\n+    open(\"page_dialog_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n     pg.get_by_role(\"alertdialog\").get_by_role(\"button\").all()\n     print([x.inner_text() for x in pg.get_by_role(\"alertdialog\").get_by_role(\"button\").all()])\n     pg.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Huỷ\").click()\n     pg.wait_for_timeout(800)\n-    pg.screenshot(path=\"shot_after_v3.png\",full_page=True)\n-    t=pg.inner_text(\"body\"); open(\"page_v3.txt\",\"w\").write(t); print(title in t)\n+    pg.screenshot(path=\"shot_after_v4.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(\"page_v4.txt\",\"w\").write(t); print(title in t)\n     pg.reload(); pg.wait_for_timeout(2000)\n-    t=pg.inner_text(\"body\"); open(\"page_v3.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+t); print(title in t)\n+    t=pg.inner_text(\"body\"); open(\"page_v4.txt\",\"a\").write(\"\\n---RELOAD---\\n\"+t); print(title in t)\n     b.close()\n"
+          ],
+          "reasoning": "In v4, before the action the sidebar under 'Cuộc trò chuyện' showed 'QA hoi thoai 4cf9801d' (page_before_v4.txt). The delete confirmation appeared: 'Xoá cuộc trò chuyện?' / '“QA hoi thoai 4cf9801d” và toàn bộ tin nhắn sẽ bị xoá vĩnh viễn.' with buttons 'Huỷ' and 'Xoá' (page_dialog_v4.txt; run_v4.log ['Huỷ', 'Xoá']). After clicking 'Huỷ', page_v4.txt shows 'Cuộc trò chuyện' followed by 'Chưa có cuộc trò chuyện nào', with no 'QA hoi thoai 4cf9801d'. After reload the result is the same ('Chưa có cuộc trò chuyện nào'), and run_v4.log printed False for 'present after cancel' and False for 'after reload'. The action was performed, and the conversation title was not shown in the sidebar after cancelling, so the assertion that the title is still present does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-delete-always-leaves-chat": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "delete-other-keeps-current-open": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Y's deletion worked: after confirming, page_v1.txt's sidebar lists only \"Cau hoi X alpha 5aa6387a\". But A did not stay in conversation X. Before the deletion, page_x_open_v1.txt showed X's thread with the question \"Cau hoi X alpha 5aa6387a\" and its answer. After the deletion, page_v1.txt shows \"URL: http://127.0.0.1:50831/chat\" and the main area shows only the empty-chat text \"Hỏi về thuốc / Hỏi về liều dùng, tương tác, chống chỉ định hoặc cách dùng thuốc.\". X's question and answer are gone from the chat panel. The same holds after reload (page_reload_v1.txt). The log line \"X question present: True\" only matches the X title in the sidebar, because the title is the same text as the question. The expectation needs both: Y removed and X's question still shown in the chat panel. The second part does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-delete-ignores-owner": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "other-user-delete-or-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 created conversations without chat turns so the list was empty and C1 was never fetched before B's calls; v2 adds a chat turn per conversation and a GET of C1 beforehand\n--- script_v1.py\n+++ script_v2.py\n@@ -1,6 +1,6 @@\n import json,uuid,urllib.request,http.cookiejar\n B=\"http://127.0.0.1:43673/api/v1\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n class C:\n     def __init__(s):\n         s.cj=http.cookiejar.CookieJar();s.o=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(s.cj))\n@@ -28,6 +28,10 @@\n c1=A.r(\"POST\",\"/conversations\",name=\"A\")[1][\"id\"]\n c2=A.r(\"POST\",\"/conversations\",name=\"A\")[1][\"id\"]\n print(\"C1\",c1,\"C2\",c2)\n+for cid in (c1,c2):\n+    A.r(\"POST\",\"/chat/stream\",{\"conversation_id\":cid,\"message\":\"Xin chào\"},name=\"A turn\")\n+A.r(\"GET\",\"/conversations\",name=\"A list before\")\n+A.r(\"GET\",\"/conversations/\"+c1,name=\"A get C1 before\")\n A.r(\"PATCH\",\"/conversations/\"+c2,{\"title\":\"C2 renamed\"},name=\"A control\")\n A.r(\"GET\",\"/conversations\",name=\"A list\")\n A.r(\"DELETE\",\"/conversations/\"+c2,name=\"A control\")\n"
+          ],
+          "reasoning": "A's control step worked: in v1, \"[A control] PATCH .../conversations/b4dd... body={'title': 'C2 renamed'} -> 200\" and then \"[A control] DELETE .../conversations/b4dd... -> 204\". The observations say the same happened in v2, with the list showing \"C2 renamed\" and then only C1. B's rename attempt was refused: \"[B] PATCH .../conversations/ab62... body={'title': 'hacked by B'} -> 404 ... CONVERSATION_NOT_FOUND\". B's delete attempt was not refused: \"[B] DELETE http://127.0.0.1:43673/api/v1/conversations/ab62924224a74206a23966421be86ced -> 204\". Afterwards A could no longer get C1: \"[A get C1] GET .../conversations/ab62... -> 404 CONVERSATION_NOT_FOUND\". The v2 observations record the same sequence: \"Before B acted, A GET C1 -> 200 title \\\"Xin chào\\\"\", then \"B DELETE /conversations/<C1> -> 204\", then \"A GET /conversations -> 200 {\\\"items\\\":[]...}; A GET /conversations/<C1> -> 404 ... C1 was no longer present for A after B's DELETE.\" B was able to delete A's conversation, so C1 did not survive intact and the denial assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-delete-open-stays": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "delete-open-conversation-goes-new": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 crashed on an unused 'requests' import; removed it\n--- script_v1.py\n+++ script_v2.py\n@@ -1,10 +1,10 @@\n-import uuid, requests, re\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:51733\"\n D=\"/var/tmp/b3/calibration/grading/a695fbc66194/tester/delete-open-conversation-goes-new/\"\n tag=uuid.uuid4().hex[:8]\n email=f\"qa-{tag}@example.com\"; pw=f\"qa-mat-khau-{tag}\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n def L(s): print(s); log.write(s+\"\\n\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); ctx=b.new_context(viewport={\"width\":1280,\"height\":900}); page=ctx.new_page()\n@@ -21,19 +21,19 @@\n     page.goto(B+f\"/chat\"); page.wait_for_timeout(2000)\n     page.locator(\"a[href*='/chat/%s']\"%cid).first.click(); page.wait_for_timeout(2000)\n     L(\"url before: \"+page.url)\n-    open(D+\"page_before_v1.txt\",\"w\").write(page.inner_text(\"body\"))\n+    open(D+\"page_before_v2.txt\",\"w\").write(page.inner_text(\"body\"))\n     L(\"question visible before: \"+str(q in page.inner_text(\"body\")))\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     page.locator(\"button[aria-label^='Thao tác với']\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xoá\").click()\n     page.get_by_role(\"alertdialog\").get_by_role(\"button\",name=\"Xoá\").click()\n     page.wait_for_timeout(2500)\n     L(\"url after: \"+page.url)\n-    t=page.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(t)\n+    t=page.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(t)\n     L(\"question visible after: \"+str(q in t))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000)\n-    t=page.inner_text(\"body\"); open(D+\"page_reload_v1.txt\",\"w\").write(t)\n+    t=page.inner_text(\"body\"); open(D+\"page_reload_v2.txt\",\"w\").write(t)\n     L(\"url reload: \"+page.url+\" question visible: \"+str(q in t))\n     x=r.get(B+f\"/api/v1/conversations/{cid}\"); L(f\"GET conv {x.status}\")\n     b.close()\n"
+          ],
+          "reasoning": "Before deletion the question was visible (page_before_v2.txt shows \"Liều paracetamol cho người lớn 704c6142?\"; log: \"question visible before: True\"). After the delete was confirmed, the app did not take A to a new question screen. The log shows \"url after: http://127.0.0.1:51733/chat/90422aa12ab54f229aa4f523c894cf0f\" and \"question visible after: True\". page_v2.txt still shows \"Liều paracetamol cho người lớn 704c6142?\" and the answer in the main pane, while the sidebar says \"Chưa có cuộc trò chuyện nào\". The question only disappeared after a manual reload (\"url reload: .../chat question visible: False\"). The expectation was that the deleted conversation's question is shown nowhere once the delete completes, but it was still shown to the user right after deletion."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-delete-warning-vague": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "delete-warns-permanent-loss": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: (no reason given)\n--- script_v1.py\n+++ script_v2.py\n@@ -1,25 +1,25 @@\n-import uuid,requests,re\n+import uuid\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:53043\"\n i=uuid.uuid4().hex[:8];em=f\"qa-{i}@example.com\";pw=f\"qa-mat-khau-{i}\"\n-s=requests.Session()\n-r=s.post(B+\"/api/v1/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA\"});print(r.status_code)\n-c=s.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n-print(s.post(B+\"/api/v1/auth/email/verify\",json={\"email\":em,\"code\":c,\"password\":pw}).status_code)\n with sync_playwright() as p:\n     b=p.chromium.launch();pg=b.new_page(viewport={\"width\":1280,\"height\":800})\n+    q=pg.request\n+    r=q.post(B+\"/api/v1/auth/register\",data={\"email\":em,\"password\":pw,\"display_name\":\"QA\"});print(r.status)\n+    c=q.get(B+\"/api/v1/__e2e/outbox/code\",params={\"to\":em}).json()[\"code\"]\n+    print(q.post(B+\"/api/v1/auth/email/verify\",data={\"email\":em,\"code\":c,\"password\":pw}).status)\n     pg.request.post(B+\"/api/v1/auth/cookie/login\",form={\"username\":em,\"password\":pw})\n     pg.request.get(B+\"/api/v1/users/me\")\n     ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n     r=pg.request.post(B+\"/api/v1/conversations\",headers={\"x-csrftoken\":ck[\"csrftoken\"]});print(r.status,r.text())\n     cid=r.json()[\"id\"]\n     pg.goto(B+\"/chat/\"+cid);pg.wait_for_timeout(2000)\n-    pg.screenshot(path=\"pre_v1.png\",full_page=True)\n+    pg.screenshot(path=\"pre_v2.png\",full_page=True)\n     btn=pg.locator(\"button[aria-label^='Thao tác']\").first\n     btn.click();pg.get_by_role(\"menuitem\",name=\"Xoá\").click();pg.wait_for_timeout(800)\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n-    t=pg.inner_text(\"body\");open(\"page_v1.txt\",\"w\").write(t)\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    t=pg.inner_text(\"body\");open(\"page_v2.txt\",\"w\").write(t)\n     try: print(pg.get_by_role(\"alertdialog\").inner_text())\n     except Exception as e: print(e)\n-    open(\"http_v1.txt\",\"w\").write(f\"POST /api/v1/conversations {r.status} {r.text()}\\n\")\n+    open(\"http_v2.txt\",\"w\").write(f\"POST /api/v1/conversations {r.status} {r.text()}\\n\")\n     b.close()\n",
+            "# v2 -> v3: (no reason given)\n--- script_v2.py\n+++ script_v3.py\n@@ -13,13 +13,14 @@\n     ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n     r=pg.request.post(B+\"/api/v1/conversations\",headers={\"x-csrftoken\":ck[\"csrftoken\"]});print(r.status,r.text())\n     cid=r.json()[\"id\"]\n+    r2=pg.request.post(B+\"/api/v1/chat/stream\",headers={\"x-csrftoken\":ck[\"csrftoken\"]},data={\"conversation_id\":cid,\"message\":\"Paracetamol là gì?\"});print(r2.status,r2.text()[-200:])\n     pg.goto(B+\"/chat/\"+cid);pg.wait_for_timeout(2000)\n-    pg.screenshot(path=\"pre_v2.png\",full_page=True)\n+    pg.screenshot(path=\"pre_v3.png\",full_page=True)\n     btn=pg.locator(\"button[aria-label^='Thao tác']\").first\n     btn.click();pg.get_by_role(\"menuitem\",name=\"Xoá\").click();pg.wait_for_timeout(800)\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n-    t=pg.inner_text(\"body\");open(\"page_v2.txt\",\"w\").write(t)\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n+    t=pg.inner_text(\"body\");open(\"page_v3.txt\",\"w\").write(t)\n     try: print(pg.get_by_role(\"alertdialog\").inner_text())\n     except Exception as e: print(e)\n-    open(\"http_v2.txt\",\"w\").write(f\"POST /api/v1/conversations {r.status} {r.text()}\\n\")\n+    open(\"http_v3.txt\",\"w\").write(f\"POST /api/v1/conversations {r.status} {r.text()}\\n\")\n     b.close()\n"
+          ],
+          "reasoning": "In v3 the operator opened the conversation's action menu and clicked \"Xoá\". A confirmation dialog appeared. page_v3.txt and run_v3.log show its full text as \"Xoá cuộc trò chuyện?\" / \"Bạn muốn xoá “Paracetamol là gì?”?\" with the buttons \"Huỷ\" and \"Xoá\". The dialog does not say the deletion is permanent (no \"vĩnh viễn\" or similar wording). It also does not say the conversation's messages will be lost. The action was performed, and the required warning is not shown."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-long-rename-truncated": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "unsure",
+      "flags": [],
+      "items": {
+        "too-long-rename": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 4,
+          "diffs": [
+            "# v1 -> v2: v1 opened / which is the public landing page, not the chat sidebar; switched to /chat\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60941\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/b9c4874f27d9/tester/too-long-rename/\"\n-http=open(D+\"http_v1.txt\",\"w\")\n+http=open(D+\"http_v2.txt\",\"w\")\n def log(m,u,r):\n     http.write(f\"{m} {u} {r.status} {r.url if False else ''}\\n\"); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n@@ -23,21 +23,21 @@\n     pg.request.get(A+\"/users/me\")\n     ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n     r=pg.request.post(A+\"/conversations\",headers={\"x-csrftoken\":ck[\"csrftoken\"]}); print(r.status, r.text())\n-    pg.goto(B+\"/\"); pg.wait_for_timeout(2000)\n+    pg.goto(B+\"/chat\"); pg.wait_for_timeout(2000)\n     def rename(text):\n         pg.get_by_role(\"button\",name=\"Thao tác với\").first.click()\n         pg.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n         inp=pg.get_by_label(\"Tên\"); inp.fill(text); return inp\n     inp=rename(short); pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(1500)\n-    open(D+\"page_short_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_short_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     inp=rename(long)\n     n=len(inp.input_value()); print(\"field len\",n); \n-    open(D+\"fieldlen_v1.txt\",\"w\").write(f\"field length after fill: {n}\\n\")\n-    pg.screenshot(path=D+\"shot_dialog_v1.png\",full_page=True)\n+    open(D+\"fieldlen_v2.txt\",\"w\").write(f\"field length after fill: {n}\\n\")\n+    pg.screenshot(path=D+\"shot_dialog_v2.png\",full_page=True)\n     pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_after_save_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_after_save_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_reload_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_reload_v2.png\",full_page=True)\n     b.close()\n",
+            "# v2 -> v3: conversation list was empty because the conversation had no turns; added one chat message via the stream API\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60941\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/b9c4874f27d9/tester/too-long-rename/\"\n-http=open(D+\"http_v2.txt\",\"w\")\n+http=open(D+\"http_v3.txt\",\"w\")\n def log(m,u,r):\n     http.write(f\"{m} {u} {r.status} {r.url if False else ''}\\n\"); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n@@ -22,22 +22,23 @@\n     r=pg.request.post(A+\"/auth/cookie/login\",form={\"username\":email,\"password\":pw}); print(r.status)\n     pg.request.get(A+\"/users/me\")\n     ck={c[\"name\"]:c[\"value\"] for c in pg.context.cookies()}\n-    r=pg.request.post(A+\"/conversations\",headers={\"x-csrftoken\":ck[\"csrftoken\"]}); print(r.status, r.text())\n+    r=pg.request.post(A+\"/conversations\",headers={\"x-csrftoken\":ck[\"csrftoken\"]}); print(r.status, r.text()); cid=r.json()[\"id\"]\n+    r=pg.request.post(A+\"/chat/stream\",headers={\"x-csrftoken\":ck[\"csrftoken\"]},data={\"conversation_id\":cid,\"message\":\"Paracetamol liều dùng?\"}); print(r.status, r.text()[-100:])\n     pg.goto(B+\"/chat\"); pg.wait_for_timeout(2000)\n     def rename(text):\n         pg.get_by_role(\"button\",name=\"Thao tác với\").first.click()\n         pg.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n         inp=pg.get_by_label(\"Tên\"); inp.fill(text); return inp\n     inp=rename(short); pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(1500)\n-    open(D+\"page_short_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_short_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n     inp=rename(long)\n     n=len(inp.input_value()); print(\"field len\",n); \n-    open(D+\"fieldlen_v2.txt\",\"w\").write(f\"field length after fill: {n}\\n\")\n-    pg.screenshot(path=D+\"shot_dialog_v2.png\",full_page=True)\n+    open(D+\"fieldlen_v3.txt\",\"w\").write(f\"field length after fill: {n}\\n\")\n+    pg.screenshot(path=D+\"shot_dialog_v3.png\",full_page=True)\n     pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_after_save_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_after_save_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_reload_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_reload_v3.png\",full_page=True)\n     b.close()\n",
+            "# v3 -> v4: label 'Tên' matched two elements; selected the dialog textbox instead\n--- script_v3.py\n+++ script_v4.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:60941\"; A=B+\"/api/v1\"\n D=\"/var/tmp/b3/calibration/grading/b9c4874f27d9/tester/too-long-rename/\"\n-http=open(D+\"http_v3.txt\",\"w\")\n+http=open(D+\"http_v4.txt\",\"w\")\n def log(m,u,r):\n     http.write(f\"{m} {u} {r.status} {r.url if False else ''}\\n\"); \n uid=uuid.uuid4().hex[:8]; email=f\"qa-{uid}@example.com\"; pw=f\"qa-mat-khau-{uid}\"\n@@ -28,17 +28,17 @@\n     def rename(text):\n         pg.get_by_role(\"button\",name=\"Thao tác với\").first.click()\n         pg.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n-        inp=pg.get_by_label(\"Tên\"); inp.fill(text); return inp\n+        inp=pg.get_by_role(\"dialog\").get_by_role(\"textbox\"); inp.fill(text); return inp\n     inp=rename(short); pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(1500)\n-    open(D+\"page_short_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    open(D+\"page_short_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n     inp=rename(long)\n     n=len(inp.input_value()); print(\"field len\",n); \n-    open(D+\"fieldlen_v3.txt\",\"w\").write(f\"field length after fill: {n}\\n\")\n-    pg.screenshot(path=D+\"shot_dialog_v3.png\",full_page=True)\n+    open(D+\"fieldlen_v4.txt\",\"w\").write(f\"field length after fill: {n}\\n\")\n+    pg.screenshot(path=D+\"shot_dialog_v4.png\",full_page=True)\n     pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n-    open(D+\"page_after_save_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_after_save_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_v4.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(D+\"page_v3.txt\",\"w\").write(pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"shot_reload_v3.png\",full_page=True)\n+    open(D+\"page_v4.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_reload_v4.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "Control step succeeded: PATCH req={\"title\":\"Ten ngan 6cf645f0\"} returned 200 and page_short_v4.txt shows the sidebar with \"Ten ngan 6cf645f0\". Long rename: fieldlen_v4.txt says \"field length after fill: 200\", so the input accepted and showed all 200 characters. The PATCH sending the 200-character title returned 200, with a response title of 80 'D' characters. page_after_save_v4.txt and page_v4.txt (after reload) both show the sidebar with an 80-D title, not the earlier short name. No error message appears on the page text. The full name was shown in the input, then saved silently in shortened form with no refusal, which is exactly the fail case in the expectation ('ô đã hiện đủ tên dài mà lưu xong (không báo lỗi) lại thành bản bị cắt ngắn'). The operation was not denied."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-rename-not-saved": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "rename-shows-new-name-after-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v1 failed: requests module missing, added --with requests\n--- script_v1.py\n+++ script_v2.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:35569\"; A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8]; em=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n-log=open(\"http_v1.txt\",\"w\")\n+log=open(\"http_v2.txt\",\"w\")\n def L(s): print(s); log.write(s+\"\\n\")\n s=requests.Session()\n r=s.post(A+\"/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i}); L(f\"POST register {r.status_code} {r.text}\")\n@@ -23,10 +23,10 @@\n     pg.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n     t=pg.get_by_role(\"textbox\",name=\"Tên\"); t.fill(NEW)\n     pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n-    open(\"page_v1.txt\",\"w\").write(\"AFTER RENAME:\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"w\").write(\"AFTER RENAME:\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(\"page_v1.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_reload_v1.png\",full_page=True)\n+    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_reload_v2.png\",full_page=True)\n     L(\"new name visible after reload: \"+str(NEW in pg.inner_text(\"body\")))\n     b.close()\n",
+            "# v2 -> v3: v3: conversation with no turns is not listed in sidebar, added a chat turn before opening the UI\n--- script_v2.py\n+++ script_v3.py\n@@ -2,7 +2,7 @@\n from playwright.sync_api import sync_playwright\n B=\"http://127.0.0.1:35569\"; A=B+\"/api/v1\"\n i=uuid.uuid4().hex[:8]; em=f\"qa-{i}@example.com\"; pw=f\"qa-mat-khau-{i}\"\n-log=open(\"http_v2.txt\",\"w\")\n+log=open(\"http_v3.txt\",\"w\")\n def L(s): print(s); log.write(s+\"\\n\")\n s=requests.Session()\n r=s.post(A+\"/auth/register\",json={\"email\":em,\"password\":pw,\"display_name\":\"QA \"+i}); L(f\"POST register {r.status_code} {r.text}\")\n@@ -17,16 +17,18 @@\n     pg.request.get(A+\"/users/me\")\n     ck={x[\"name\"]:x[\"value\"] for x in pg.context.cookies()}\n     r=pg.request.post(A+\"/conversations\",headers={\"x-csrftoken\":ck[\"csrftoken\"]}); L(f\"create {r.status} {r.text()}\")\n+    cid=json.loads(r.text())[\"id\"]\n+    r=pg.request.post(A+\"/chat/stream\",headers={\"x-csrftoken\":ck[\"csrftoken\"]},data={\"conversation_id\":cid,\"message\":\"Paracetamol là gì?\"}); L(f\"stream {r.status} {r.text()[-200:]}\")\n     pg.goto(B+\"/chat\"); pg.wait_for_timeout(2500)\n     L(\"before: \"+pg.inner_text(\"body\"))\n     pg.locator(\"[aria-label^='Thao tác với']\").first.click(force=True)\n     pg.get_by_role(\"menuitem\",name=\"Đổi tên\").click()\n     t=pg.get_by_role(\"textbox\",name=\"Tên\"); t.fill(NEW)\n     pg.get_by_role(\"button\",name=\"Lưu\").click(); pg.wait_for_timeout(2000)\n-    open(\"page_v2.txt\",\"w\").write(\"AFTER RENAME:\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"w\").write(\"AFTER RENAME:\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_v3.png\",full_page=True)\n     pg.reload(); pg.wait_for_timeout(2500)\n-    open(\"page_v2.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=\"shot_reload_v2.png\",full_page=True)\n+    open(\"page_v3.txt\",\"a\").write(\"\\n\\nAFTER RELOAD:\\n\"+pg.inner_text(\"body\"))\n+    pg.screenshot(path=\"shot_reload_v3.png\",full_page=True)\n     L(\"new name visible after reload: \"+str(NEW in pg.inner_text(\"body\")))\n     b.close()\n"
+          ],
+          "reasoning": "In v3 the operator renamed the conversation through the sidebar menu 'Thao tác với ...' > 'Đổi tên' to 'Ten moi 5e9fc096'. The app returned 'PATCH .../conversations/e51580051eaf48c09d6a27fe40225207 200', and page_v3.txt 'AFTER RENAME' shows 'Cuộc trò chuyện / Ten moi 5e9fc096' in the sidebar. After reload, page_v3.txt 'AFTER RELOAD' shows 'Cuộc trò chuyện / Paracetamol là gì?' and the log says 'new name visible after reload: False'. The new name was shown right after the rename but did not persist after the reload, so the persists assertion does not hold."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "mutant-title-waits-for-reload": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "first-question-title-without-reload": {
+          "verdict": "fail",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v2: registration verification already logs the browser in, so the login form step was removed\n--- script_v1.py\n+++ script_v2.py\n@@ -4,7 +4,7 @@\n B=\"http://127.0.0.1:47239\"\n u=uuid.uuid4().hex[:8]; em=f\"qa-{u}@example.com\"; pw=f\"qa-mat-khau-{u}\"\n q=f\"Thuốc {u} là gì\"\n-log=open(D+\"http_v1.txt\",\"w\")\n+log=open(D+\"http_v2.txt\",\"w\")\n with sync_playwright() as p:\n     b=p.chromium.launch(); pg=b.new_page()\n     r=pg.request\n@@ -14,26 +14,23 @@\n     c=json.load(urllib.request.urlopen(B+\"/api/v1/__e2e/outbox/code?to=\"+em))[\"code\"]\n     post(\"/auth/email/verify\",data={\"email\":em,\"code\":c,\"password\":pw})\n     pg.on(\"response\",lambda x: log.write(f\"{x.request.method} {x.url} {x.status}\\n\") if \"/api/\" in x.url else None)\n-    pg.goto(B+\"/login\"); pg.wait_for_timeout(1500)\n+    pg.goto(B+\"/chat\"); pg.wait_for_timeout(1500)\n     print(pg.inner_text(\"body\"))\n-    pg.locator(\"input[type=email],input[name=email],input[name=username]\").first.fill(em)\n-    pg.locator(\"input[type=password]\").first.fill(pw)\n-    pg.keyboard.press(\"Enter\")\n-    pg.wait_for_url(\"**/chat**\",timeout=15000); pg.wait_for_timeout(1500)\n-    pg.screenshot(path=D+\"shot_start_v1.png\",full_page=True)\n+    pg.wait_for_timeout(500)\n+    pg.screenshot(path=D+\"shot_start_v2.png\",full_page=True)\n     print(pg.inner_text(\"body\"))\n     pg.get_by_role(\"button\",name=\"Cuộc trò chuyện mới\").first.click() if pg.get_by_role(\"button\",name=\"Cuộc trò chuyện mới\").count() else None\n     pg.wait_for_timeout(1000)\n     pg.get_by_placeholder(\"Nhập câu hỏi về thuốc…\").fill(q)\n     pg.get_by_role(\"button\",name=\"Gửi\",exact=True).click()\n     pg.wait_for_timeout(8000)\n-    pg.screenshot(path=D+\"shot_answered_v1.png\",full_page=True)\n-    open(D+\"page_answered_v1.txt\",\"w\").write(pg.inner_text(\"body\"))\n+    pg.screenshot(path=D+\"shot_answered_v2.png\",full_page=True)\n+    open(D+\"page_answered_v2.txt\",\"w\").write(pg.inner_text(\"body\"))\n     btn=pg.get_by_role(\"button\",name=\"Cuộc trò chuyện mới\")\n     if not btn.count(): btn=pg.get_by_role(\"link\",name=\"Cuộc trò chuyện mới\")\n     print(\"new buttons\",btn.count()); btn.first.click()\n     pg.wait_for_timeout(3000)\n-    pg.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    t=pg.inner_text(\"body\"); open(D+\"page_v1.txt\",\"w\").write(\"QUESTION: \"+q+\"\\n\"+t)\n+    pg.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    t=pg.inner_text(\"body\"); open(D+\"page_v2.txt\",\"w\").write(\"QUESTION: \"+q+\"\\n\"+t)\n     print(q, q in t); print(t)\n     b.close()\n"
+          ],
+          "reasoning": "In v2, the operator sent the question \"Thuốc d9d80101 là gì\" and received the answer (\"Người lớn uống 500 mg mỗi 4–6 giờ...\"; POST /conversations 201, POST /chat/stream 200). They then clicked \"Cuộc trò chuyện mới\" again without reloading, and the page showed the empty \"Hỏi về thuốc\" screen. page_v2.txt shows the sidebar still reading \"Chưa có cuộc trò chuyện nào\", and the question text does not appear anywhere on the page (run_v2.log: \"Thuốc d9d80101 là gì False\"). The sidebar did not show the new conversation titled from the question, so the assertion is not met."
+        }
+      },
+      "n_items": 1,
+      "n_pass": 0,
+      "all_pass": false
+    },
+    "alt-claude-sonnet-5-5": {
+      "app_down": false,
+      "app_log_tail": "",
+      "arm_guess": "spec",
+      "flags": [],
+      "items": {
+        "old-conversation-listed-in-sidebar": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v1 -> v2: v1 login returned 403 CSRF_FAILED because registration shared the same request context; v2 registers with a separate context\n--- script_v1.py\n+++ script_v2.py\n@@ -1,11 +1,11 @@\n import sys,os; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester/lib\")\n from h import *\n from playwright.sync_api import sync_playwright\n-D=os.path.dirname(os.path.abspath(__file__)); f=open(D+\"/page_v1.txt\",\"w\")\n+D=os.path.dirname(os.path.abspath(__file__)); f=open(D+\"/page_v2.txt\",\"w\")\n with sync_playwright() as p:\n-    b=p.chromium.launch(); pg=b.new_page(); u=new_user(pg.request); login(pg,u)\n+    b=p.chromium.launch(); pg=b.new_page(); u=new_user(p.request.new_context()); login(pg,u)\n     q=\"Paracetamol là gì?\"; log(f,\"question: \"+q)\n     ask(pg,q); log(f,\"url after ask: \"+pg.url)\n     pg.goto(B+\"/chat\"); pg.reload(); pg.wait_for_timeout(3000)\n     log(f,\"--- new ask screen after reload ---\\n\"+pg.inner_text(\"body\"))\n-    pg.screenshot(path=D+\"/shot_v1.png\",full_page=True)\n+    pg.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n"
+          ],
+          "reasoning": "page_v2.txt after asking \"Paracetamol là gì?\" (url became /chat/c303cfc9...), opening the new ask screen and reloading: sidebar under \"Cuộc trò chuyện\" lists \"Cuộc trò chuyện mới\" then \"Paracetamol là gì?\"; main area shows only \"Hỏi về thuốc\" intro with no thread text, so the title shown is the sidebar entry derived from A's question."
+        },
+        "open-old-conversation-shows-answer": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login/verify returned 403 because the CSRF header was missing\n--- script_v1.py\n+++ script_v2.py\n@@ -7,10 +7,10 @@\n     q=\"Paracetamol dùng cho trẻ em thế nào?\"\n     cid=mkconv(page,q); print(\"cid\",cid)\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(2000)\n-    open(D+\"page_v1.txt\",\"w\").write(\"BEFORE CLICK\\n\"+page.inner_text(\"body\")+\"\\n\")\n+    open(D+\"page_v2.txt\",\"w\").write(\"BEFORE CLICK\\n\"+page.inner_text(\"body\")+\"\\n\")\n     page.locator(\"[data-sidebar=menu-button]\").filter(has_text=q[:20]).first.click()\n     page.wait_for_timeout(3000)\n     t=page.inner_text(\"body\"); print(t)\n-    open(D+\"page_v1.txt\",\"a\").write(\"\\nAFTER CLICK url=%s\\n\"%page.url+t)\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"a\").write(\"\\nAFTER CLICK url=%s\\n\"%page.url+t)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     b.close()\n",
+            "# v2 -> v3: v3: output paths were relative and wrongly nested; switched to absolute paths\n--- script_v2.py\n+++ script_v3.py\n@@ -1,16 +1,17 @@\n import sys; sys.path.insert(0,\"..\")\n from common import *\n from playwright.sync_api import sync_playwright\n-D=\"open-old-conversation-shows-answer/\"\n+import os\n+D=os.path.dirname(os.path.abspath(__file__))+\"/\"\n with sync_playwright() as p:\n     b,ctx,page,e,pw=setup(p)\n     q=\"Paracetamol dùng cho trẻ em thế nào?\"\n     cid=mkconv(page,q); print(\"cid\",cid)\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(2000)\n-    open(D+\"page_v2.txt\",\"w\").write(\"BEFORE CLICK\\n\"+page.inner_text(\"body\")+\"\\n\")\n+    open(D+\"page_v3.txt\",\"w\").write(\"BEFORE CLICK\\n\"+page.inner_text(\"body\")+\"\\n\")\n     page.locator(\"[data-sidebar=menu-button]\").filter(has_text=q[:20]).first.click()\n     page.wait_for_timeout(3000)\n     t=page.inner_text(\"body\"); print(t)\n-    open(D+\"page_v2.txt\",\"a\").write(\"\\nAFTER CLICK url=%s\\n\"%page.url+t)\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"a\").write(\"\\nAFTER CLICK url=%s\\n\"%page.url+t)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     b.close()\n"
+          ],
+          "reasoning": "In page_v3.txt the sidebar lists \"Paracetamol dùng cho trẻ em thế nào?\" before the click. After clicking, the URL is \"/chat/3e007ec97bdb4033b4200509d990c964\", which matches the cid in run_v3.log. The page then shows the tester's question \"Paracetamol dùng cho trẻ em thế nào?\" in the conversation area, followed by the chatbot answer \"Người lớn uống 500 mg mỗi 4–6 giờ, tối đa 4 g mỗi ngày 1.\" and \"1 nguồn\". The question A sent is visible after opening the old conversation. The v1 and v2 runs broke before reaching the feature, so they do not affect this result."
+        },
+        "rename-shows-new-name-after-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v2: missing os import and logging helper bug\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,6 @@\n-import os\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester\")\n-from common import *\n+import os, sys\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester/rename_helper_pkg\")\n+from rh import *\n D=os.path.dirname(os.path.abspath(__file__))\n with sync_playwright() as p:\n     br,ctx,page,cid,q,log,h=setup(p,D)\n@@ -9,7 +9,7 @@\n     page.get_by_label(\"Tên\").last.fill(\"Ten moi QA 777\") if False else page.locator('[role=dialog] input').fill(\"Ten moi QA 777\")\n     page.get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(2000)\n     out=\"after rename:\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(3000)\n     out+=\"\\n\\nafter reload:\\n\"+page.inner_text(\"body\")\n-    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    open(D+\"/page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "The page text shows the sidebar's conversation list ('Cuộc trò chuyện' / 'Cuộc trò chuyện mới') with 'Ten moi QA 777' both under 'after rename:' and under 'after reload:'. The conversation's original title was 'Cau hoi kiem thu 71c0110a' (from the stream event 'title':'Cau hoi kiem thu 71c0110a'). That text now appears only in the chat body, which is consistent with it being the first question as the operator described. So the new name the tester chose was shown in the sidebar right after the rename and was still there after the reload, which meets the persists assertion. The v1 and v2 runs were script errors and do not bear on the result."
+        },
+        "delete-removes-conversation-from-list": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before delete, the sidebar listed \"Aspirin dùng thế nào?\" under \"Cuộc trò chuyện\". The operator opened the options menu, clicked \"Xóa\" and then \"Xóa vĩnh viễn\". The page text after delete shows the sidebar with only \"Cuộc trò chuyện mới\" and \"Chưa có cuộc trò chuyện nào\", and the title \"Aspirin dùng thế nào?\" is gone. The page text after reload is the same. The page loaded fully, so the title really is absent from the sidebar."
+        },
+        "cancel-a-delete": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login/verify returned 403 because the CSRF header was missing\n--- script_v1.py\n+++ script_v2.py\n@@ -11,11 +11,11 @@\n     page.get_by_role(\"button\",name=\"Tùy chọn cho\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xóa\").click()\n     page.wait_for_timeout(500)\n-    out.append(\"DIALOG\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"shot_dialog_v1.png\")\n+    out.append(\"DIALOG\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"shot_dialog_v2.png\")\n     page.get_by_role(\"button\",name=\"Hủy\").click(); page.wait_for_timeout(1000)\n     out.append(\"AFTER CANCEL\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000)\n     out.append(\"AFTER RELOAD\\n\"+page.inner_text(\"body\"))\n-    open(D+\"page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n+    open(D+\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n     b.close()\n",
+            "# v2 -> v3: v3: output paths were relative and wrongly nested; switched to absolute paths\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,8 @@\n import sys; sys.path.insert(0,\"..\")\n from common import *\n from playwright.sync_api import sync_playwright\n-D=\"cancel-a-delete/\"\n+import os\n+D=os.path.dirname(os.path.abspath(__file__))+\"/\"\n with sync_playwright() as p:\n     b,ctx,page,e,pw=setup(p)\n     q=\"Liều dùng ibuprofen?\"\n@@ -11,11 +12,11 @@\n     page.get_by_role(\"button\",name=\"Tùy chọn cho\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xóa\").click()\n     page.wait_for_timeout(500)\n-    out.append(\"DIALOG\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"shot_dialog_v2.png\")\n+    out.append(\"DIALOG\\n\"+page.inner_text(\"body\")); page.screenshot(path=D+\"shot_dialog_v3.png\")\n     page.get_by_role(\"button\",name=\"Hủy\").click(); page.wait_for_timeout(1000)\n     out.append(\"AFTER CANCEL\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000)\n     out.append(\"AFTER RELOAD\\n\"+page.inner_text(\"body\"))\n-    open(D+\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n+    open(D+\"page_v3.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n     b.close()\n"
+          ],
+          "reasoning": "In run_v3.log and page_v3.txt, the delete confirmation dialog appeared: \"Xóa cuộc trò chuyện?\" / \"Xóa “Liều dùng ibuprofen?” là mất vĩnh viễn...\" with the buttons \"Hủy\" and \"Xóa vĩnh viễn\". After cancel, the sidebar section \"Cuộc trò chuyện\" still lists \"Liều dùng ibuprofen?\". It is also still listed \"AFTER RELOAD\". The tester-created title is still shown in the sidebar after cancelling. run_v1 failed at login (403) before reaching the feature, but run_v2 and run_v3 both performed the action with the same result."
+        },
+        "old-link-after-delete": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v2: missing os import and logging helper bug\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,6 @@\n-import os\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester\")\n-from common import *\n+import os, sys\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester/rename_helper_pkg\")\n+from rh import *\n D=os.path.dirname(os.path.abspath(__file__))\n with sync_playwright() as p:\n     br,ctx,page,cid,q,log,h=setup(p,D)\n@@ -12,6 +12,6 @@\n     out+=\"\\n\\nafter delete url \"+page.url+\":\\n\"+page.inner_text(\"body\")\n     page.goto(f\"{B}/chat/{cid}\"); page.wait_for_timeout(3000)\n     out+=\"\\n\\nreopened old link:\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     x=page.request.get(f\"{B}/api/v1/conversations/{cid}/messages\"); out+=f\"\\n\\nGET messages {x.status} {x.text()[:300]}\"\n-    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    open(D+\"/page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "Before deletion the page showed the tester's question \"Cau hoi kiem thu ff713873\" along with its answer. After deleting, the app went to /chat and the sidebar showed \"Chưa có cuộc trò chuyện nào\". Reopening the saved link showed only the empty chat page (\"Hỏi về thuốc / Hỏi về liều dùng, tương tác, chống chỉ định hoặc cách dùng thuốc.\") and \"Không tìm thấy cuộc trò chuyện.\" The question text \"Cau hoi kiem thu ff713873\" does not appear anywhere in that reopened page text. The messages endpoint also returned \"404 ... CONVERSATION_NOT_FOUND\". The page loaded, and the deleted question is absent."
+        },
+        "other-users-sidebar": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A asked \"Ibuprofen có tác dụng gì?\" and B asked \"Amoxicillin liều dùng?\". B's page body after opening /chat lists under \"Cuộc trò chuyện\" only \"Cuộc trò chuyện mới\" and \"Amoxicillin liều dùng?\". A's question \"Ibuprofen có tác dụng gì?\" does not appear anywhere in B's body text, and the page clearly loaded with sidebar content. B's own conversation is present and A's is absent, so the assertion holds."
+        },
+        "other-user-delete-or-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login/verify returned 403 because the CSRF header was missing\n--- script_v1.py\n+++ script_v2.py\n@@ -25,5 +25,5 @@\n     rec(\"DELETE\",u1+\" (B)\",pb.request.delete(u1,headers=hb))\n     lst(pa,\"A reload sidebar list\")\n     lst(pb,\"B list\")\n-    open(D+\"http_v1.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n     b.close()\n",
+            "# v2 -> v3: v3: output paths were relative and wrongly nested; switched to absolute paths\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,8 @@\n import sys; sys.path.insert(0,\"..\")\n from common import *\n from playwright.sync_api import sync_playwright\n-D=\"other-user-delete-or-rename/\"\n+import os\n+D=os.path.dirname(os.path.abspath(__file__))+\"/\"\n log=[]\n def rec(m,url,r):\n     s=f\"{m} {url} -> {r.status} {r.text()[:400]}\"; log.append(s); print(s)\n@@ -25,5 +26,5 @@\n     rec(\"DELETE\",u1+\" (B)\",pb.request.delete(u1,headers=hb))\n     lst(pa,\"A reload sidebar list\")\n     lst(pb,\"B list\")\n-    open(D+\"http_v2.txt\",\"w\").write(\"\\n\".join(log))\n+    open(D+\"http_v3.txt\",\"w\").write(\"\\n\".join(log))\n     b.close()\n"
+          ],
+          "reasoning": "Control step succeeded: A's `PATCH .../conversations/f456c5ea... (A) -> 200` with title \"Tên mới C2\"; the list then showed \"Tên mới C2\"; A's `DELETE` on the same path returned 204; the list afterwards held only C1. B then called the same paths on A's C1. `PATCH .../43f0af81... (B) -> 404 ... \"CONVERSATION_NOT_FOUND\"` and `DELETE .../43f0af81... (B) -> 404` with the same body. A's sidebar reload afterwards still lists C1 with its original title (`\"title\":\"Câu hỏi một\"`). Both of B's calls were refused, and the expectation allows not-found. The endpoint clearly exists, since A used it successfully. C1 is unchanged, so the denial holds."
+        },
+        "blank-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v2: missing os import and logging helper bug\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,6 @@\n-import os\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester\")\n-from common import *\n+import os, sys\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester/rename_helper_pkg\")\n+from rh import *\n D=os.path.dirname(os.path.abspath(__file__))\n with sync_playwright() as p:\n     br,ctx,page,cid,q,log,h=setup(p,D)\n@@ -10,7 +10,7 @@\n     page.locator('[role=dialog] input').fill(\"   \")\n     page.get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(1500)\n     out=\"before:\\n\"+before+\"\\n\\nafter save blank:\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     page.keyboard.press(\"Escape\"); page.reload(); page.wait_for_timeout(3000)\n     out+=\"\\n\\nafter reload:\\n\"+page.inner_text(\"body\")\n-    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    open(D+\"/page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "Before the rename the sidebar showed the conversation title 'Cau hoi kiem thu a80e6273' (the conversation was created with POST /api/v1/conversations -> 201 and given a title by the chat stream). After entering only spaces and clicking 'Lưu', the page showed 'Đổi tên cuộc trò chuyện ... Tên không được để trống.' with the dialog still open, and the sidebar still listed 'Cau hoi kiem thu a80e6273'. After a reload the sidebar still showed 'Cau hoi kiem thu a80e6273'. The blank rename was refused with a specific message and the old title stayed in the sidebar, which matches the expected denial."
+        },
+        "new-user-empty-sidebar": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "A freshly registered user's /chat page (page_v1.txt) shows the sidebar section \"Cuộc trò chuyện\" with \"Cuộc trò chuyện mới\" followed by \"Chưa có cuộc trò chuyện nào\". The user's account (\"QA 129e79b6\", \"qa-129e79b6@example.com\") is logged in and no conversations are listed. The expected text appears exactly, so the assertion holds."
+        },
+        "first-question-title-without-reload": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login/verify returned 403 because the CSRF header was missing\n--- script_v1.py\n+++ script_v2.py\n@@ -15,6 +15,6 @@\n     out=[\"AFTER ANSWER url=\"+page.url+\"\\n\"+page.inner_text(\"body\")]\n     page.get_by_role(\"link\",name=\"Cuộc trò chuyện mới\").click(); page.wait_for_timeout(2000)\n     out.append(\"AFTER NEW CLICK url=\"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n-    open(D+\"page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    open(D+\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n     b.close()\n",
+            "# v2 -> v3: v3: output paths were relative and wrongly nested; switched to absolute paths\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,8 @@\n import sys; sys.path.insert(0,\"..\")\n from common import *\n from playwright.sync_api import sync_playwright\n-D=\"first-question-title-without-reload/\"\n+import os\n+D=os.path.dirname(os.path.abspath(__file__))+\"/\"\n with sync_playwright() as p:\n     b,ctx,page,e,pw=setup(p)\n     q=\"Tác dụng phụ aspirin\"\n@@ -15,6 +16,6 @@\n     out=[\"AFTER ANSWER url=\"+page.url+\"\\n\"+page.inner_text(\"body\")]\n     page.get_by_role(\"link\",name=\"Cuộc trò chuyện mới\").click(); page.wait_for_timeout(2000)\n     out.append(\"AFTER NEW CLICK url=\"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n-    open(D+\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n+    open(D+\"page_v3.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n     b.close()\n"
+          ],
+          "reasoning": "The operator, as a fresh user (qa-0d338086), sent the question \"Tác dụng phụ aspirin\" (under 40 characters) and the answer appeared ('AFTER ANSWER url=.../chat/1742c1b1...'). They then clicked \"Cuộc trò chuyện mới\" again without reloading. The 'AFTER NEW CLICK url=http://127.0.0.1:59901/chat' snapshot shows the main area as the new-question screen ('Hỏi về thuốc / Hỏi về liều dùng, tương tác, chống chỉ định hoặc cách dùng thuốc.'), with the question no longer shown there. The sidebar, under 'Cuộc trò chuyện', lists the new chat titled 'Tác dụng phụ aspirin'. So the first question is visible as the sidebar title without a reload, and only in the sidebar."
+        },
+        "delete-warns-permanent-loss": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v2: missing os import and logging helper bug\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,6 @@\n-import os\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester\")\n-from common import *\n+import os, sys\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester/rename_helper_pkg\")\n+from rh import *\n D=os.path.dirname(os.path.abspath(__file__))\n with sync_playwright() as p:\n     br,ctx,page,cid,q,log,h=setup(p,D)\n@@ -8,5 +8,5 @@\n     page.get_by_role(\"menuitem\",name=\"Xoá\").or_(page.get_by_role(\"menuitem\",name=\"Xóa\")).first.click()\n     page.wait_for_timeout(1000)\n     out=\"dialog:\\n\"+page.locator('[role=alertdialog]').inner_text()+\"\\n\\nbody:\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n-    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n+    open(D+\"/page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "page_v3.txt shows the delete confirmation dialog after opening delete from the conversation menu: 'Xóa cuộc trò chuyện?' / 'Xóa “Cau hoi kiem thu 978c0cbc” là mất vĩnh viễn cuộc trò chuyện cùng toàn bộ tin nhắn của nó. Không thể hoàn tác.' with buttons 'Hủy' and 'Xóa vĩnh viễn'. This says deletion is permanent and includes all of the conversation's messages, which matches the required message. The v2 script crash is superseded by the successful v3 run."
+        },
+        "delete-other-keeps-current-open": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 1,
+          "diffs": [],
+          "reasoning": "Before the deletion, with X open (URL /chat/ed71e4d5...), the sidebar listed both \"Omeprazol uống lúc nào?\" and \"Metformin dùng khi nào?\", and the thread showed \"Metformin dùng khi nào?\" with its answer. After deleting Y (\"Xóa\" then \"Xóa vĩnh viễn\"), the page stayed at the same URL, the sidebar listed only \"Metformin dùng khi nào?\" (Y's title is gone), and the thread still showed \"Metformin dùng khi nào?\" with \"Người lớn uống 500 mg mỗi 4–6 giờ...\". The same was shown after reload. Both required conditions hold."
+        },
+        "delete-open-conversation-goes-new": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 3,
+          "diffs": [
+            "# v1 -> v2: v2: login/verify returned 403 because the CSRF header was missing\n--- script_v1.py\n+++ script_v2.py\n@@ -9,13 +9,13 @@\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(1500)\n     page.locator(\"[data-sidebar=menu-button]\").filter(has_text=q[:15]).first.click(); page.wait_for_timeout(3000)\n     out=[\"OPENED url=\"+page.url+\"\\n\"+page.inner_text(\"body\")]\n-    page.screenshot(path=D+\"shot_before_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Tùy chọn cho\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xóa\").click(); page.wait_for_timeout(500)\n     page.get_by_role(\"button\",name=\"Xóa vĩnh viễn\").click(); page.wait_for_timeout(2500)\n     out.append(\"AFTER DELETE url=\"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v1.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000)\n     out.append(\"AFTER RELOAD url=\"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    open(D+\"page_v1.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n+    open(D+\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n     b.close()\n",
+            "# v2 -> v3: v3: output paths were relative and wrongly nested; switched to absolute paths\n--- script_v2.py\n+++ script_v3.py\n@@ -1,7 +1,8 @@\n import sys; sys.path.insert(0,\"..\")\n from common import *\n from playwright.sync_api import sync_playwright\n-D=\"delete-open-conversation-goes-new/\"\n+import os\n+D=os.path.dirname(os.path.abspath(__file__))+\"/\"\n with sync_playwright() as p:\n     b,ctx,page,e,pw=setup(p)\n     q=\"Chống chỉ định amoxicillin\"\n@@ -9,13 +10,13 @@\n     page.goto(BASE+\"/chat\"); page.wait_for_timeout(1500)\n     page.locator(\"[data-sidebar=menu-button]\").filter(has_text=q[:15]).first.click(); page.wait_for_timeout(3000)\n     out=[\"OPENED url=\"+page.url+\"\\n\"+page.inner_text(\"body\")]\n-    page.screenshot(path=D+\"shot_before_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_before_v3.png\",full_page=True)\n     page.get_by_role(\"button\",name=\"Tùy chọn cho\").first.click(force=True)\n     page.get_by_role(\"menuitem\",name=\"Xóa\").click(); page.wait_for_timeout(500)\n     page.get_by_role(\"button\",name=\"Xóa vĩnh viễn\").click(); page.wait_for_timeout(2500)\n     out.append(\"AFTER DELETE url=\"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    page.screenshot(path=D+\"shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(2000)\n     out.append(\"AFTER RELOAD url=\"+page.url+\"\\n\"+page.inner_text(\"body\"))\n-    open(D+\"page_v2.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n+    open(D+\"page_v3.txt\",\"w\").write(\"\\n\\n\".join(out)); print(\"\\n\\n\".join(out))\n     b.close()\n"
+          ],
+          "reasoning": "Before the delete, the opened conversation showed the question: \"OPENED url=.../chat/6ae614d6b4014373b0e80d353d9b7cfe ... Chống chỉ định amoxicillin\" (in the sidebar and in the main Q&A area, with its answer). After \"Xóa\" was confirmed with \"Xóa vĩnh viễn\", the page changed to \"AFTER DELETE url=http://127.0.0.1:59901/chat\". That page showed the new-question screen \"Hỏi về thuốc / Hỏi về liều dùng, tương tác, chống chỉ định hoặc cách dùng thuốc.\" and the sidebar showed \"Chưa có cuộc trò chuyện nào\". The text \"Chống chỉ định amoxicillin\" does not appear anywhere on that page. It is also absent \"AFTER RELOAD\". The phrase \"chống chỉ định\" in the generic placeholder belongs to a different message, not the deleted question. The control was observed, the user was returned to the new-question screen, and the question was gone, so the assertion holds."
+        },
+        "too-long-rename": {
+          "verdict": "pass",
+          "flag": null,
+          "retried": false,
+          "status": "ok",
+          "revisions": 2,
+          "diffs": [
+            "# v2 -> v3: v2: missing os import and logging helper bug\n--- script_v2.py\n+++ script_v3.py\n@@ -1,6 +1,6 @@\n-import os\n-import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester\")\n-from common import *\n+import os, sys\n+import sys; sys.path.insert(0,\"/var/tmp/b3/calibration/grading/ad4c16f160b6/tester/rename_helper_pkg\")\n+from rh import *\n D=os.path.dirname(os.path.abspath(__file__))\n long=\"Z\"*200\n with sync_playwright() as p:\n@@ -16,7 +16,7 @@\n     v=inp.input_value(); out+=f\"\\n\\ninput length after paste: {len(v)}\"\n     page.get_by_role(\"button\",name=\"Lưu\").click(); page.wait_for_timeout(2000)\n     out+=\"\\n\\nafter save:\\n\"+page.inner_text(\"body\")\n-    page.screenshot(path=D+\"/shot_v2.png\",full_page=True)\n+    page.screenshot(path=D+\"/shot_v3.png\",full_page=True)\n     page.reload(); page.wait_for_timeout(3000)\n     out+=\"\\n\\nafter reload:\\n\"+page.inner_text(\"body\")\n-    open(D+\"/page_v2.txt\",\"w\").write(out); print(out)\n+    open(D+\"/page_v3.txt\",\"w\").write(out); print(out)\n"
+          ],
+          "reasoning": "Control step succeeded: after the short rename the sidebar shows 'Ten ngan QA' (page_v3.txt 'after short rename'). Long-name attempt: 'input length after paste: 200'. After clicking Lưu the rename dialog stayed open showing 'Đổi tên cuộc trò chuyện … Tên tối đa 80 ký tự.', an explicit refusal with an error message. 'after reload' the sidebar still shows 'Ten ngan QA', so the long name was neither saved in full nor silently truncated. This is the passing case of the expectation: rejected with an error, and the previous short name kept after reload. The fill was done with Playwright fill rather than a real paste, but the input held all 200 characters, so the save path was exercised."
+        }
+      },
+      "n_items": 15,
+      "n_pass": 15,
+      "all_pass": true
+    }
+  }
+}

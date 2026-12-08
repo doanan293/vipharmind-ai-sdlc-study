@@ -1,0 +1,26 @@
+diff --git a/frontend/app/routes/auth/register.tsx b/frontend/app/routes/auth/register.tsx
+index 27b372e..41d63ed 100644
+--- a/frontend/app/routes/auth/register.tsx
++++ b/frontend/app/routes/auth/register.tsx
+@@ -3,9 +3,7 @@ import { Link, useSearchParams } from "react-router"
+ 
+ import { AuthCard } from "~/features/auth/components/AuthCard"
+ import { GoogleButton } from "~/features/auth/components/GoogleButton"
+-import { PhoneLoginForm } from "~/features/auth/components/PhoneLoginForm"
+ import { RegisterForm } from "~/features/auth/components/RegisterForm"
+-import { SignInMethods } from "~/features/auth/components/SignInMethods"
+ import { useRedirectIfAuthenticated } from "~/features/auth/hooks/use-redirect-if-authenticated"
+ import { safeNextPath } from "~/features/auth/lib/next-path"
+ import { LegalConsent } from "~/features/legal/components/LegalLinks"
+@@ -26,10 +24,7 @@ export default function RegisterPage() {
+       description={t("register.description")}
+     >
+       <title>{t("register.title")}</title>
+-      <SignInMethods
+-        email={<RegisterForm nextPath={nextPath} />}
+-        phone={<PhoneLoginForm nextPath={nextPath} intent="register" />}
+-      />
++      <RegisterForm nextPath={nextPath} />
+       <GoogleButton nextPath={nextPath} />
+       <LegalConsent />
+       <p className="text-center text-sm text-muted-foreground">

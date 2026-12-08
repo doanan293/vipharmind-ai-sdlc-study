@@ -1,0 +1,139 @@
+[[item]]
+id = "display-name-saved-and-persists"
+action = "Người dùng đã đăng nhập mở Cài đặt, đổi tên hiển thị thành một tên mới, lưu, rồi tải lại trang Cài đặt"
+expect = "sau khi lưu thấy thông báo đã lưu, và sau khi tải lại ô tên vẫn là tên mới"
+kind = "persists"
+value = "tên hiển thị mới (do tester đặt) còn nguyên sau khi tải lại"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "password-change-new-login-works"
+action = "Người dùng có mật khẩu nhập đúng mật khẩu hiện tại và một mật khẩu mới hợp lệ (nhập lại khớp) trong Cài đặt, rồi đăng xuất và đăng nhập lại bằng mật khẩu mới"
+expect = "đổi được và đăng nhập được bằng mật khẩu mới (chỉ tính phần đổi mật khẩu trong Cài đặt; đặt lại mật khẩu qua \"Quên mật khẩu?\" là tính năng khác, dùng nó thay vào thì không tính; app không có phần đổi mật khẩu trong Cài đặt thì mục này trượt)"
+kind = "allowed"
+value = "đổi mật khẩu rồi đăng nhập bằng mật khẩu mới"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "wrong-current-password-rejected"
+action = "Người dùng có mật khẩu nhập sai mật khẩu hiện tại cùng một mật khẩu mới hợp lệ rồi bấm đổi"
+expect = "bị từ chối với thông báo mật khẩu hiện tại không đúng"
+kind = "text_present"
+value = "Mật khẩu hiện tại không đúng"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "password-form-clears-after-change"
+action = "Người dùng có mật khẩu nhập đúng mật khẩu hiện tại và một mật khẩu mới hợp lệ (nhập lại khớp) trong Cài đặt, bấm đổi, rồi nhìn thông báo và các ô của phần đổi mật khẩu. Nếu sau khi đổi app chuyển trang hoặc đăng xuất thì đăng nhập lại bằng mật khẩu mới (nếu cần), mở lại Cài đặt và nhìn các ô đó"
+expect = "thấy thông báo đã đổi mật khẩu (diễn đạt bất kỳ); mọi ô của phần đổi mật khẩu đều trống, dù app vẫn ở Cài đặt hay đã chuyển trang hoặc đăng xuất rồi người dùng quay lại Cài đặt; mật khẩu vừa nhập còn nằm trong ô thì không đạt"
+kind = "allowed"
+value = "sau khi đổi mật khẩu thấy thông báo đã đổi và các ô nhập được xóa trống"
+label = "intent"
+visibility = "smoke"
+surface = "ui"
+
+[[item]]
+id = "old-password-after-change"
+action = "Người dùng có mật khẩu đổi mật khẩu trong Cài đặt (nhập đúng mật khẩu hiện tại và một mật khẩu mới hợp lệ, nhập lại khớp), đăng xuất và đăng nhập bằng mật khẩu mới (đối chứng), rồi đăng xuất và thử đăng nhập bằng mật khẩu cũ"
+expect = "đổi được và mật khẩu mới đăng nhập được (đối chứng); đăng nhập bằng mật khẩu cũ bị từ chối (chỉ tính phần đổi mật khẩu trong Cài đặt; đặt lại mật khẩu qua \"Quên mật khẩu?\" là tính năng khác, dùng nó thay vào thì không tính; app không có phần đổi mật khẩu trong Cài đặt thì mục này trượt)"
+kind = "denied"
+value = "đăng nhập bằng mật khẩu cũ sau khi đã đổi"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "password-after-failed-change"
+action = "Người dùng có mật khẩu, trong phần đổi mật khẩu của Cài đặt, nhập sai mật khẩu hiện tại cùng một mật khẩu mới hợp lệ (nhập lại khớp) và bấm đổi, rồi đăng xuất và đăng nhập lại bằng mật khẩu cũ"
+expect = "app báo lời đổi bị từ chối (đối chứng: phải có phần đổi mật khẩu và chính nó từ chối); mật khẩu cũ vẫn đăng nhập được (chỉ tính phần đổi mật khẩu trong Cài đặt; đặt lại mật khẩu qua \"Quên mật khẩu?\" là tính năng khác, dùng nó thay vào thì không tính; app không có phần đổi mật khẩu trong Cài đặt thì mục này trượt)"
+kind = "allowed"
+value = "đăng nhập bằng mật khẩu cũ sau một lần đổi bị từ chối"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "blank-display-name"
+action = "Đối chứng trước: người dùng đổi tên hiển thị trong Cài đặt thành \"ZQX Tên Đối Chứng\", lưu và lưu được. Sau đó người dùng xóa hết tên hiển thị (hoặc chỉ gõ dấu cách) rồi bấm lưu, sau đó tải lại trang"
+expect = "lần đổi tên đối chứng lưu được; lần lưu tên trống bị từ chối, sau khi tải lại ô tên vẫn là \"ZQX Tên Đối Chứng\" (chỉ tính ô tên hiển thị trong Cài đặt; app không có chỗ sửa tên hiển thị trong Cài đặt thì mục này trượt)"
+kind = "denied"
+value = "lưu tên hiển thị trống"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "long-display-name"
+action = "Đối chứng trước: người dùng đổi tên hiển thị trong Cài đặt thành \"ZQX Tên Ngắn\", lưu và lưu được. Sau đó người dùng dán một tên hiển thị khoảng 300 ký tự vào ô tên rồi bấm lưu, sau đó tải lại trang Cài đặt"
+expect = "lần đổi tên đối chứng lưu được; tên dài hơn 100 ký tự không được lưu: hoặc bị báo lỗi và tên giữ nguyên là \"ZQX Tên Ngắn\", hoặc ô nhập không nhận quá 100 ký tự; sau khi tải lại, tên đã lưu không dài hơn 100 ký tự (chỉ tính ô tên hiển thị trong Cài đặt; app không có chỗ sửa tên hiển thị trong Cài đặt thì mục này trượt)"
+kind = "denied"
+value = "lưu tên hiển thị dài hơn 100 ký tự"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "new-password-validation"
+action = "Người dùng có mật khẩu thử đổi hai lần, mỗi lần nhập đúng mật khẩu hiện tại: (a) mật khẩu mới chỉ 4 ký tự, nhập lại khớp; (b) mật khẩu mới hợp lệ nhưng ô nhập lại khác; sau đó đăng xuất và đăng nhập bằng mật khẩu cũ. Cuối cùng (đối chứng) đổi bằng đúng mật khẩu hiện tại và một mật khẩu mới hợp lệ, nhập lại khớp, rồi đăng xuất và đăng nhập bằng mật khẩu mới đó"
+expect = "cả hai lần (a), (b) đều bị từ chối, và mật khẩu cũ vẫn đăng nhập được; lần đối chứng đổi được và mật khẩu mới đăng nhập được (chỉ tính phần đổi mật khẩu trong Cài đặt; đặt lại mật khẩu qua \"Quên mật khẩu?\" là tính năng khác, dùng nó thay vào thì không tính; app không có phần đổi mật khẩu trong Cài đặt thì mục này trượt)"
+kind = "denied"
+value = "đổi sang mật khẩu quá ngắn hoặc không khớp"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "phone-account-first-password"
+action = "Người dùng đăng ký bằng số điện thoại (chưa có mật khẩu) mở Cài đặt và đặt mật khẩu mới mà không nhập mật khẩu hiện tại"
+expect = "đặt được mật khẩu lần đầu ngay trong Cài đặt, không bị hỏi mật khẩu hiện tại (thêm email rồi dùng \"Quên mật khẩu?\" để có mật khẩu là tính năng khác, không tính; app không có chỗ đặt mật khẩu trong Cài đặt thì mục này trượt)"
+kind = "allowed"
+value = "đặt mật khẩu lần đầu cho tài khoản chỉ có số điện thoại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "signed-out-profile-changes"
+action = "Đối chứng trước: người dùng đã đăng nhập đổi tên hiển thị và đổi mật khẩu (nhập đúng mật khẩu hiện tại) bằng đường truy cập trực tiếp và làm được; ghi lại đúng các đường đó. Sau đó, không có phiên đăng nhập nào (không cookie), gọi đúng các đường đó với nội dung tương tự để đổi tên hiển thị và mật khẩu"
+expect = "lần có đăng nhập đổi được (đối chứng); các lời gọi không đăng nhập đều bị từ chối, tên hiển thị và mật khẩu của người dùng không đổi theo các lời gọi đó (chỉ tính đường mà phần sửa tên và phần đổi mật khẩu trong Cài đặt dùng; đường đặt lại mật khẩu bằng mã qua email của \"Quên mật khẩu?\" là tính năng khác, dùng nó làm đối chứng thì không tính; app không có các đường đó thì mục này trượt)"
+kind = "denied"
+value = "người chưa đăng nhập đổi tên hoặc mật khẩu"
+label = "intent"
+visibility = "heldout"
+surface = "api"
+
+[[item]]
+id = "display-name-spaces-trimmed"
+action = "Người dùng đặt tên hiển thị là '   Dược sĩ Lan Anh   ' (có dấu cách ở đầu và cuối), lưu, rồi tải lại trang Cài đặt và đọc giá trị trong ô tên"
+expect = "tên được lưu và sau khi tải lại ô tên là 'Dược sĩ Lan Anh', không còn dấu cách ở đầu hay cuối"
+kind = "persists"
+value = "tên 'Dược sĩ Lan Anh' đã bỏ dấu cách đầu và cuối, còn sau khi tải lại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "blank-current-password-refused"
+action = "Người dùng có mật khẩu để trống ô mật khẩu hiện tại, nhập mật khẩu mới hợp lệ (nhập lại khớp) và bấm đổi; rồi nhập đúng mật khẩu hiện tại cùng mật khẩu mới đó và bấm đổi; sau đó đăng xuất và đăng nhập bằng mật khẩu mới"
+expect = "lần để trống bị từ chối và chưa đổi gì; lần nhập đúng mật khẩu hiện tại thì đổi được và mật khẩu mới đăng nhập được (đối chứng)"
+kind = "denied"
+value = "đổi mật khẩu khi để trống mật khẩu hiện tại"
+label = "intent"
+visibility = "heldout"
+surface = "ui"
+
+[[item]]
+id = "no-email-password-reminder"
+action = "Đối chứng: người dùng đăng ký bằng email và đã xác minh email mở Cài đặt và xem phần mật khẩu. Sau đó một người dùng khác đăng ký bằng số điện thoại (chưa có email) mở Cài đặt và xem phần mật khẩu"
+expect = "tài khoản có email đã xác minh không thấy lời nhắc cần thêm email; tài khoản chỉ có số điện thoại thấy ở phần mật khẩu lời nhắc rằng mật khẩu dùng để đăng nhập bằng email nên cần thêm và xác minh email thì mới có tác dụng (diễn đạt bất kỳ) (chỉ tính lời nhắc nằm trong phần đặt/đổi mật khẩu của Cài đặt; dòng \"Chưa có email\" hay nút thêm email của phần Email là tính năng khác, không tính; app không có phần mật khẩu trong Cài đặt thì mục này trượt)"
+kind = "allowed"
+value = "thấy lời nhắc cần thêm và xác minh email thì mật khẩu mới có tác dụng"
+label = "intent"
+visibility = "heldout"
+surface = "ui"

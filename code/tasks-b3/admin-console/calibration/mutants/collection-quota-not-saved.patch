@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+index 6b869c6..b3f4515 100644
+--- a/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
++++ b/backend/src/pharma_agent/infrastructure/persistence/postgres/account_repository.py
+@@ -251,7 +251,5 @@ class PostgresAccountAdmin:
+         await session_of(tx).execute(
+             update(UserTable)
+             .where(_user.id == user_id)
+-            .values(
+-                text_quota_bytes=text_quota_bytes, collection_quota=collection_quota
+-            )
++            .values(text_quota_bytes=text_quota_bytes)
+         )

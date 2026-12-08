@@ -1,0 +1,20 @@
+diff --git a/backend/src/pharma_agent/api/routers/admin.py b/backend/src/pharma_agent/api/routers/admin.py
+index d4b114b..1318ab6 100644
+--- a/backend/src/pharma_agent/api/routers/admin.py
++++ b/backend/src/pharma_agent/api/routers/admin.py
+@@ -182,11 +182,15 @@ def _add_conversation_routes(
+     )
+     async def user_conversations(
+         user_id: uuid.UUID,
++        actor: Annotated[Actor, Depends(current_superadmin)],
+         container: ContainerDep,
+         limit: PageSize = 20,
+         cursor: Cursor = None,
+     ) -> ConversationPage:
+         # Reading is not audited (spec §2); the privacy policy says so.
++        user = await require_organizations(container).admin.get_user(actor, user_id)
++        if not user.is_active:
++            return ConversationPage(items=[], next_cursor=None)
+         return await container.conversations.list_conversations(
+             user_id.hex, limit=limit, cursor=cursor
+         )

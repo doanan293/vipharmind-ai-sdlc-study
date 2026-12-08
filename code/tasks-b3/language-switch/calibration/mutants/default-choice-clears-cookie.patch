@@ -1,0 +1,16 @@
+diff --git a/frontend/app/i18n/locale.server.ts b/frontend/app/i18n/locale.server.ts
+index 71b49bb..d3a16f9 100644
+--- a/frontend/app/i18n/locale.server.ts
++++ b/frontend/app/i18n/locale.server.ts
+@@ -31,7 +31,10 @@ export async function setLocale(request: Request): Promise<Response> {
+     { ok: true },
+     {
+       headers: {
+-        "Set-Cookie": await localeCookie.serialize(parsed.data.locale),
++        "Set-Cookie":
++          parsed.data.locale === "vi"
++            ? await localeCookie.serialize("", { maxAge: 0 })
++            : await localeCookie.serialize(parsed.data.locale),
+       },
+     }
+   )

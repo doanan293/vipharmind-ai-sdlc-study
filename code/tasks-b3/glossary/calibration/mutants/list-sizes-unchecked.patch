@@ -1,0 +1,13 @@
+diff --git a/backend/src/pharma_agent/application/corpus/content.py b/backend/src/pharma_agent/application/corpus/content.py
+index b4e8567..a09164a 100644
+--- a/backend/src/pharma_agent/application/corpus/content.py
++++ b/backend/src/pharma_agent/application/corpus/content.py
+@@ -103,7 +103,7 @@ def _check_sizes(
+             limit = MAX_VISUAL_SIGN if name == "visual_sign" else MAX_METADATA_TEXT
+             if isinstance(value, str) and len(value) > limit:
+                 raise InvalidInput(f"{what} {name} is longer than {limit} characters")
+-            if isinstance(value, list):
++            if False and isinstance(value, list):
+                 if len(value) > MAX_METADATA_LIST:
+                     raise InvalidInput(
+                         f"{what} {name} has more than {MAX_METADATA_LIST} items"
