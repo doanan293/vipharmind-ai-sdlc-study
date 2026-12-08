@@ -25,4 +25,23 @@ git clone -b b3-base vipharmind-39dbf0af.bundle vipharmind-b3-base
 
 Dữ liệu chạy thô của B3 không nằm trong git mà ở Kaggle dataset riêng tư `doanvanan0209/vipharmind-ai-sdlc-b3-evidence` (kiểm bằng `SHA256SUMS`).
 
-Lệnh của từng gói chạy trong thư mục của gói đó (`cd code/harness && uv run pytest`).
+## Chạy lại
+
+Ba gói Python dùng uv: `code/harness`, `code/analysis`, `docs/report/scripts`. Lệnh của từng gói chạy trong thư
+mục của gói đó, giống CI:
+
+```bash
+cd code/harness && uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv run pytest -q
+```
+
+Báo cáo (cần TeX Live có XeLaTeX, latexmk, poppler-utils): `bash docs/report/check.sh`, build và kiểm bản nộp;
+chi tiết ở `docs/report/README.md`.
+
+Slide (cần LibreOffice, Python có `lxml`): cài skill theo `skills-lock.json` (ppt-master và các skill khác,
+vào `.claude/skills/`, bị git bỏ qua) rồi build và kiểm số liệu:
+
+```bash
+npx skills install -a claude-code -y   # mạng chậm: đặt SKILLS_CLONE_TIMEOUT_MS cao
+python3 docs/presentation/b3/build_deck.py
+python3 docs/presentation/check_numbers.py docs/presentation/2026.1-IT5421_Nhom12_slide.pptx --final
+```

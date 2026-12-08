@@ -150,7 +150,7 @@ def main() -> int:
     tmp.mkdir(exist_ok=True)
     subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(tmp), str(OUT_PPTX)],
                    check=True, capture_output=True, timeout=600)
-    shutil.copy(tmp / "2026.1-IT5421_Nhom12.pdf", OUT_PDF)
+    shutil.copy(tmp / f"{OUT_PPTX.stem}.pdf", OUT_PDF)
     print(f"wrote {OUT_PPTX.relative_to(REPO)} and {OUT_PDF.relative_to(REPO)}")
     return 0
 
