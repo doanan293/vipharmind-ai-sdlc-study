@@ -13,6 +13,16 @@ Trần Ngọc Bảo.
 
 Sản phẩm nộp: `docs/report/2026.1-IT5421_Nhom12_report.pdf` và `docs/presentation/2026.1-IT5421_Nhom12_slide.pdf`.
 
+Mã nguồn ViPharmind làm gốc cho B3 (commit `39dbf0af`, trường `clean_sha` trong `code/tasks-b3/*/task.toml`) nằm ở
+Release `b3-base` của repo này, dạng git bundle, để repo tự chạy lại được mà không phụ thuộc lịch sử repo ViPharmind:
+
+```bash
+gh release download b3-base -R doanan293/vipharmind-ai-sdlc-study
+sha256sum -c SHA256SUMS-b3-base
+git clone -b b3-base vipharmind-39dbf0af.bundle vipharmind-b3-base
+# lệnh b3 của harness: thêm --vipharmind <đường dẫn tới vipharmind-b3-base> (mặc định là ~/personal/vipharmind)
+```
+
 Dữ liệu chạy thô của B3 không nằm trong git mà ở Kaggle dataset riêng tư `doanvanan0209/vipharmind-ai-sdlc-b3-evidence` (kiểm bằng `SHA256SUMS`).
 
 Lệnh của từng gói chạy trong thư mục của gói đó (`cd code/harness && uv run pytest`).
