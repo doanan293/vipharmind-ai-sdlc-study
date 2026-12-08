@@ -23,7 +23,14 @@ git clone -b b3-base vipharmind-39dbf0af.bundle vipharmind-b3-base
 # lệnh b3 của harness: thêm --vipharmind <đường dẫn tới vipharmind-b3-base> (mặc định là ~/personal/vipharmind)
 ```
 
-Dữ liệu chạy thô của B3 không nằm trong git mà ở Kaggle dataset riêng tư `doanvanan0209/vipharmind-ai-sdlc-b3-evidence` (kiểm bằng `SHA256SUMS`).
+Dữ liệu chạy thô của B3 không nằm trong git mà ở Kaggle dataset riêng tư `doanvanan0209/vipharmind-ai-sdlc-b3-evidence`,
+chia thành các phần `b3-evidence.tar.gz.part-*` để Kaggle không tự giải nén. Khôi phục:
+
+```bash
+kaggle datasets download doanvanan0209/vipharmind-ai-sdlc-b3-evidence --unzip
+sha256sum -c SHA256SUMS-parts && cat b3-evidence.tar.gz.part-* > b3-evidence.tar.gz && sha256sum -c SHA256SUMS
+tar -xzf b3-evidence.tar.gz   # ra thư mục b3/ (bản /var/tmp/b3 lúc chạy, không gồm bản sao app)
+```
 
 ## Chạy lại
 
